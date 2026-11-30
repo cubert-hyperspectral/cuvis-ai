@@ -41,7 +41,9 @@ Creates 4 runs (2 x 2).
 The pipeline is not swept. A trainrun names its pipeline yaml by path, and because `pipeline`
 also names the config directory, Hydra reads `pipeline=...` on the command line as a config group
 override and refuses it. Give each pipeline its own trainrun (Pattern 1 below), as the packaged
-ones in `cuvis_ai/configs/trainrun/` do, and sweep the parameters within each:
+ones in `cuvis_ai/configs/trainrun/` do, and sweep the parameters within each. Add the swept key
+to `output_dir` too (Pattern 1's base config does this), or every trial writes to the same
+directory and each later trial overwrites the one before it:
 
 ```bash
 python train.py --config-name=trainrun/channel_selector_experiment -m training.optimizer.lr=0.001,0.0001
@@ -87,7 +89,9 @@ defaults:
   - /training@training: default
   - _self_
 
-output_dir: ./outputs/${name}
+# Swept keys go into the path, not just ${name}, or a multi-run sweep
+# overwrites each trial's output with the next one.
+output_dir: ./outputs/${name}/lr_${training.optimizer.lr}
 ```
 
 **One variant per pipeline**, each inheriting the base and naming its pipeline, for example
