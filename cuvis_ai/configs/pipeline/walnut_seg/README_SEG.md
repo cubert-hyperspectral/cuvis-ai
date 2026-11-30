@@ -104,7 +104,8 @@ fresh FO environment without TensorRT, and all eight production FO pipelines (`w
 `walnut_final_robust_v2`) stopped at their first frame with "needs the TensorRT Python package": their SEG nodes
 run `backend: tensorrt`, and the deployed FO environment only works because `check_trt_env.py --fix` installed
 TensorRT into it by hand. So every pipeline with a TensorRT node now lists the matching manifest next to its plugin:
-`steervit_trt` (`cuvis_ai/configs/plugins/steervit_trt.yaml`), `efficientad_trt` (`efficientad_trt.yaml`) and
+`steervit_trt` (`cuvis_ai/configs/plugins/steervit_trt.yaml`), `efficientad_trt` (`efficientad_trt.yaml`, removed
+with the presets that used it and kept in the tag `backup/walnut-catalog-before-prune`) and
 `rfdetr_seg_trt`, each with the plugin's own source and package plus `extras: [tensorrt]` (TensorRT 10.15.1.29 and
 onnx, the version the deployed engines were built with). That is 80 pipelines: 122 SteerViT, 142 RF-DETR and 13
 EfficientAD nodes on `backend: tensorrt`. The same rule applies: these lists need the stack on core 0.18.1 or
