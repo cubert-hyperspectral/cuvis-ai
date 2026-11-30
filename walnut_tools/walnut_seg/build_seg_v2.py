@@ -168,8 +168,16 @@ def run(
 
 
 # sanity: the deployed rgb_full on the same float32 frame == asai1 with the same rfdetr version
+RGB_FULL_YAML = f"{SEG}/walnut_seg_rgb_full_cuvisnext_cube.yaml"
+if not os.path.exists(RGB_FULL_YAML):
+    sys.exit(
+        f"{RGB_FULL_YAML} is gone (pruned from the catalog). It is kept in the tag "
+        "backup/walnut-catalog-before-prune: "
+        "git show backup/walnut-catalog-before-prune:cuvis_ai/configs/pipeline/walnut_seg/"
+        "walnut_seg_rgb_full_cuvisnext_cube.yaml restores it (and its .pt sibling)."
+    )
 p0 = CuvisPipeline.load_pipeline(
-    f"{SEG}/walnut_seg_rgb_full_cuvisnext_cube.yaml",
+    RGB_FULL_YAML,
     weights_path=f"{SEG}/walnut_seg_rgb_full_cuvisnext_cube.pt",
 )
 s0, _ = run(p0, "Seg")
