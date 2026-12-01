@@ -9,18 +9,3 @@ path: "D:/walnuts/walnut_fo_stack/cuvis-ai-patchcore"
 package_name: cuvis-ai-patchcore
 capabilities:
   - class_name: cuvis_ai_patchcore.node.patchcore.PatchCoreDetector
-  - class_name: cuvis_ai_patchcore.node.fusion.ScoreMapFusion
-  - class_name: cuvis_ai_patchcore.node.calibration.ScoreRangeNormalizer
-  - class_name: cuvis_ai_patchcore.node.gate.FrameScoreGate
-  - class_name: cuvis_ai_patchcore.node.fusion.DecisionFusion
-  - class_name: cuvis_ai_patchcore.node.fusion.MaskComposite
-  - class_name: cuvis_ai_patchcore.node.spatial.GridSubsample
-  - class_name: cuvis_ai_patchcore.node.spatial.ScoreUpsample
-  - class_name: cuvis_ai_patchcore.node.fusion.ScoreMapSuppression
-  - class_name: cuvis_ai_patchcore.node.temporal.MaskPersistence
-  - class_name: cuvis_ai_patchcore.node.morphology.MaskMinArea
-  - class_name: cuvis_ai_patchcore.node.spatial.ScoreMapSmoothing
-  - class_name: cuvis_ai_patchcore.node.objectness.SpectralObjectMask
-  - class_name: cuvis_ai_patchcore.node.morphology.MaskBlobGate
-  - class_name: cuvis_ai_patchcore.node.objectness.MaskBlobFilter
-  - class_name: cuvis_ai_patchcore.node.morphology.MaskPeakGate
