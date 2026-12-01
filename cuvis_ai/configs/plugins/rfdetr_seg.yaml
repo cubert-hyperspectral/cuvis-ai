@@ -1,5 +1,5 @@
-# Seg-owned RF-DETR manifest; seg pipelines reference `rfdetr_seg`. FixedPCAProjection, ScoreFusion and
-# ScoreIntersection left with cuvis-ai-rfdetr 0.6.0 (cuvis-ai built-ins since 0.19.1).
+# Seg-owned RF-DETR manifest; seg pipelines reference `rfdetr_seg`. cuvis-ai-rfdetr 0.6.0 dropped FixedPCAProjection,
+# ScoreFusion and ScoreIntersection; their cuvis-ai built-ins (0.19.1) are FixedPCAProjection and ScoreMapFusion.
 # Absolute local path (matches the other stack manifests). On Thor, re-stamp this `path:` to that checkout
 # (see THOR_DEPLOY_NOTES). Branch code runs via this editable local path.
 name: rfdetr_seg
