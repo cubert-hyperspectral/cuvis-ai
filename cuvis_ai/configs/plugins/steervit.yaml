@@ -6,9 +6,6 @@ path: "D:/walnuts/walnut_fo_stack/cuvis-ai-steervit"
 package_name: cuvis-ai-steervit
 capabilities:
   - class_name: cuvis_ai_steervit.node.steervit.SteerViTExtractor
-  - class_name: cuvis_ai_steervit.node.stretch.JointPercentileStretch
-  - class_name: cuvis_ai_steervit.node.tiling.ImageTiler
-  - class_name: cuvis_ai_steervit.node.tiling.GridStitcher
 
 weights:
 - name: steervit_dinov2_base

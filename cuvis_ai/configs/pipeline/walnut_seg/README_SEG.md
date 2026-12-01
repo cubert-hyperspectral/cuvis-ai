@@ -114,7 +114,7 @@ later, because older schemas reject `extras`.
 ## Outputs — heatmap AND mask in cuvis.next's Displayed Output (2026-09-24)
 Every pipeline here ends in two output nodes fed by the model scores (`<term>` = `Seg` / `Fuse` / `Inter` /
 `Gate`):
-- **`ShellHeatmap.scores`** = shell probability heatmap [B, H, W, 1] — `ScoreFusion(mode="max")` (cuvis-ai-rfdetr)
+- **`ShellHeatmap.scores`** = shell probability heatmap [B, H, W, 1] — `ScoreMapFusion(mode="max")` (cuvis-ai built-in)
   with BOTH inputs on `<term>.scores`: max(x, x) = x, so it is an exact copy (bit-identical, < 0.2 ms).
 - **`ShellMask.decisions`** = boolean shell mask = `scores >= 0.5` — builtin `BinaryDecider`. It applies a sigmoid
   before its threshold and the scores are already probabilities, so its `threshold` is `sigmoid(0.5) = 0.62246`.
@@ -244,8 +244,7 @@ profiler on Thor (frames with the 118 ms decode in between) gives the same ranki
 
 ## Run in cuvis.next (same recipe as FO — THOR_DEPLOY_NOTES §9)
 - Settings Directory = `<clone>\cuvis_ai\configs` (this folder is under it). The seg nodes come from the
-  `rfdetr_seg` manifest (`configs/plugins/rfdetr_seg.yaml`, absolute local path → the `cuvis-ai-rfdetr` checkout);
-  FO's `rfdetr.yaml` (ScoreFusion-only) is untouched.
+  `rfdetr_seg` manifest (`configs/plugins/rfdetr_seg.yaml`, absolute local path → the `cuvis-ai-rfdetr` checkout).
 - Per pipeline set BOTH `Pipeline = …\<name>.yaml` AND `Weights = …\<name>.pt` (blank Weights → "No weights file").
 - cuvis.next composes a child env per pipeline and installs `cuvis-ai-rfdetr` editable + `rfdetr`; the stack's
   `cuvis-ai\.venv` also has them now (seg installed via `uv pip install --no-sources -e ..\cuvis-ai-rfdetr`).
@@ -280,8 +279,9 @@ copy the stack without `.venv`, rebuild the env (`uv pip install --no-sources �
 | `restamp_thor.py` | rewrites the absolute stack paths for another machine (idempotent) |
 
 ## Provenance
-The seg nodes (`RFDETRSegmenter` incl. its speed hparams, `ScoreFusion` (also the `ShellHeatmap` tap),
-`ScoreIntersection`, `SamShellGate`, `FixedPCAProjection`) come from `cuvis-ai-rfdetr`:
+The seg nodes `RFDETRSegmenter` (incl. its speed hparams) and `SamShellGate` come from `cuvis-ai-rfdetr`.
+`ScoreFusion` (also the `ShellHeatmap` tap), `ScoreIntersection` and `FixedPCAProjection` came from it too; they are
+cuvis-ai built-ins since 0.19.1 (`ScoreMapFusion`, `FixedPCAProjection`) and left the plugin with v0.6.0:
 - PR #12 (merged) is released as **v0.5.0** (28 Sep; the TensorRT backend is included).
 - **v0.5.1** only adds the optional `tensorrt` extra (PR #20). cuvis.next does not install extras of node plugins yet
   (cuvis-ai-core#89).

@@ -63,7 +63,7 @@ not offered — fixed 24 Sep 13:39, see `README_SEG.md` → Outputs). Pick the o
 ## SEG-specific notes (on top of §5 / §9)
 - **RF-DETR backbone from HF:** RF-DETR-large loads its DINOv2 backbone from `models--timm--vit_base_patch14_dinov2.lvd142m` (+ `vit_small`) — **already in §9's HF pre-populate list**, so populating the model cache per §9 covers SEG. The fine-tuned weights come from the `.pth` checkpoint; the "not loading DINOv2 backbone" warning is benign. No HF repo beyond §9's list. (Confirm on the first online build.)
 - **rfdetr install = same `--no-sources` rule as §5** (the plugin pins cu128 torch in `[tool.uv.sources]`; on Jetson install aarch64 torch first, then `uv pip install --no-sources -e ./cuvis-ai-rfdetr` + `rfdetr`). Needs `rfdetr>=1.8` (the seg tier).
-- **Seg manifest is separate:** `cuvis_ai/configs/plugins/rfdetr_seg.yaml` (exposes RFDETRSegmenter / FixedPCAProjection / ScoreFusion / ScoreIntersection / SamShellGate). FO's `rfdetr.yaml` (ScoreFusion-only) is untouched — both coexist.
+- **Seg manifest is separate:** `cuvis_ai/configs/plugins/rfdetr_seg.yaml` (exposes RFDETRSegmenter / SamShellGate; the fusion and fixed-PCA nodes are cuvis-ai built-ins).
 - **Absolute paths → re-stamp:** the seg yamls' `checkpoint_path` / `projection_path` and `rfdetr_seg.yaml`'s `path:` are absolute `D:/walnuts/walnut_fo_stack/…`. Run `restamp_thor.py` once on Thor — it rewrites them (and the FO manifests) to the Thor root in one pass.
 
 ## Ordered steps on Thor
