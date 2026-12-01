@@ -607,11 +607,11 @@ def forward(self, selection_weights: Tensor, **_: Any) -> dict[str, Tensor]:
     # Compute all pairwise cosine similarities using matrix multiplication (optimized)
     similarity_matrix = w_norm @ w_norm.T  # [C, C] matrix of cosine similarities
 
-    # Extract upper triangular part (i < j pairs), excluding diagonal
+    # Mean over the C * (C - 1) / 2 pairs i < j. A pair with cosine 0 counts as 0, so a
+    # one-hot selection of different bands (a hard selection at VAL) gives 0, not NaN.
+    # Dividing before summing keeps the running total at most 1, so float16 cannot overflow.
     upper_tri = torch.triu(similarity_matrix, diagonal=1)
-
-    # Compute mean of non-zero elements (i < j pairs)
-    mean_cos = upper_tri[upper_tri != 0].mean()
+    mean_cos = (upper_tri / (num_channels * (num_channels - 1) / 2)).sum()
 
     # Minimize mean cosine similarity (repulsion)
     loss = self.weight * mean_cos
@@ -1062,7 +1062,7 @@ Outputs
 | ------ | --------- | ----- | -------------------------- |
 | `loss` | `float32` | `any` | Scalar weighted DETR loss. |
 
-[View plugin repo (v0.5.2)](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.5.2)
+[View plugin repo (v0.6.0)](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.6.0)
 
 `WeightedCrossEntropyLoss`cuvis_ai_inspecscrap[↗](https://github.com/cubert-hyperspectral/cuvis-ai-inspecscrap "Open plugin repo")losscuvis_ai_inspecscrap.node.lossesClass-weighted multi-class cross-entropy over flattened logits + integer targets.classdifftorchtrain
 
@@ -1812,6 +1812,27 @@ Outputs
 
 [View plugin repo (v0.10.0)](https://github.com/cubert-hyperspectral/cuvis-ai-dinomaly/tree/v0.10.0)
 
+`RFDETRMapMetric`rfdetr[↗](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr "Open plugin repo")metriccuvis_ai_rfdetr.node.rfdetr_map_metricValidation COCO mAP for :class:`RFDETRTrainable`, as RF-DETR's own trainer computes it.detevalseg
+
+Validation COCO mAP for :class:`RFDETRTrainable`, as RF-DETR's own trainer computes it.
+
+Inputs
+
+| Port                   | Dtype | Shape | Description                              |
+| ---------------------- | ----- | ----- | ---------------------------------------- |
+| `outputs`              | `any` | `any` | Raw RF-DETR outputs of the live weights. |
+| `targets`              | `any` | `any` | DETR targets with orig_size per image.   |
+| `ema_outputs` optional | `any` | `any` | Raw RF-DETR outputs of the EMA weights.  |
+| `context` optional     | `any` | `any` |                                          |
+
+Outputs
+
+| Port      | Dtype | Shape | Description                                               |
+| --------- | ----- | ----- | --------------------------------------------------------- |
+| `metrics` | `any` | `any` | Empty per batch; the mAP values are pooled over the pass. |
+
+[View plugin repo (v0.6.0)](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.6.0)
+
 `ScoreStatisticsMetric`metriccuvis_ai.node.metricsCompute statistical properties of score distributions.anomeval
 
 #### ScoreStatisticsMetric
@@ -2174,7 +2195,7 @@ Outputs
 | `scores` | `float32` | `[-1, -1, -1, 1]` | Softmax probability of `score_class` per pixel [B, H, W, 1] at input resolution. |
 | `labels` | `int32`   | `[-1, -1, -1]`    | Argmax class map [B, H, W] (class ids of the checkpoint).                        |
 
-[View plugin repo (v0.5.2)](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.5.2)
+[View plugin repo (v0.6.0)](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.6.0)
 
 `ConcreteChannelMixer`modelcuvis_ai.node.channel_mixerConcrete/Gumbel-Softmax channel mixer for hyperspectral cubes.dim-redhsilearnonnxpretorch
 
@@ -4214,7 +4235,7 @@ def forward(self, cube: torch.Tensor, **_: Any) -> dict[str, torch.Tensor]:
     return {"scores": scores, "decisions": decisions}
 ```
 
-`PatchCoreDetector`patchcore[↗](https://github.com/cubert-hyperspectral/cuvis-ai-patchcore "Open plugin repo")modelcuvis_ai_patchcore.node.patchcoreNearest-coreset distance anomaly detector on spectra or dense feature grids (PatchCore).anomhsistatefultorch
+`PatchCoreDetector`patchcore[↗](https://github.com/cubert-hyperspectral/cuvis-ai-patchcore "Open plugin repo")modelcuvis_ai_patchcore.node.patchcoreNearest-coreset distance anomaly detector on spectra or dense feature grids (PatchCore).anomhsionnxstatefultorch
 
 Nearest-coreset distance anomaly detector on spectra or dense feature grids (PatchCore).
 
@@ -4232,7 +4253,7 @@ Outputs
 | `scores`        | `float32` | `[-1, -1, -1, 1]` | Pixel-wise anomaly scores \[B, H, W, 1\]: distance to the nearest coreset entry, bilinearly upsampled from the stride grid to the input (or reference) size. |
 | `anomaly_score` | `float32` | `[-1]`            | Image-level anomaly score [B] (mean of the top topk_frac pixel scores).                                                                                      |
 
-[View plugin repo (v0.4.0)](https://github.com/cubert-hyperspectral/cuvis-ai-patchcore/tree/v0.4.0)
+[View plugin repo (v0.5.1)](https://github.com/cubert-hyperspectral/cuvis-ai-patchcore/tree/v0.5.1)
 
 `RFDETRDetector`rfdetr[↗](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr "Open plugin repo")modelcuvis_ai_rfdetr.node.rfdetr_detectorSingle-frame object detection using the official Roboflow RF-DETR.anombboxdetimginferrgbtorch
 
@@ -4252,7 +4273,7 @@ Outputs
 | `detections`    | `any`     | `any`             | Per-image list of detection dicts {'xyxy': [x1, y1, x2, y2], 'confidence': float, 'class_id': int}.                                                                        |
 | `anomaly_score` | `float32` | `[-1]`            | Image-level score \[B\]: max box confidence (default), or the mean of the top-fraction pixels of the rasterized map when score_reduction='top_frac_mean' (0.0 when empty). |
 
-[View plugin repo (v0.5.2)](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.5.2)
+[View plugin repo (v0.6.0)](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.6.0)
 
 `RFDETRSegmenter`rfdetr[↗](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr "Open plugin repo")modelcuvis_ai_rfdetr.node.rfdetr_segmenterSingle-frame instance segmentation using the official Roboflow RF-DETR-Seg.anomdetimginferrgbsegtorch
 
@@ -4272,7 +4293,7 @@ Outputs
 | `detections`    | `any`     | `any`             | Per-image list of detection dicts {'xyxy': [x1, y1, x2, y2], 'confidence': float, 'class_id': int}.                                                                        |
 | `anomaly_score` | `float32` | `[-1]`            | Image-level score \[B\]: max instance confidence (default), or the mean of the top-fraction pixels of the score map when score_reduction='top_frac_mean' (0.0 when empty). |
 
-[View plugin repo (v0.5.2)](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.5.2)
+[View plugin repo (v0.6.0)](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.6.0)
 
 `RFDETRTrainable`rfdetr[↗](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr "Open plugin repo")modelcuvis_ai_rfdetr.node.rfdetr_trainableRF-DETR (LW-DETR) as a \*trainable\* cuvis-ai node.bboxdetdiffimgrgbsegtorchtrain
 
@@ -4288,12 +4309,13 @@ Inputs
 
 Outputs
 
-| Port      | Dtype | Shape | Description                                                                                                                                   |
-| --------- | ----- | ----- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `outputs` | `any` | `any` | Raw RF-DETR outputs dict (pred_logits, pred_boxes, aux_outputs, ... ; pred_masks for segmentation variants).                                  |
-| `targets` | `any` | `any` | DETR targets built from targets_mask (per-image dicts with normalized cxcywh boxes + labels [+ masks]); empty list when no mask was provided. |
+| Port                   | Dtype | Shape | Description                                                                                                                                   |
+| ---------------------- | ----- | ----- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `outputs`              | `any` | `any` | Raw RF-DETR outputs dict (pred_logits, pred_boxes, aux_outputs, ... ; pred_masks for segmentation variants).                                  |
+| `targets`              | `any` | `any` | DETR targets built from targets_mask (per-image dicts with normalized cxcywh boxes + labels [+ masks]); empty list when no mask was provided. |
+| `ema_outputs` optional | `any` | `any` | Raw outputs of the EMA weights at val/test (only with ema_decay set and after the first EMA update).                                          |
 
-[View plugin repo (v0.5.2)](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.5.2)
+[View plugin repo (v0.6.0)](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.6.0)
 
 `RTSAM2BboxPropagation`rtsam2[↗](https://github.com/cubert-hyperspectral/cuvis-ai-rtsam2 "Open plugin repo")modelcuvis_ai_rtsam2.node.rtsam2_streaming_propagationRTSAM2 propagation with runtime bbox prompts.batchedbboxinferlearnmaskrgbsegstatefultorchtrackvid
 
@@ -5409,7 +5431,7 @@ Outputs
 | `scores`        | `float32` | `[-1, -1, -1, 1]`  | Zero-shot prompted anomaly map \[B, H, W, 1\]: activation of the segmentation logits averaged over `prompts`, bilinearly upsampled to the input size.                    |
 | `anomaly_score` | `float32` | `[-1]`             | Image-level score \[B\]: mean of the top topk_frac pixels of `scores`.                                                                                                   |
 
-[View plugin repo (v0.3.1)](https://github.com/cubert-hyperspectral/cuvis-ai-steervit/tree/v0.3.1)
+[View plugin repo (v0.4.0)](https://github.com/cubert-hyperspectral/cuvis-ai-steervit/tree/v0.4.0)
 
 `SupervisedCIRSelector`modelcuvis_ai.node.channel_selectorSupervised CIR/NIR band selection with window constraints.dim-redhsilearnpretorch
 
@@ -12795,24 +12817,6 @@ def forward(
     return {"decisions": expand_cells(kk, decisions, self.cell)}
 ```
 
-`MaskPersistence`patchcore[↗](https://github.com/cubert-hyperspectral/cuvis-ai-patchcore "Open plugin repo")transformcuvis_ai_patchcore.node.temporalKeep the pixels of a boolean mask [B, H, W, C] that the previous frame's mask has nearby.maskpoststatefultorch
-
-Keep the pixels of a boolean mask [B, H, W, C] that the previous frame's mask has nearby.
-
-Inputs
-
-| Port        | Dtype  | Shape              | Description                                                                                                                                          |
-| ----------- | ------ | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `decisions` | `bool` | `[-1, -1, -1, -1]` | Boolean mask [B, H, W, C] of consecutive frames (batch order is time order), e.g. a FrameScoreGate's decisions; each channel is filtered on its own. |
-
-Outputs
-
-| Port        | Dtype  | Shape              | Description                                                                                                                                          |
-| ----------- | ------ | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `decisions` | `bool` | `[-1, -1, -1, -1]` | Same shape: the pixels of `decisions` with a set pixel of the previous frame's mask (same channel) within `radius_px`; all False on the first frame. |
-
-[View plugin repo (v0.4.0)](https://github.com/cubert-hyperspectral/cuvis-ai-patchcore/tree/v0.4.0)
-
 `MaskRobustifier`transformcuvis_ai.node.mask_opsClean a binary/labelled mask with morphology + largest-component filter.masknumpypostseg
 
 #### MaskRobustifier
@@ -14155,7 +14159,7 @@ Outputs
 | ----------- | --------- | ----------------- | --------------------------------------------------------------------------------------- |
 | `rgb_image` | `float32` | `[-1, -1, -1, 3]` | Integer-valued float32 composite [B, H, W, 3] in [0, 255], band order = bands_nm order. |
 
-[View plugin repo (v0.5.2)](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.5.2)
+[View plugin repo (v0.6.0)](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.6.0)
 
 `PercentileNormalizer`transformcuvis_ai.node.normalizationPer-channel normalization to `[0, 1]` for BHWC data of any channel count.normnumpyonnxpre
 
@@ -15174,7 +15178,7 @@ Outputs
 | -------- | --------- | ----------------- | -------------------------------------------------------------- |
 | `scores` | `float32` | `[-1, -1, -1, 1]` | Gated score map \[B, H, W, 1\]: input where angle\<=T, else 0. |
 
-[View plugin repo (v0.5.2)](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.5.2)
+[View plugin repo (v0.6.0)](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.6.0)
 
 `SaturatedPixelDetector`transformcuvis_ai.node.preprocessorsFlag pixels whose channels reach the sensor saturation value.hsionnxpretorch
 
@@ -15415,7 +15419,7 @@ Outputs
 | ----------- | --------- | ----------------- | -------------------------------------------------------------------------- |
 | `rgb_image` | `float32` | `[-1, -1, -1, 3]` | 3-band scalar-min-max composite [B,H,W,3] in [0,1], band order = bands_nm. |
 
-[View plugin repo (v0.5.2)](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.5.2)
+[View plugin repo (v0.6.0)](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.6.0)
 
 `ScoreMapFusion`transformcuvis_ai.node.fusionFuse N score maps of one shape into one map by a fixed elementwise rule (`mode`).anomdiffonnxposttorch
 

@@ -15033,11 +15033,11 @@ the same band.</p>
 </span><span id="__span-0-335"><a id="__codelineno-0-335" name="__codelineno-0-335"></a>    <span class="c1"># Compute all pairwise cosine similarities using matrix multiplication (optimized)</span>
 </span><span id="__span-0-336"><a id="__codelineno-0-336" name="__codelineno-0-336"></a>    <span class="n">similarity_matrix</span> <span class="o">=</span> <span class="n">w_norm</span> <span class="o">@</span> <span class="n">w_norm</span><span class="o">.</span><span class="n">T</span>  <span class="c1"># [C, C] matrix of cosine similarities</span>
 </span><span id="__span-0-337"><a id="__codelineno-0-337" name="__codelineno-0-337"></a>
-</span><span id="__span-0-338"><a id="__codelineno-0-338" name="__codelineno-0-338"></a>    <span class="c1"># Extract upper triangular part (i &lt; j pairs), excluding diagonal</span>
-</span><span id="__span-0-339"><a id="__codelineno-0-339" name="__codelineno-0-339"></a>    <span class="n">upper_tri</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">triu</span><span class="p">(</span><span class="n">similarity_matrix</span><span class="p">,</span> <span class="n">diagonal</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-</span><span id="__span-0-340"><a id="__codelineno-0-340" name="__codelineno-0-340"></a>
-</span><span id="__span-0-341"><a id="__codelineno-0-341" name="__codelineno-0-341"></a>    <span class="c1"># Compute mean of non-zero elements (i &lt; j pairs)</span>
-</span><span id="__span-0-342"><a id="__codelineno-0-342" name="__codelineno-0-342"></a>    <span class="n">mean_cos</span> <span class="o">=</span> <span class="n">upper_tri</span><span class="p">[</span><span class="n">upper_tri</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
+</span><span id="__span-0-338"><a id="__codelineno-0-338" name="__codelineno-0-338"></a>    <span class="c1"># Mean over the C * (C - 1) / 2 pairs i &lt; j. A pair with cosine 0 counts as 0, so a</span>
+</span><span id="__span-0-339"><a id="__codelineno-0-339" name="__codelineno-0-339"></a>    <span class="c1"># one-hot selection of different bands (a hard selection at VAL) gives 0, not NaN.</span>
+</span><span id="__span-0-340"><a id="__codelineno-0-340" name="__codelineno-0-340"></a>    <span class="c1"># Dividing before summing keeps the running total at most 1, so float16 cannot overflow.</span>
+</span><span id="__span-0-341"><a id="__codelineno-0-341" name="__codelineno-0-341"></a>    <span class="n">upper_tri</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">triu</span><span class="p">(</span><span class="n">similarity_matrix</span><span class="p">,</span> <span class="n">diagonal</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-0-342"><a id="__codelineno-0-342" name="__codelineno-0-342"></a>    <span class="n">mean_cos</span> <span class="o">=</span> <span class="p">(</span><span class="n">upper_tri</span> <span class="o">/</span> <span class="p">(</span><span class="n">num_channels</span> <span class="o">*</span> <span class="p">(</span><span class="n">num_channels</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span><span class="p">))</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
 </span><span id="__span-0-343"><a id="__codelineno-0-343" name="__codelineno-0-343"></a>
 </span><span id="__span-0-344"><a id="__codelineno-0-344" name="__codelineno-0-344"></a>    <span class="c1"># Minimize mean cosine similarity (repulsion)</span>
 </span><span id="__span-0-345"><a id="__codelineno-0-345" name="__codelineno-0-345"></a>    <span class="n">loss</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">weight</span> <span class="o">*</span> <span class="n">mean_cos</span>
@@ -16270,7 +16270,7 @@ Useful for autoencoder-style architectures.</p>
 </div>
 </details>
 <details class="node-row" data-category="loss" data-search="rfdetrcriterionloss cuvis_ai_rfdetr.node.rfdetr_loss.rfdetrcriterionloss loss wraps rf-detr's ``setcriterion`` (hungarian matcher + weighted detr losses: cls / bbox / giou, plus mask ce / dice for segmentation variants) as a cuvis-ai loss node. detection differentiable torch training rfdetr" data-source="plugin" data-tags="detection differentiable torch training">
-<summary><span class="row-head"><code class="row-name">RFDETRCriterionLoss</code><span class="row-pills"><span class="plugin-pill" title="From plugin rfdetr v0.5.2">rfdetr</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="loss">loss</span></span></span><span class="row-module">cuvis_ai_rfdetr.node.rfdetr_loss</span><span class="row-summary">Wraps RF-DETR's ``SetCriterion`` (Hungarian matcher + weighted DETR losses: cls / bbox / giou, plus mask CE / Dice for segmentation variants) as a cuvis-ai loss node.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="detection" title="detection">det</span><span class="tag-chip tag-text" data-tag="differentiable" title="differentiable">diff</span><span class="tag-chip tag-text" data-tag="torch" title="torch">torch</span><span class="tag-chip tag-text" data-tag="training" title="training">train</span></span></summary>
+<summary><span class="row-head"><code class="row-name">RFDETRCriterionLoss</code><span class="row-pills"><span class="plugin-pill" title="From plugin rfdetr v0.6.0">rfdetr</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="loss">loss</span></span></span><span class="row-module">cuvis_ai_rfdetr.node.rfdetr_loss</span><span class="row-summary">Wraps RF-DETR's ``SetCriterion`` (Hungarian matcher + weighted DETR losses: cls / bbox / giou, plus mask CE / Dice for segmentation variants) as a cuvis-ai loss node.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="detection" title="detection">det</span><span class="tag-chip tag-text" data-tag="differentiable" title="differentiable">diff</span><span class="tag-chip tag-text" data-tag="torch" title="torch">torch</span><span class="tag-chip tag-text" data-tag="training" title="training">train</span></span></summary>
 <div class="row-body">
 <p>Wraps RF-DETR's <code>SetCriterion</code> (Hungarian matcher + weighted DETR losses: cls / bbox / giou, plus mask CE / Dice for segmentation variants) as a cuvis-ai loss node.</p>
 <p class="ports-title">Inputs</p>
@@ -16317,7 +16317,7 @@ Useful for autoencoder-style architectures.</p>
 </tr>
 </tbody>
 </table>
-<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.5.2">View plugin repo (v0.5.2)</a></p>
+<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.6.0">View plugin repo (v0.6.0)</a></p>
 </div>
 </details>
 <details class="node-row" data-category="loss" data-search="weightedcrossentropyloss cuvis_ai_inspecscrap.node.losses.weightedcrossentropyloss loss class-weighted multi-class cross-entropy over flattened logits + integer targets. classification differentiable torch training cuvis_ai_inspecscrap" data-source="plugin" data-tags="classification differentiable torch training">
@@ -18360,6 +18360,69 @@ also runs under <code>Predictor</code> inference, not only validation / test.</p
 <p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-dinomaly/tree/v0.10.0">View plugin repo (v0.10.0)</a></p>
 </div>
 </details>
+<details class="node-row" data-category="metric" data-search="rfdetrmapmetric cuvis_ai_rfdetr.node.rfdetr_map_metric.rfdetrmapmetric metric validation coco map for :class:`rfdetrtrainable`, as rf-detr's own trainer computes it. detection evaluation segmentation rfdetr" data-source="plugin" data-tags="detection evaluation segmentation">
+<summary><span class="row-head"><code class="row-name">RFDETRMapMetric</code><span class="row-pills"><span class="plugin-pill" title="From plugin rfdetr v0.6.0">rfdetr</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="metric">metric</span></span></span><span class="row-module">cuvis_ai_rfdetr.node.rfdetr_map_metric</span><span class="row-summary">Validation COCO mAP for :class:`RFDETRTrainable`, as RF-DETR's own trainer computes it.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="detection" title="detection">det</span><span class="tag-chip tag-text" data-tag="evaluation" title="evaluation">eval</span><span class="tag-chip tag-text" data-tag="segmentation" title="segmentation">seg</span></span></summary>
+<div class="row-body">
+<p>Validation COCO mAP for :class:<code>RFDETRTrainable</code>, as RF-DETR's own trainer computes it.</p>
+<p class="ports-title">Inputs</p>
+<table class="ports-table">
+<thead>
+<tr>
+<th>Port</th>
+<th>Dtype</th>
+<th>Shape</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>outputs</code></td>
+<td><code>any</code></td>
+<td><code>any</code></td>
+<td>Raw RF-DETR outputs of the live weights.</td>
+</tr>
+<tr>
+<td><code>targets</code></td>
+<td><code>any</code></td>
+<td><code>any</code></td>
+<td>DETR targets with orig_size per image.</td>
+</tr>
+<tr>
+<td><code>ema_outputs</code> <span class="port-mark">optional</span></td>
+<td><code>any</code></td>
+<td><code>any</code></td>
+<td>Raw RF-DETR outputs of the EMA weights.</td>
+</tr>
+<tr>
+<td><code>context</code> <span class="port-mark">optional</span></td>
+<td><code>any</code></td>
+<td><code>any</code></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p class="ports-title">Outputs</p>
+<table class="ports-table">
+<thead>
+<tr>
+<th>Port</th>
+<th>Dtype</th>
+<th>Shape</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>metrics</code></td>
+<td><code>any</code></td>
+<td><code>any</code></td>
+<td>Empty per batch; the mAP values are pooled over the pass.</td>
+</tr>
+</tbody>
+</table>
+<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.6.0">View plugin repo (v0.6.0)</a></p>
+</div>
+</details>
 <details class="node-row" data-category="metric" data-search="scorestatisticsmetric cuvis_ai.node.metrics.scorestatisticsmetric metric compute statistical properties of score distributions. anomaly evaluation" data-source="builtin" data-tags="anomaly evaluation">
 <summary><span class="row-head"><code class="row-name">ScoreStatisticsMetric</code><span class="row-pills"><span class="row-category category-chip" data-category="metric">metric</span></span></span><span class="row-module">cuvis_ai.node.metrics</span><span class="row-summary">Compute statistical properties of score distributions.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="anomaly" title="anomaly">anom</span><span class="tag-chip tag-text" data-tag="evaluation" title="evaluation">eval</span></span></summary>
 <div class="row-body">
@@ -19302,7 +19365,7 @@ Lower entropy indicates more peaked selection (more confident).</p>
 </div>
 </details>
 <details class="node-row" data-category="model" data-search="carlsegmenter cuvis_ai_rfdetr.node.carl_segmenter.carlsegmenter model carl hyperspectral semantic segmentation -&gt; per-pixel score map of one class. hyperspectral inference segmentation torch rfdetr" data-source="plugin" data-tags="hyperspectral inference segmentation torch">
-<summary><span class="row-head"><code class="row-name">CarlSegmenter</code><span class="row-pills"><span class="plugin-pill" title="From plugin rfdetr v0.5.2">rfdetr</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="model">model</span></span></span><span class="row-module">cuvis_ai_rfdetr.node.carl_segmenter</span><span class="row-summary">CARL hyperspectral semantic segmentation -&gt; per-pixel score map of one class.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="hyperspectral" title="hyperspectral">hsi</span><span class="tag-chip tag-text" data-tag="inference" title="inference">infer</span><span class="tag-chip tag-text" data-tag="segmentation" title="segmentation">seg</span><span class="tag-chip tag-text" data-tag="torch" title="torch">torch</span></span></summary>
+<summary><span class="row-head"><code class="row-name">CarlSegmenter</code><span class="row-pills"><span class="plugin-pill" title="From plugin rfdetr v0.6.0">rfdetr</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="model">model</span></span></span><span class="row-module">cuvis_ai_rfdetr.node.carl_segmenter</span><span class="row-summary">CARL hyperspectral semantic segmentation -&gt; per-pixel score map of one class.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="hyperspectral" title="hyperspectral">hsi</span><span class="tag-chip tag-text" data-tag="inference" title="inference">infer</span><span class="tag-chip tag-text" data-tag="segmentation" title="segmentation">seg</span><span class="tag-chip tag-text" data-tag="torch" title="torch">torch</span></span></summary>
 <div class="row-body">
 <p>CARL hyperspectral semantic segmentation -&gt; per-pixel score map of one class.</p>
 <p class="ports-title">Inputs</p>
@@ -19355,7 +19418,7 @@ Lower entropy indicates more peaked selection (more confident).</p>
 </tr>
 </tbody>
 </table>
-<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.5.2">View plugin repo (v0.5.2)</a></p>
+<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.6.0">View plugin repo (v0.6.0)</a></p>
 </div>
 </details>
 <details class="node-row" data-category="model" data-search="concretechannelmixer cuvis_ai.node.channel_mixer.concretechannelmixer model concrete/gumbel-softmax channel mixer for hyperspectral cubes. dim_reduction hyperspectral learnable onnx preprocessing torch" data-source="builtin" data-tags="dim_reduction hyperspectral learnable onnx preprocessing torch">
@@ -24944,8 +25007,8 @@ actually resolves is stored and used at inference (default: <code>"scale"</code>
 
 </div></div>
 </details>
-<details class="node-row" data-category="model" data-search="patchcoredetector cuvis_ai_patchcore.node.patchcore.patchcoredetector model nearest-coreset distance anomaly detector on spectra or dense feature grids (patchcore). anomaly hyperspectral stateful torch patchcore" data-source="plugin" data-tags="anomaly hyperspectral stateful torch">
-<summary><span class="row-head"><code class="row-name">PatchCoreDetector</code><span class="row-pills"><span class="plugin-pill" title="From plugin patchcore v0.4.0">patchcore</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-patchcore" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="model">model</span></span></span><span class="row-module">cuvis_ai_patchcore.node.patchcore</span><span class="row-summary">Nearest-coreset distance anomaly detector on spectra or dense feature grids (PatchCore).</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="anomaly" title="anomaly">anom</span><span class="tag-chip tag-text" data-tag="hyperspectral" title="hyperspectral">hsi</span><span class="tag-chip tag-text" data-tag="stateful" title="stateful">stateful</span><span class="tag-chip tag-text" data-tag="torch" title="torch">torch</span></span></summary>
+<details class="node-row" data-category="model" data-search="patchcoredetector cuvis_ai_patchcore.node.patchcore.patchcoredetector model nearest-coreset distance anomaly detector on spectra or dense feature grids (patchcore). anomaly hyperspectral onnx stateful torch patchcore" data-source="plugin" data-tags="anomaly hyperspectral onnx stateful torch">
+<summary><span class="row-head"><code class="row-name">PatchCoreDetector</code><span class="row-pills"><span class="plugin-pill" title="From plugin patchcore v0.5.1">patchcore</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-patchcore" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="model">model</span></span></span><span class="row-module">cuvis_ai_patchcore.node.patchcore</span><span class="row-summary">Nearest-coreset distance anomaly detector on spectra or dense feature grids (PatchCore).</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="anomaly" title="anomaly">anom</span><span class="tag-chip tag-text" data-tag="hyperspectral" title="hyperspectral">hsi</span><span class="tag-chip tag-text" data-tag="onnx" title="onnx">onnx</span><span class="tag-chip tag-text" data-tag="stateful" title="stateful">stateful</span><span class="tag-chip tag-text" data-tag="torch" title="torch">torch</span></span></summary>
 <div class="row-body">
 <p>Nearest-coreset distance anomaly detector on spectra or dense feature grids (PatchCore).</p>
 <p class="ports-title">Inputs</p>
@@ -24998,11 +25061,11 @@ actually resolves is stored and used at inference (default: <code>"scale"</code>
 </tr>
 </tbody>
 </table>
-<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-patchcore/tree/v0.4.0">View plugin repo (v0.4.0)</a></p>
+<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-patchcore/tree/v0.5.1">View plugin repo (v0.5.1)</a></p>
 </div>
 </details>
 <details class="node-row" data-category="model" data-search="rfdetrdetector cuvis_ai_rfdetr.node.rfdetr_detector.rfdetrdetector model single-frame object detection using the official roboflow rf-detr. anomaly bbox detection image inference rgb torch rfdetr" data-source="plugin" data-tags="anomaly bbox detection image inference rgb torch">
-<summary><span class="row-head"><code class="row-name">RFDETRDetector</code><span class="row-pills"><span class="plugin-pill" title="From plugin rfdetr v0.5.2">rfdetr</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="model">model</span></span></span><span class="row-module">cuvis_ai_rfdetr.node.rfdetr_detector</span><span class="row-summary">Single-frame object detection using the official Roboflow RF-DETR.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="anomaly" title="anomaly">anom</span><span class="tag-chip tag-text" data-tag="bbox" title="bbox">bbox</span><span class="tag-chip tag-text" data-tag="detection" title="detection">det</span><span class="tag-chip tag-text" data-tag="image" title="image">img</span><span class="tag-chip tag-text" data-tag="inference" title="inference">infer</span><span class="tag-chip tag-text" data-tag="rgb" title="rgb">rgb</span><span class="tag-chip tag-text" data-tag="torch" title="torch">torch</span></span></summary>
+<summary><span class="row-head"><code class="row-name">RFDETRDetector</code><span class="row-pills"><span class="plugin-pill" title="From plugin rfdetr v0.6.0">rfdetr</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="model">model</span></span></span><span class="row-module">cuvis_ai_rfdetr.node.rfdetr_detector</span><span class="row-summary">Single-frame object detection using the official Roboflow RF-DETR.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="anomaly" title="anomaly">anom</span><span class="tag-chip tag-text" data-tag="bbox" title="bbox">bbox</span><span class="tag-chip tag-text" data-tag="detection" title="detection">det</span><span class="tag-chip tag-text" data-tag="image" title="image">img</span><span class="tag-chip tag-text" data-tag="inference" title="inference">infer</span><span class="tag-chip tag-text" data-tag="rgb" title="rgb">rgb</span><span class="tag-chip tag-text" data-tag="torch" title="torch">torch</span></span></summary>
 <div class="row-body">
 <p>Single-frame object detection using the official Roboflow RF-DETR.</p>
 <p class="ports-title">Inputs</p>
@@ -25055,11 +25118,11 @@ actually resolves is stored and used at inference (default: <code>"scale"</code>
 </tr>
 </tbody>
 </table>
-<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.5.2">View plugin repo (v0.5.2)</a></p>
+<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.6.0">View plugin repo (v0.6.0)</a></p>
 </div>
 </details>
 <details class="node-row" data-category="model" data-search="rfdetrsegmenter cuvis_ai_rfdetr.node.rfdetr_segmenter.rfdetrsegmenter model single-frame instance segmentation using the official roboflow rf-detr-seg. anomaly detection image inference rgb segmentation torch rfdetr" data-source="plugin" data-tags="anomaly detection image inference rgb segmentation torch">
-<summary><span class="row-head"><code class="row-name">RFDETRSegmenter</code><span class="row-pills"><span class="plugin-pill" title="From plugin rfdetr v0.5.2">rfdetr</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="model">model</span></span></span><span class="row-module">cuvis_ai_rfdetr.node.rfdetr_segmenter</span><span class="row-summary">Single-frame instance segmentation using the official Roboflow RF-DETR-Seg.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="anomaly" title="anomaly">anom</span><span class="tag-chip tag-text" data-tag="detection" title="detection">det</span><span class="tag-chip tag-text" data-tag="image" title="image">img</span><span class="tag-chip tag-text" data-tag="inference" title="inference">infer</span><span class="tag-chip tag-text" data-tag="rgb" title="rgb">rgb</span><span class="tag-chip tag-text" data-tag="segmentation" title="segmentation">seg</span><span class="tag-chip tag-text" data-tag="torch" title="torch">torch</span></span></summary>
+<summary><span class="row-head"><code class="row-name">RFDETRSegmenter</code><span class="row-pills"><span class="plugin-pill" title="From plugin rfdetr v0.6.0">rfdetr</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="model">model</span></span></span><span class="row-module">cuvis_ai_rfdetr.node.rfdetr_segmenter</span><span class="row-summary">Single-frame instance segmentation using the official Roboflow RF-DETR-Seg.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="anomaly" title="anomaly">anom</span><span class="tag-chip tag-text" data-tag="detection" title="detection">det</span><span class="tag-chip tag-text" data-tag="image" title="image">img</span><span class="tag-chip tag-text" data-tag="inference" title="inference">infer</span><span class="tag-chip tag-text" data-tag="rgb" title="rgb">rgb</span><span class="tag-chip tag-text" data-tag="segmentation" title="segmentation">seg</span><span class="tag-chip tag-text" data-tag="torch" title="torch">torch</span></span></summary>
 <div class="row-body">
 <p>Single-frame instance segmentation using the official Roboflow RF-DETR-Seg.</p>
 <p class="ports-title">Inputs</p>
@@ -25112,11 +25175,11 @@ actually resolves is stored and used at inference (default: <code>"scale"</code>
 </tr>
 </tbody>
 </table>
-<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.5.2">View plugin repo (v0.5.2)</a></p>
+<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.6.0">View plugin repo (v0.6.0)</a></p>
 </div>
 </details>
 <details class="node-row" data-category="model" data-search="rfdetrtrainable cuvis_ai_rfdetr.node.rfdetr_trainable.rfdetrtrainable model rf-detr (lw-detr) as a *trainable* cuvis-ai node. bbox detection differentiable image rgb segmentation torch training rfdetr" data-source="plugin" data-tags="bbox detection differentiable image rgb segmentation torch training">
-<summary><span class="row-head"><code class="row-name">RFDETRTrainable</code><span class="row-pills"><span class="plugin-pill" title="From plugin rfdetr v0.5.2">rfdetr</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="model">model</span></span></span><span class="row-module">cuvis_ai_rfdetr.node.rfdetr_trainable</span><span class="row-summary">RF-DETR (LW-DETR) as a *trainable* cuvis-ai node.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="bbox" title="bbox">bbox</span><span class="tag-chip tag-text" data-tag="detection" title="detection">det</span><span class="tag-chip tag-text" data-tag="differentiable" title="differentiable">diff</span><span class="tag-chip tag-text" data-tag="image" title="image">img</span><span class="tag-chip tag-text" data-tag="rgb" title="rgb">rgb</span><span class="tag-chip tag-text" data-tag="segmentation" title="segmentation">seg</span><span class="tag-chip tag-text" data-tag="torch" title="torch">torch</span><span class="tag-chip tag-text" data-tag="training" title="training">train</span></span></summary>
+<summary><span class="row-head"><code class="row-name">RFDETRTrainable</code><span class="row-pills"><span class="plugin-pill" title="From plugin rfdetr v0.6.0">rfdetr</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="model">model</span></span></span><span class="row-module">cuvis_ai_rfdetr.node.rfdetr_trainable</span><span class="row-summary">RF-DETR (LW-DETR) as a *trainable* cuvis-ai node.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="bbox" title="bbox">bbox</span><span class="tag-chip tag-text" data-tag="detection" title="detection">det</span><span class="tag-chip tag-text" data-tag="differentiable" title="differentiable">diff</span><span class="tag-chip tag-text" data-tag="image" title="image">img</span><span class="tag-chip tag-text" data-tag="rgb" title="rgb">rgb</span><span class="tag-chip tag-text" data-tag="segmentation" title="segmentation">seg</span><span class="tag-chip tag-text" data-tag="torch" title="torch">torch</span><span class="tag-chip tag-text" data-tag="training" title="training">train</span></span></summary>
 <div class="row-body">
 <p>RF-DETR (LW-DETR) as a <em>trainable</em> cuvis-ai node.</p>
 <p class="ports-title">Inputs</p>
@@ -25173,9 +25236,15 @@ actually resolves is stored and used at inference (default: <code>"scale"</code>
 <td><code>any</code></td>
 <td>DETR targets built from targets_mask (per-image dicts with normalized cxcywh boxes + labels [+ masks]); empty list when no mask was provided.</td>
 </tr>
+<tr>
+<td><code>ema_outputs</code> <span class="port-mark">optional</span></td>
+<td><code>any</code></td>
+<td><code>any</code></td>
+<td>Raw outputs of the EMA weights at val/test (only with ema_decay set and after the first EMA update).</td>
+</tr>
 </tbody>
 </table>
-<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.5.2">View plugin repo (v0.5.2)</a></p>
+<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.6.0">View plugin repo (v0.6.0)</a></p>
 </div>
 </details>
 <details class="node-row" data-category="model" data-search="rtsam2bboxpropagation cuvis_ai_rtsam2.node.rtsam2_streaming_propagation.rtsam2bboxpropagation model rtsam2 propagation with runtime bbox prompts. batched bbox inference learnable mask rgb segmentation stateful torch tracking video rtsam2" data-source="plugin" data-tags="batched bbox inference learnable mask rgb segmentation stateful torch tracking video">
@@ -28146,7 +28215,7 @@ copy of the cube.</p>
 </div>
 </details>
 <details class="node-row" data-category="model" data-search="steervitextractor cuvis_ai_steervit.node.steervit.steervitextractor model prompt-steered steervit patch features and the zero-shot anomaly map of an rgb frame. anomaly torch steervit" data-source="plugin" data-tags="anomaly torch">
-<summary><span class="row-head"><code class="row-name">SteerViTExtractor</code><span class="row-pills"><span class="plugin-pill" title="From plugin steervit v0.3.1">steervit</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-steervit" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="model">model</span></span></span><span class="row-module">cuvis_ai_steervit.node.steervit</span><span class="row-summary">Prompt-steered SteerViT patch features and the zero-shot anomaly map of an RGB frame.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="anomaly" title="anomaly">anom</span><span class="tag-chip tag-text" data-tag="torch" title="torch">torch</span></span></summary>
+<summary><span class="row-head"><code class="row-name">SteerViTExtractor</code><span class="row-pills"><span class="plugin-pill" title="From plugin steervit v0.4.0">steervit</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-steervit" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="model">model</span></span></span><span class="row-module">cuvis_ai_steervit.node.steervit</span><span class="row-summary">Prompt-steered SteerViT patch features and the zero-shot anomaly map of an RGB frame.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="anomaly" title="anomaly">anom</span><span class="tag-chip tag-text" data-tag="torch" title="torch">torch</span></span></summary>
 <div class="row-body">
 <p>Prompt-steered SteerViT patch features and the zero-shot anomaly map of an RGB frame.</p>
 <p class="ports-title">Inputs</p>
@@ -28199,7 +28268,7 @@ copy of the cube.</p>
 </tr>
 </tbody>
 </table>
-<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-steervit/tree/v0.3.1">View plugin repo (v0.3.1)</a></p>
+<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-steervit/tree/v0.4.0">View plugin repo (v0.4.0)</a></p>
 </div>
 </details>
 <details class="node-row" data-category="model" data-search="supervisedcirselector cuvis_ai.node.channel_selector.supervisedcirselector model supervised cir/nir band selection with window constraints. dim_reduction hyperspectral learnable preprocessing torch" data-source="builtin" data-tags="dim_reduction hyperspectral learnable preprocessing torch">
@@ -47569,51 +47638,6 @@ mark's peak stays and halo pieces on neighbouring objects, far below it, go.</p>
 
 </div></div>
 </details>
-<details class="node-row" data-category="transform" data-search="maskpersistence cuvis_ai_patchcore.node.temporal.maskpersistence transform keep the pixels of a boolean mask [b, h, w, c] that the previous frame's mask has nearby. mask postprocessing stateful torch patchcore" data-source="plugin" data-tags="mask postprocessing stateful torch">
-<summary><span class="row-head"><code class="row-name">MaskPersistence</code><span class="row-pills"><span class="plugin-pill" title="From plugin patchcore v0.4.0">patchcore</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-patchcore" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="transform">transform</span></span></span><span class="row-module">cuvis_ai_patchcore.node.temporal</span><span class="row-summary">Keep the pixels of a boolean mask [B, H, W, C] that the previous frame's mask has nearby.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="mask" title="mask">mask</span><span class="tag-chip tag-text" data-tag="postprocessing" title="postprocessing">post</span><span class="tag-chip tag-text" data-tag="stateful" title="stateful">stateful</span><span class="tag-chip tag-text" data-tag="torch" title="torch">torch</span></span></summary>
-<div class="row-body">
-<p>Keep the pixels of a boolean mask [B, H, W, C] that the previous frame's mask has nearby.</p>
-<p class="ports-title">Inputs</p>
-<table class="ports-table">
-<thead>
-<tr>
-<th>Port</th>
-<th>Dtype</th>
-<th>Shape</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>decisions</code></td>
-<td><code>bool</code></td>
-<td><code>[-1, -1, -1, -1]</code></td>
-<td>Boolean mask [B, H, W, C] of consecutive frames (batch order is time order), e.g. a FrameScoreGate's decisions; each channel is filtered on its own.</td>
-</tr>
-</tbody>
-</table>
-<p class="ports-title">Outputs</p>
-<table class="ports-table">
-<thead>
-<tr>
-<th>Port</th>
-<th>Dtype</th>
-<th>Shape</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>decisions</code></td>
-<td><code>bool</code></td>
-<td><code>[-1, -1, -1, -1]</code></td>
-<td>Same shape: the pixels of `decisions` with a set pixel of the previous frame's mask (same channel) within `radius_px`; all False on the first frame.</td>
-</tr>
-</tbody>
-</table>
-<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-patchcore/tree/v0.4.0">View plugin repo (v0.4.0)</a></p>
-</div>
-</details>
 <details class="node-row" data-category="transform" data-search="maskrobustifier cuvis_ai.node.mask_ops.maskrobustifier transform clean a binary/labelled mask with morphology + largest-component filter. mask numpy postprocessing segmentation" data-source="builtin" data-tags="mask numpy postprocessing segmentation">
 <summary><span class="row-head"><code class="row-name">MaskRobustifier</code><span class="row-pills"><span class="row-category category-chip" data-category="transform">transform</span></span></span><span class="row-module">cuvis_ai.node.mask_ops</span><span class="row-summary">Clean a binary/labelled mask with morphology + largest-component filter.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="mask" title="mask">mask</span><span class="tag-chip tag-text" data-tag="numpy" title="numpy">numpy</span><span class="tag-chip tag-text" data-tag="postprocessing" title="postprocessing">post</span><span class="tag-chip tag-text" data-tag="segmentation" title="segmentation">seg</span></span></summary>
 <div class="row-body">
@@ -51136,7 +51160,7 @@ all-zero spectrum with <code>center=False</code> (default: 1e-8).</p>
 </div></div>
 </details>
 <details class="node-row" data-category="transform" data-search="percentilecomposite cuvis_ai_rfdetr.node.percentile_composite.percentilecomposite transform three-band false-color composite with per-band percentile stretch. hyperspectral image rgb rfdetr" data-source="plugin" data-tags="hyperspectral image rgb">
-<summary><span class="row-head"><code class="row-name">PercentileComposite</code><span class="row-pills"><span class="plugin-pill" title="From plugin rfdetr v0.5.2">rfdetr</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="transform">transform</span></span></span><span class="row-module">cuvis_ai_rfdetr.node.percentile_composite</span><span class="row-summary">Three-band false-color composite with per-band percentile stretch.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="hyperspectral" title="hyperspectral">hsi</span><span class="tag-chip tag-text" data-tag="image" title="image">img</span><span class="tag-chip tag-text" data-tag="rgb" title="rgb">rgb</span></span></summary>
+<summary><span class="row-head"><code class="row-name">PercentileComposite</code><span class="row-pills"><span class="plugin-pill" title="From plugin rfdetr v0.6.0">rfdetr</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="transform">transform</span></span></span><span class="row-module">cuvis_ai_rfdetr.node.percentile_composite</span><span class="row-summary">Three-band false-color composite with per-band percentile stretch.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="hyperspectral" title="hyperspectral">hsi</span><span class="tag-chip tag-text" data-tag="image" title="image">img</span><span class="tag-chip tag-text" data-tag="rgb" title="rgb">rgb</span></span></summary>
 <div class="row-body">
 <p>Three-band false-color composite with per-band percentile stretch.</p>
 <p class="ports-title">Inputs</p>
@@ -51183,7 +51207,7 @@ all-zero spectrum with <code>center=False</code> (default: 1e-8).</p>
 </tr>
 </tbody>
 </table>
-<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.5.2">View plugin repo (v0.5.2)</a></p>
+<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.6.0">View plugin repo (v0.6.0)</a></p>
 </div>
 </details>
 <details class="node-row" data-category="transform" data-search="percentilenormalizer cuvis_ai.node.normalization.percentilenormalizer transform per-channel normalization to ``[0, 1]`` for bhwc data of any channel count. normalization numpy onnx preprocessing" data-source="builtin" data-tags="normalization numpy onnx preprocessing">
@@ -53699,7 +53723,7 @@ feed reflectance-calibrated cubes, not raw radiance/DN.</p>
 </div></div>
 </details>
 <details class="node-row" data-category="transform" data-search="samshellgate cuvis_ai_rfdetr.node.sam_shell_gate.samshellgate transform keep score-map pixels only where the spectral angle to the reference is &lt;= threshold_deg. hyperspectral segmentation torch rfdetr" data-source="plugin" data-tags="hyperspectral segmentation torch">
-<summary><span class="row-head"><code class="row-name">SamShellGate</code><span class="row-pills"><span class="plugin-pill" title="From plugin rfdetr v0.5.2">rfdetr</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="transform">transform</span></span></span><span class="row-module">cuvis_ai_rfdetr.node.sam_shell_gate</span><span class="row-summary">Keep score-map pixels only where the spectral angle to the reference is &lt;= threshold_deg.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="hyperspectral" title="hyperspectral">hsi</span><span class="tag-chip tag-text" data-tag="segmentation" title="segmentation">seg</span><span class="tag-chip tag-text" data-tag="torch" title="torch">torch</span></span></summary>
+<summary><span class="row-head"><code class="row-name">SamShellGate</code><span class="row-pills"><span class="plugin-pill" title="From plugin rfdetr v0.6.0">rfdetr</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="transform">transform</span></span></span><span class="row-module">cuvis_ai_rfdetr.node.sam_shell_gate</span><span class="row-summary">Keep score-map pixels only where the spectral angle to the reference is &lt;= threshold_deg.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="hyperspectral" title="hyperspectral">hsi</span><span class="tag-chip tag-text" data-tag="segmentation" title="segmentation">seg</span><span class="tag-chip tag-text" data-tag="torch" title="torch">torch</span></span></summary>
 <div class="row-body">
 <p>Keep score-map pixels only where the spectral angle to the reference is &lt;= threshold_deg.</p>
 <p class="ports-title">Inputs</p>
@@ -53746,7 +53770,7 @@ feed reflectance-calibrated cubes, not raw radiance/DN.</p>
 </tr>
 </tbody>
 </table>
-<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.5.2">View plugin repo (v0.5.2)</a></p>
+<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.6.0">View plugin repo (v0.6.0)</a></p>
 </div>
 </details>
 <details class="node-row" data-category="transform" data-search="saturatedpixeldetector cuvis_ai.node.preprocessors.saturatedpixeldetector transform flag pixels whose channels reach the sensor saturation value. hyperspectral onnx preprocessing torch" data-source="builtin" data-tags="hyperspectral onnx preprocessing torch">
@@ -54410,7 +54434,7 @@ to the median band spacing taken from this array (overriding the
 </div></div>
 </details>
 <details class="node-row" data-category="transform" data-search="scalarminmaxbandslice cuvis_ai_rfdetr.node.scalar_minmax_bandslice.scalarminmaxbandslice transform whole-cube min-max normalise, then slice the 3 bands nearest ``bands_nm`` -&gt; [b, h, w, 3]. hyperspectral preprocessing rfdetr" data-source="plugin" data-tags="hyperspectral preprocessing">
-<summary><span class="row-head"><code class="row-name">ScalarMinMaxBandSlice</code><span class="row-pills"><span class="plugin-pill" title="From plugin rfdetr v0.5.2">rfdetr</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="transform">transform</span></span></span><span class="row-module">cuvis_ai_rfdetr.node.scalar_minmax_bandslice</span><span class="row-summary">Whole-cube min-max normalise, then slice the 3 bands nearest ``bands_nm`` -&gt; [B, H, W, 3].</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="hyperspectral" title="hyperspectral">hsi</span><span class="tag-chip tag-text" data-tag="preprocessing" title="preprocessing">pre</span></span></summary>
+<summary><span class="row-head"><code class="row-name">ScalarMinMaxBandSlice</code><span class="row-pills"><span class="plugin-pill" title="From plugin rfdetr v0.6.0">rfdetr</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="transform">transform</span></span></span><span class="row-module">cuvis_ai_rfdetr.node.scalar_minmax_bandslice</span><span class="row-summary">Whole-cube min-max normalise, then slice the 3 bands nearest ``bands_nm`` -&gt; [B, H, W, 3].</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="hyperspectral" title="hyperspectral">hsi</span><span class="tag-chip tag-text" data-tag="preprocessing" title="preprocessing">pre</span></span></summary>
 <div class="row-body">
 <p>Whole-cube min-max normalise, then slice the 3 bands nearest <code>bands_nm</code> -&gt; [B, H, W, 3].</p>
 <p class="ports-title">Inputs</p>
@@ -54457,7 +54481,7 @@ to the median band spacing taken from this array (overriding the
 </tr>
 </tbody>
 </table>
-<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.5.2">View plugin repo (v0.5.2)</a></p>
+<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.6.0">View plugin repo (v0.6.0)</a></p>
 </div>
 </details>
 <details class="node-row" data-category="transform" data-search="scoremapfusion cuvis_ai.node.fusion.scoremapfusion transform fuse n score maps of one shape into one map by a fixed elementwise rule (``mode``). anomaly differentiable onnx postprocessing torch" data-source="builtin" data-tags="anomaly differentiable onnx postprocessing torch">
