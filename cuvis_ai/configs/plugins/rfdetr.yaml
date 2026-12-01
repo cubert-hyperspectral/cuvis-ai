@@ -1,7 +1,8 @@
 # RF-DETR plugin manifest
 #
-# RF-DETR (Roboflow, Apache-2.0 tier) object detection and segmentation for Cuvis.AI, plus the
-# score and mask nodes the walnut pipelines use with it.
+# RF-DETR (Roboflow, Apache-2.0 tier) object detection and segmentation for Cuvis.AI, its
+# training nodes (trainable model, loss, mAP metric) and the band and gate nodes the walnut
+# segmentation pipelines use with it.
 #
 # To use it, declare `plugins: [rfdetr]` in the pipeline yaml and point
 # the loader at the catalog directory that holds this manifest:
@@ -11,7 +12,7 @@ name: rfdetr
 # Local development override (optional):
 # path: "../../../cuvis-ai-rfdetr"
 repo: "https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr.git"
-tag: "v0.5.2"
+tag: "v0.6.0"
 package_name: "cuvis-ai-rfdetr"
 capabilities:
 - class_name: cuvis_ai_rfdetr.node.rfdetr_detector.RFDETRDetector
@@ -99,6 +100,11 @@ capabilities:
       shape: []
       optional: false
       description: DETR targets built from targets_mask (per-image dicts with normalized cxcywh boxes + labels [+ masks]); empty list when no mask was provided.
+    ema_outputs:
+      dtype: ''
+      shape: []
+      optional: true
+      description: Raw outputs of the EMA weights at val/test (only with ema_decay set and after the first EMA update).
   doc_summary: RF-DETR (LW-DETR) as a *trainable* cuvis-ai node.
 - class_name: cuvis_ai_rfdetr.node.rfdetr_loss.RFDETRCriterionLoss
   category: loss
@@ -122,6 +128,38 @@ capabilities:
       optional: false
       description: Scalar weighted DETR loss.
   doc_summary: "Wraps RF-DETR's ``SetCriterion`` (Hungarian matcher + weighted DETR losses: cls / bbox / giou, plus mask CE / Dice for segmentation variants) as a cuvis-ai loss node."
+- class_name: cuvis_ai_rfdetr.node.rfdetr_map_metric.RFDETRMapMetric
+  category: metric
+  tags: [detection, evaluation, segmentation]
+  icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#C9615A\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M10 14v40h44\"/>\n  <rect x=\"16\" y=\"38\" width=\"8\" height=\"12\"/>\n  <rect x=\"28\" y=\"28\" width=\"8\" height=\"22\"/>\n  <rect x=\"40\" y=\"18\" width=\"8\" height=\"32\"/>\n</svg>\n"
+  input_specs:
+    outputs:
+      dtype: ''
+      shape: []
+      optional: false
+      description: Raw RF-DETR outputs of the live weights.
+    targets:
+      dtype: ''
+      shape: []
+      optional: false
+      description: DETR targets with orig_size per image.
+    ema_outputs:
+      dtype: ''
+      shape: []
+      optional: true
+      description: Raw RF-DETR outputs of the EMA weights.
+    context:
+      dtype: ''
+      shape: []
+      optional: true
+      description: ''
+  output_specs:
+    metrics:
+      dtype: ''
+      shape: []
+      optional: false
+      description: Empty per batch; the mAP values are pooled over the pass.
+  doc_summary: Validation COCO mAP for :class:`RFDETRTrainable`, as RF-DETR's own trainer computes it.
 - class_name: cuvis_ai_rfdetr.node.percentile_composite.PercentileComposite
   category: transform
   tags: [hyperspectral, image, rgb]
@@ -166,59 +204,6 @@ capabilities:
       optional: false
       description: 3-band scalar-min-max composite [B,H,W,3] in [0,1], band order = bands_nm.
   doc_summary: Whole-cube min-max normalise, then slice the 3 bands nearest ``bands_nm`` -> [B, H, W, 3].
-- class_name: cuvis_ai_rfdetr.node.score_intersection.ScoreIntersection
-  category: transform
-  tags: [segmentation, torch]
-  icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
-  input_specs:
-    a:
-      dtype: float32
-      shape: [-1, -1, -1, 1]
-      optional: false
-      description: Score map A [B, H, W, 1].
-    b:
-      dtype: float32
-      shape: [-1, -1, -1, 1]
-      optional: false
-      description: Score map B [B, H, W, 1].
-  output_specs:
-    scores:
-      dtype: float32
-      shape: [-1, -1, -1, 1]
-      optional: false
-      description: 'min(A, B) [B, H, W, 1]: >= t exactly where both inputs are >= t.'
-  doc_summary: 'Elementwise minimum of two score maps: the intersection (AND) of two segmenters.'
-- class_name: cuvis_ai_rfdetr.node.score_fusion.ScoreFusion
-  category: transform
-  tags: [segmentation, torch]
-  icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
-  input_specs:
-    a:
-      dtype: float32
-      shape: [-1, -1, -1, 1]
-      optional: false
-      description: Score map A [B, H, W, 1].
-    b:
-      dtype: float32
-      shape: [-1, -1, -1, 1]
-      optional: false
-      description: Score map B [B, H, W, 1].
-  output_specs:
-    scores:
-      dtype: float32
-      shape: [-1, -1, -1, 1]
-      optional: false
-      description: Fused score map [B, H, W, 1] per ``mode``.
-  doc_summary: Fuse two score maps by ``mode`` (min | max | mean | gmean | wmean).
-- class_name: cuvis_ai_rfdetr.node.fixed_pca_projection.FixedPCAProjection
-  icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#AAAAAA\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <circle cx=\"32\" cy=\"32\" r=\"22\" stroke-dasharray=\"4 3\"/>\n  <path d=\"M25 26a7 7 0 0 1 14 0c0 4-3.5 4.5-7 8v3\"/>\n  <circle cx=\"32\" cy=\"45\" r=\"1.2\" fill=\"#AAAAAA\" stroke=\"none\"/>\n</svg>\n"
-  output_specs:
-    projected:
-      dtype: float32
-      shape: [-1, -1, -1, -1]
-      optional: false
-      description: Fixed-PCA projection, scaled to [0, 1] [B, H, W, K].
-  doc_summary: Project cubes with a fixed, file-loaded PCA (mean/components/percentile scale) — never refit at inference.
 - class_name: cuvis_ai_rfdetr.node.carl_segmenter.CarlSegmenter
   category: model
   tags: [hyperspectral, inference, segmentation, torch]
