@@ -18,29 +18,13 @@ SEMVER_TAG = re.compile(r"v\d+\.\d+\.\d+")
 CATALOG = Path("cuvis_ai/configs/plugins")
 
 EXPECTED_PROVIDES = {
+    # patchcore 0.5.0 and steervit 0.4.0 dropped their copies of the score, mask, gate,
+    # stretch and tiling nodes (cuvis-ai built-ins); each ships its extractor or detector only.
     "patchcore": [
         "cuvis_ai_patchcore.node.patchcore.PatchCoreDetector",
-        "cuvis_ai_patchcore.node.fusion.ScoreMapFusion",
-        "cuvis_ai_patchcore.node.calibration.ScoreRangeNormalizer",
-        "cuvis_ai_patchcore.node.gate.FrameScoreGate",
-        "cuvis_ai_patchcore.node.fusion.DecisionFusion",
-        "cuvis_ai_patchcore.node.fusion.MaskComposite",
-        "cuvis_ai_patchcore.node.spatial.GridSubsample",
-        "cuvis_ai_patchcore.node.spatial.ScoreUpsample",
-        "cuvis_ai_patchcore.node.fusion.ScoreMapSuppression",
-        "cuvis_ai_patchcore.node.temporal.MaskPersistence",
-        "cuvis_ai_patchcore.node.morphology.MaskMinArea",
-        "cuvis_ai_patchcore.node.spatial.ScoreMapSmoothing",
-        "cuvis_ai_patchcore.node.morphology.MaskBlobGate",
-        "cuvis_ai_patchcore.node.objectness.SpectralObjectMask",
-        "cuvis_ai_patchcore.node.objectness.MaskBlobFilter",
-        "cuvis_ai_patchcore.node.morphology.MaskPeakGate",
     ],
     "steervit": [
         "cuvis_ai_steervit.node.steervit.SteerViTExtractor",
-        "cuvis_ai_steervit.node.stretch.JointPercentileStretch",
-        "cuvis_ai_steervit.node.tiling.ImageTiler",
-        "cuvis_ai_steervit.node.tiling.GridStitcher",
     ],
     "efficientad": [
         "cuvis_ai_efficientad.node.efficientad.EfficientAdDetector",

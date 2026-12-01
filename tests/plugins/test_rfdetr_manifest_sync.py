@@ -19,19 +19,17 @@ SEMVER_TAG = re.compile(r"v\d+\.\d+\.\d+")
 RFDETR_MANIFEST_PATH = Path("cuvis_ai/configs/plugins/rfdetr.yaml")
 PLUGIN_NAME = "rfdetr"
 EXPECTED_REPO = "https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr.git"
-# The full surface of the plugin, including the classes cuvis-ai later took over as
-# built-ins (fixed PCA, score fusion and intersection): pipelines that still name them
-# must keep loading, and the docs catalog hides those three rows on its own.
+# The plugin's surface in the order of its own plugins.yaml. Since 0.6.0 the plugin no
+# longer ships ScoreFusion, ScoreIntersection and FixedPCAProjection (cuvis-ai built-ins);
+# migrate-plugin-nodes rewrites a pipeline that still names them.
 EXPECTED_PROVIDES = [
     "cuvis_ai_rfdetr.node.rfdetr_detector.RFDETRDetector",
     "cuvis_ai_rfdetr.node.rfdetr_segmenter.RFDETRSegmenter",
     "cuvis_ai_rfdetr.node.rfdetr_trainable.RFDETRTrainable",
     "cuvis_ai_rfdetr.node.rfdetr_loss.RFDETRCriterionLoss",
+    "cuvis_ai_rfdetr.node.rfdetr_map_metric.RFDETRMapMetric",
     "cuvis_ai_rfdetr.node.percentile_composite.PercentileComposite",
     "cuvis_ai_rfdetr.node.scalar_minmax_bandslice.ScalarMinMaxBandSlice",
-    "cuvis_ai_rfdetr.node.score_intersection.ScoreIntersection",
-    "cuvis_ai_rfdetr.node.score_fusion.ScoreFusion",
-    "cuvis_ai_rfdetr.node.fixed_pca_projection.FixedPCAProjection",
     "cuvis_ai_rfdetr.node.carl_segmenter.CarlSegmenter",
     "cuvis_ai_rfdetr.node.sam_shell_gate.SamShellGate",
 ]
