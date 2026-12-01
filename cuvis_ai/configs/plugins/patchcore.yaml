@@ -5,6 +5,11 @@
 # To use it, declare `plugins: [patchcore]` in the pipeline yaml and point
 # the loader at the catalog directory that holds this manifest:
 #   uv run restore-pipeline --pipeline-path <pipeline>.yaml --plugins-dir cuvis_ai/configs/plugins
+#
+# No `weights:` block on purpose: emit_metadata projects the plugin's six walnut trained_pipeline
+# rows into one, but their repository is gated and cuvis-ai-core downloads registry rows
+# anonymously, and the rows share their shell-weight aux files, which removing one row deletes.
+# Remove the block emit_metadata writes until core handles both; `--check` reports it meanwhile.
 
 name: patchcore
 # Local development override (optional):
@@ -40,100 +45,3 @@ capabilities:
       optional: false
       description: Image-level anomaly score [B] (mean of the top topk_frac pixel scores).
   doc_summary: Nearest-coreset distance anomaly detector on spectra or dense feature grids (PatchCore).
-weights:
-- name: walnut_best_refit
-  display_name: Walnut foreign objects, refit (stand pick)
-  summary: Walnut foreign objects, refit banks, robust mask
-  used_for: [Anomaly detection, Trained pipeline]
-  kind: trained_pipeline
-  repo_id: cubert-gmbh/Industrial_Foreign_Object_Detection_Walnuts
-  filename: walnut_best_refit/walnut_best_refit.pt
-  revision: f4b660aa1e2598ec4bc9354474c942bdbc485fe8
-  sha256: 8f1771038e729849fe9241bd76b23e32f4c84da341b592fd6a4027d02b60005c
-  size_bytes: 916907547
-  aux_files:
-  - {path: walnut_best_refit/walnut_best_refit.yaml, size_bytes: 8830, sha256: 9df82c67c688770ccb21258866b53ce38f780a7007e261ceb28b4e785788372f}
-  - {path: weights/rgb_v2_ema.pth, size_bytes: 143694121, sha256: 9e6dcf4d1ac6d86e8520935e217145b904a702d66f6b4c161890234544fdebf8}
-  - {path: weights/cir_v2_ema.pth, size_bytes: 143694121, sha256: 018d7714ef61219dc88bdf5507135cd8fc8034d55a0a84d38cece151005e0929}
-  license: Research use only
-  description: Walnut foreign-object pipeline with the 1 October refit banks and the robust mask, the first choice at the production stand.
-- name: walnut_best_original
-  display_name: Walnut foreign objects, original
-  summary: Walnut foreign objects, original banks, robust mask
-  used_for: [Anomaly detection, Trained pipeline]
-  kind: trained_pipeline
-  repo_id: cubert-gmbh/Industrial_Foreign_Object_Detection_Walnuts
-  filename: walnut_best_original/walnut_best_original.pt
-  revision: f4b660aa1e2598ec4bc9354474c942bdbc485fe8
-  sha256: 81a311b1aa1c598c6dff78f280dc93dc6596a0b0d2c898106ab8346734aea350
-  size_bytes: 916909009
-  aux_files:
-  - {path: walnut_best_original/walnut_best_original.yaml, size_bytes: 8834, sha256: 9c1c2c7de1738327d86f8893e70f579f3ae8e4f1d4f2c88e2187280c40fe2a54}
-  - {path: weights/rgb_v2_ema.pth, size_bytes: 143694121, sha256: 9e6dcf4d1ac6d86e8520935e217145b904a702d66f6b4c161890234544fdebf8}
-  - {path: weights/cir_v2_ema.pth, size_bytes: 143694121, sha256: 018d7714ef61219dc88bdf5507135cd8fc8034d55a0a84d38cece151005e0929}
-  license: Research use only
-  description: Walnut foreign-object pipeline with the original banks and the robust mask, for lighting other than the production stand.
-- name: walnut_best_refit_cut
-  display_name: Walnut foreign objects, refit, cut mask
-  summary: Refit banks, robust mask cut to the objects
-  used_for: [Anomaly detection, Trained pipeline]
-  kind: trained_pipeline
-  repo_id: cubert-gmbh/Industrial_Foreign_Object_Detection_Walnuts
-  filename: walnut_best_refit_cut/walnut_best_refit_cut.pt
-  revision: f4b660aa1e2598ec4bc9354474c942bdbc485fe8
-  sha256: 7110eb0f13011f2c6dca0a0197f75220ef27fe1a80dfababee95d040890055da
-  size_bytes: 916909347
-  aux_files:
-  - {path: walnut_best_refit_cut/walnut_best_refit_cut.yaml, size_bytes: 10654, sha256: a3239920f97b8caedcca4d2840ecfa70e2ee1372f7eefe41b3c8d6730417c94c}
-  - {path: weights/rgb_v2_ema.pth, size_bytes: 143694121, sha256: 9e6dcf4d1ac6d86e8520935e217145b904a702d66f6b4c161890234544fdebf8}
-  - {path: weights/cir_v2_ema.pth, size_bytes: 143694121, sha256: 018d7714ef61219dc88bdf5507135cd8fc8034d55a0a84d38cece151005e0929}
-  license: Research use only
-  description: The refit walnut pipeline with the mask cut to the objects of the frame, for a tighter display at a small cost per frame.
-- name: walnut_best_original_cut
-  display_name: Walnut foreign objects, original, cut mask
-  summary: Original banks, robust mask cut to the objects
-  used_for: [Anomaly detection, Trained pipeline]
-  kind: trained_pipeline
-  repo_id: cubert-gmbh/Industrial_Foreign_Object_Detection_Walnuts
-  filename: walnut_best_original_cut/walnut_best_original_cut.pt
-  revision: f4b660aa1e2598ec4bc9354474c942bdbc485fe8
-  sha256: 6460527319d97f3161e343cc70b19a880a8ec352cff7e9530dcc546c1880edf6
-  size_bytes: 916910873
-  aux_files:
-  - {path: walnut_best_original_cut/walnut_best_original_cut.yaml, size_bytes: 10656, sha256: ccb98a65ee406c65835ec419dd14e20ba42e97552f9cacce811f65545a8b74da}
-  - {path: weights/rgb_v2_ema.pth, size_bytes: 143694121, sha256: 9e6dcf4d1ac6d86e8520935e217145b904a702d66f6b4c161890234544fdebf8}
-  - {path: weights/cir_v2_ema.pth, size_bytes: 143694121, sha256: 018d7714ef61219dc88bdf5507135cd8fc8034d55a0a84d38cece151005e0929}
-  license: Research use only
-  description: The original walnut pipeline with the mask cut to the objects of the frame, for a tighter display at a small cost per frame.
-- name: walnut_best_refit_shellaware
-  display_name: Walnut foreign objects, refit, shell-aware
-  summary: Refit banks, FO map damped on segmented shells
-  used_for: [Anomaly detection, Trained pipeline]
-  kind: trained_pipeline
-  repo_id: cubert-gmbh/Industrial_Foreign_Object_Detection_Walnuts
-  filename: walnut_best_refit_shellaware/walnut_best_refit_shellaware.pt
-  revision: f4b660aa1e2598ec4bc9354474c942bdbc485fe8
-  sha256: 9cb66ec53adb1d2b0eb6b1606f611bf76c151086ca11b8a225a2b4111fee0d47
-  size_bytes: 916912673
-  aux_files:
-  - {path: walnut_best_refit_shellaware/walnut_best_refit_shellaware.yaml, size_bytes: 9037, sha256: 9fe7c9cb39d3afa152204f9978ff05c0cb94cf0efc2dee7db7330be2f4b8fb15}
-  - {path: weights/rgb_v2_ema.pth, size_bytes: 143694121, sha256: 9e6dcf4d1ac6d86e8520935e217145b904a702d66f6b4c161890234544fdebf8}
-  - {path: weights/cir_v2_ema.pth, size_bytes: 143694121, sha256: 018d7714ef61219dc88bdf5507135cd8fc8034d55a0a84d38cece151005e0929}
-  license: Research use only
-  description: The refit walnut pipeline with the foreign-object map damped on the segmented shells, for stands where real shells next to a foreign object light up.
-- name: walnut_best_original_shellaware
-  display_name: Walnut foreign objects, original, shell-aware
-  summary: Original banks, FO map damped on segmented shells
-  used_for: [Anomaly detection, Trained pipeline]
-  kind: trained_pipeline
-  repo_id: cubert-gmbh/Industrial_Foreign_Object_Detection_Walnuts
-  filename: walnut_best_original_shellaware/walnut_best_original_shellaware.pt
-  revision: f4b660aa1e2598ec4bc9354474c942bdbc485fe8
-  sha256: dd454509794914049275fc28da66b6a602f6a5a8e92a45dd471791154a0910f5
-  size_bytes: 916914135
-  aux_files:
-  - {path: walnut_best_original_shellaware/walnut_best_original_shellaware.yaml, size_bytes: 9013, sha256: d2224fe10f5988e12a7d4f696309a9925c7c96daf83db912b7b04010480e97fd}
-  - {path: weights/rgb_v2_ema.pth, size_bytes: 143694121, sha256: 9e6dcf4d1ac6d86e8520935e217145b904a702d66f6b4c161890234544fdebf8}
-  - {path: weights/cir_v2_ema.pth, size_bytes: 143694121, sha256: 018d7714ef61219dc88bdf5507135cd8fc8034d55a0a84d38cece151005e0929}
-  license: Research use only
-  description: The original walnut pipeline with the foreign-object map damped on the segmented shells, for stands where real shells next to a foreign object light up.

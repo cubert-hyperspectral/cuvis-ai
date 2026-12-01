@@ -18,11 +18,10 @@ from scripts.weights_index import INDEX_PATH, PLUGINS_DIR, generate
 
 pytestmark = pytest.mark.unit
 
-WEIGHT_BEARING_PLUGINS = {"sam3", "rtsam2", "adaclip", "dinomaly", "steervit", "patchcore"}
+WEIGHT_BEARING_PLUGINS = {"sam3", "rtsam2", "adaclip", "dinomaly", "steervit"}
 
 # Rows served from the upstream repository instead of a cubert-gmbh mirror, with the reason;
-# every other row lives in a cubert-gmbh repository (public, except the gated walnut pipelines
-# of patchcore, which embed the research-only SteerViT checkpoint).
+# every other row lives on a public cubert-gmbh mirror.
 UPSTREAM_SERVED = {
     ("steervit", "steervit_dinov2_base"): (
         "JonaRuthardt/SteerViT",
