@@ -154,7 +154,7 @@ capabilities:
       dtype: float32
       shape: [1]
       optional: true
-      description: 'Threshold on sigmoid(logits) for this call [1]; replaces the `threshold` hparam.'
+      description: Threshold on sigmoid(logits) for this call [1]; replaces the `threshold` hparam.
   output_specs:
     decisions:
       dtype: bool
@@ -176,7 +176,7 @@ capabilities:
       dtype: float32
       shape: [1]
       optional: true
-      description: 'Quantile for this call [1], within [0, 1]; replaces the `quantile` hparam.'
+      description: Quantile for this call [1], within [0, 1]; replaces the `quantile` hparam.
   output_specs:
     decisions:
       dtype: bool
@@ -262,12 +262,12 @@ capabilities:
       dtype: float32
       shape: [1]
       optional: true
-      description: 'Image gate for this call [1]; replaces the `image_threshold` hparam and turns the gate on when that is null.'
+      description: Image gate for this call [1]; replaces the `image_threshold` hparam and turns the gate on when that is null.
     pixel_threshold:
       dtype: float32
       shape: [1]
       optional: true
-      description: 'Pixel cutoff for this call [1]; replaces the `pixel_threshold` hparam and the quantile fallback.'
+      description: Pixel cutoff for this call [1]; replaces the `pixel_threshold` hparam and the quantile fallback.
   output_specs:
     decisions:
       dtype: bool
@@ -278,17 +278,17 @@ capabilities:
       dtype: float32
       shape: [-1, 2]
       optional: true
-      description: 'Per frame the minimum and maximum finite per-pixel score after the channel max [B, 2], [0, 0] without a finite score. Absent whenever `decisions` is.'
+      description: Per frame the minimum and maximum finite per-pixel score after the channel max [B, 2], [0, 0] without a finite score. Absent whenever `decisions` is.
     pixel_threshold_value:
       dtype: float32
       shape: [-1]
       optional: true
-      description: 'Per frame the stage-2 cutoff in effect [B]: the `pixel_threshold` input, else the hparam, else the frame''s quantile; reported for gated-out frames too.'
+      description: "Per frame the stage-2 cutoff in effect [B]: the `pixel_threshold` input, else the hparam, else the frame's quantile; reported for gated-out frames too."
     image_threshold_range:
       dtype: float32
       shape: [-1, 2]
       optional: true
-      description: 'Per frame 0 and the maximum finite per-pixel score, ordered [B, 2].'
+      description: Per frame 0 and the maximum finite per-pixel score, ordered [B, 2].
     image_threshold_value:
       dtype: float32
       shape: [-1]
@@ -308,8 +308,8 @@ capabilities:
     decisions:
       dtype: bool
       shape: [-1, -1, -1, 1]
-      optional: false
-      description: Binary anomaly decisions [B, H, W, 1]
+      optional: true
+      description: 'Binary anomaly decisions [B, H, W, 1]. Absent while an uncalibrated decider withholds them outside inference: the panel then draws the score heatmap and the ground truth and omits the mask overlay.'
     mask:
       dtype: bool
       shape: [-1, -1, -1, 1]
@@ -436,7 +436,7 @@ capabilities:
   doc_summary: Base class for visualization nodes that produce image artifacts.
 - class_name: cuvis_ai.node.anomaly_visualization.MaskOverlayNode
   category: visualizer
-  tags: [mask, rgb]
+  tags: [mask, onnx, rgb]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#9A5DD4\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <rect x=\"8\" y=\"10\" width=\"48\" height=\"44\" rx=\"2\"/>\n  <path d=\"M14 44l10-12 8 6 12-16\"/>\n  <circle cx=\"14\" cy=\"44\" r=\"1.5\" fill=\"#9A5DD4\" stroke=\"none\"/>\n  <circle cx=\"24\" cy=\"32\" r=\"1.5\" fill=\"#9A5DD4\" stroke=\"none\"/>\n  <circle cx=\"32\" cy=\"38\" r=\"1.5\" fill=\"#9A5DD4\" stroke=\"none\"/>\n  <circle cx=\"44\" cy=\"22\" r=\"1.5\" fill=\"#9A5DD4\" stroke=\"none\"/>\n</svg>\n"
   input_specs:
     rgb_image:
@@ -491,8 +491,8 @@ capabilities:
     decisions:
       dtype: bool
       shape: [-1, -1, -1, 1]
-      optional: false
-      description: Binary anomaly decisions [B, H, W, 1]
+      optional: true
+      description: 'Binary anomaly decisions [B, H, W, 1]. Absent while an uncalibrated decider withholds them outside inference: the panel then draws the score heatmap and the ground truth and omits the mask overlay.'
     mask:
       dtype: bool
       shape: [-1, -1, -1, 1]
@@ -598,7 +598,7 @@ capabilities:
   doc_summary: Draw downward triangle pointers for all tracked objects.
 - class_name: cuvis_ai.node.channel_mixer.ConcreteChannelMixer
   category: model
-  tags: [dim_reduction, hyperspectral, learnable, preprocessing, torch]
+  tags: [dim_reduction, hyperspectral, learnable, onnx, preprocessing, torch]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#4E7BD4\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <circle cx=\"14\" cy=\"20\" r=\"3\"/>\n  <circle cx=\"14\" cy=\"32\" r=\"3\"/>\n  <circle cx=\"14\" cy=\"44\" r=\"3\"/>\n  <circle cx=\"32\" cy=\"16\" r=\"3\"/>\n  <circle cx=\"32\" cy=\"32\" r=\"3\"/>\n  <circle cx=\"32\" cy=\"48\" r=\"3\"/>\n  <circle cx=\"50\" cy=\"26\" r=\"3\"/>\n  <circle cx=\"50\" cy=\"38\" r=\"3\"/>\n  <path d=\"M17 20l12-4M17 32l12-16M17 44l12-28\"/>\n  <path d=\"M17 20l12 12M17 32l12 0M17 44l12-12\"/>\n  <path d=\"M17 20l12 28M17 32l12 16M17 44l12 4\"/>\n  <path d=\"M35 16l12 10M35 32l12-6M35 48l12-22\"/>\n  <path d=\"M35 16l12 22M35 32l12 6M35 48l12-10\"/>\n</svg>\n"
   input_specs:
     data:
@@ -642,7 +642,7 @@ capabilities:
   doc_summary: Learnable channel mixer for hyperspectral data reduction (DRCNN-style).
 - class_name: cuvis_ai.node.colormap.ScalarHSVColormapNode
   category: visualizer
-  tags: [rgb]
+  tags: [onnx, rgb]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#9A5DD4\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <rect x=\"8\" y=\"10\" width=\"48\" height=\"44\" rx=\"2\"/>\n  <path d=\"M14 44l10-12 8 6 12-16\"/>\n  <circle cx=\"14\" cy=\"44\" r=\"1.5\" fill=\"#9A5DD4\" stroke=\"none\"/>\n  <circle cx=\"24\" cy=\"32\" r=\"1.5\" fill=\"#9A5DD4\" stroke=\"none\"/>\n  <circle cx=\"32\" cy=\"38\" r=\"1.5\" fill=\"#9A5DD4\" stroke=\"none\"/>\n  <circle cx=\"44\" cy=\"22\" r=\"1.5\" fill=\"#9A5DD4\" stroke=\"none\"/>\n</svg>\n"
   input_specs:
     data:
@@ -659,7 +659,7 @@ capabilities:
   doc_summary: Map a scalar BHWC image to RGB using an HSV colormap.
 - class_name: cuvis_ai.node.colormap.ClassMapToRGB
   category: visualizer
-  tags: [mask, rgb]
+  tags: [mask, onnx, rgb]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#9A5DD4\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <rect x=\"8\" y=\"10\" width=\"48\" height=\"44\" rx=\"2\"/>\n  <path d=\"M14 44l10-12 8 6 12-16\"/>\n  <circle cx=\"14\" cy=\"44\" r=\"1.5\" fill=\"#9A5DD4\" stroke=\"none\"/>\n  <circle cx=\"24\" cy=\"32\" r=\"1.5\" fill=\"#9A5DD4\" stroke=\"none\"/>\n  <circle cx=\"32\" cy=\"38\" r=\"1.5\" fill=\"#9A5DD4\" stroke=\"none\"/>\n  <circle cx=\"44\" cy=\"22\" r=\"1.5\" fill=\"#9A5DD4\" stroke=\"none\"/>\n</svg>\n"
   input_specs:
     class_map:
@@ -681,7 +681,7 @@ capabilities:
   doc_summary: Colourise an integer class-index map ``[B, H, W]`` into an RGB image ``[B, H, W, 3]``.
 - class_name: cuvis_ai.node.compositing.LabelOverlay
   category: transform
-  tags: [image, rgb]
+  tags: [image, onnx, rgb]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     rgb_image:
@@ -703,7 +703,7 @@ capabilities:
   doc_summary: Alpha-blend a colourised label map onto an RGB image on its foreground pixels.
 - class_name: cuvis_ai.node.compositing.TitleOverlay
   category: transform
-  tags: [image, rgb]
+  tags: [image, onnx, rgb]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     frame:
@@ -725,7 +725,7 @@ capabilities:
   doc_summary: Burn a text caption into the top-left of each RGB frame, over a translucent box.
 - class_name: cuvis_ai.node.compositing.LegendStrip
   category: transform
-  tags: [image, rgb]
+  tags: [image, onnx, rgb]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     frame:
@@ -747,7 +747,7 @@ capabilities:
   doc_summary: Append a horizontal class-colour legend strip below the input frame.
 - class_name: cuvis_ai.node.channel_selector.CIETristimulusRGBSelector
   category: transform
-  tags: [dim_reduction, hyperspectral, numpy, preprocessing]
+  tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     cube:
@@ -774,7 +774,7 @@ capabilities:
   doc_summary: CIE 1931 tristimulus-based RGB rendering.
 - class_name: cuvis_ai.node.channel_selector.CIRSelector
   category: transform
-  tags: [dim_reduction, hyperspectral, numpy, preprocessing]
+  tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     cube:
@@ -801,7 +801,7 @@ capabilities:
   doc_summary: Color Infrared (CIR) false color composition.
 - class_name: cuvis_ai.node.channel_selector.CameraEmulationFalseRGBSelector
   category: transform
-  tags: [dim_reduction, hyperspectral, numpy, preprocessing]
+  tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     cube:
@@ -882,7 +882,7 @@ capabilities:
   doc_summary: cuvis-next parity FastRGB renderer.
 - class_name: cuvis_ai.node.channel_selector.FixedWavelengthSelector
   category: transform
-  tags: [dim_reduction, hyperspectral, numpy, preprocessing]
+  tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     cube:
@@ -936,7 +936,7 @@ capabilities:
   doc_summary: Data-driven band selection using spatial variance + Laplacian energy.
 - class_name: cuvis_ai.node.channel_selector.NDVISelector
   category: transform
-  tags: [dim_reduction, hyperspectral, numpy, preprocessing]
+  tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     cube:
@@ -995,7 +995,7 @@ capabilities:
   doc_summary: Range-based false RGB selection by averaging bands per channel.
 - class_name: cuvis_ai.node.channel_selector.SoftChannelSelector
   category: model
-  tags: [dim_reduction, hyperspectral, learnable, preprocessing, torch]
+  tags: [dim_reduction, hyperspectral, learnable, onnx, preprocessing, torch]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#4E7BD4\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <circle cx=\"14\" cy=\"20\" r=\"3\"/>\n  <circle cx=\"14\" cy=\"32\" r=\"3\"/>\n  <circle cx=\"14\" cy=\"44\" r=\"3\"/>\n  <circle cx=\"32\" cy=\"16\" r=\"3\"/>\n  <circle cx=\"32\" cy=\"32\" r=\"3\"/>\n  <circle cx=\"32\" cy=\"48\" r=\"3\"/>\n  <circle cx=\"50\" cy=\"26\" r=\"3\"/>\n  <circle cx=\"50\" cy=\"38\" r=\"3\"/>\n  <path d=\"M17 20l12-4M17 32l12-16M17 44l12-28\"/>\n  <path d=\"M17 20l12 12M17 32l12 0M17 44l12-12\"/>\n  <path d=\"M17 20l12 28M17 32l12 16M17 44l12 4\"/>\n  <path d=\"M35 16l12 10M35 32l12-6M35 48l12-22\"/>\n  <path d=\"M35 16l12 22M35 32l12 6M35 48l12-10\"/>\n</svg>\n"
   input_specs:
     data:
@@ -1145,7 +1145,7 @@ capabilities:
   doc_summary: Supervised band selection constrained to visible RGB windows.
 - class_name: cuvis_ai.node.channel_selector.TopKIndices
   category: transform
-  tags: [dim_reduction, hyperspectral, numpy, preprocessing]
+  tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     weights:
@@ -1216,7 +1216,7 @@ capabilities:
   doc_summary: Crop a region defined by a bbox and resize it to a fixed output frame.
 - class_name: cuvis_ai.node.conversion.DecisionToMask
   category: transform
-  tags: [mask, postprocessing, torch]
+  tags: [mask, onnx, postprocessing, torch]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     decisions:
@@ -1238,7 +1238,7 @@ capabilities:
   doc_summary: Combine binary decisions and identity labels into a single int32 mask.
 - class_name: cuvis_ai.node.conversion.ScoreToLogit
   category: transform
-  tags: [mask, postprocessing, torch]
+  tags: [mask, onnx, postprocessing, torch]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     scores:
@@ -1255,7 +1255,7 @@ capabilities:
   doc_summary: Trainable head that converts RX scores to anomaly logits.
 - class_name: cuvis_ai.node.data.CU3SDataNode
   category: source
-  tags: [hyperspectral, metadata]
+  tags: [hyperspectral, metadata, onnx]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#E8A33D\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <ellipse cx=\"22\" cy=\"18\" rx=\"12\" ry=\"4\"/>\n  <path d=\"M10 18v26c0 2.2 5.4 4 12 4s12-1.8 12-4V18\"/>\n  <path d=\"M10 28c0 2.2 5.4 4 12 4s12-1.8 12-4\"/>\n  <path d=\"M10 38c0 2.2 5.4 4 12 4s12-1.8 12-4\"/>\n  <path d=\"M40 32h14\"/>\n  <path d=\"M48 26l6 6-6 6\"/>\n</svg>\n"
   input_specs:
     cube:
@@ -1302,7 +1302,7 @@ capabilities:
   doc_summary: General-purpose data node for CU3S hyperspectral sequences.
 - class_name: cuvis_ai.node.data.AnomalyDataNode
   category: source
-  tags: [hyperspectral, metadata]
+  tags: [hyperspectral, metadata, onnx]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#E8A33D\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <ellipse cx=\"22\" cy=\"18\" rx=\"12\" ry=\"4\"/>\n  <path d=\"M10 18v26c0 2.2 5.4 4 12 4s12-1.8 12-4V18\"/>\n  <path d=\"M10 28c0 2.2 5.4 4 12 4s12-1.8 12-4\"/>\n  <path d=\"M10 38c0 2.2 5.4 4 12 4s12-1.8 12-4\"/>\n  <path d=\"M40 32h14\"/>\n  <path d=\"M48 26l6 6-6 6\"/>\n</svg>\n"
   input_specs:
     cube:
@@ -1359,7 +1359,7 @@ capabilities:
   doc_summary: CU3S data node with binary anomaly label mapping.
 - class_name: cuvis_ai.node.data.LentilsAnomalyDataNode
   category: source
-  tags: [hyperspectral, metadata]
+  tags: [hyperspectral, metadata, onnx]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#E8A33D\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <ellipse cx=\"22\" cy=\"18\" rx=\"12\" ry=\"4\"/>\n  <path d=\"M10 18v26c0 2.2 5.4 4 12 4s12-1.8 12-4V18\"/>\n  <path d=\"M10 28c0 2.2 5.4 4 12 4s12-1.8 12-4\"/>\n  <path d=\"M10 38c0 2.2 5.4 4 12 4s12-1.8 12-4\"/>\n  <path d=\"M40 32h14\"/>\n  <path d=\"M48 26l6 6-6 6\"/>\n</svg>\n"
   input_specs:
     cube:
@@ -1460,7 +1460,7 @@ capabilities:
   doc_summary: Project cubes with a fixed PCA loaded from an ``.npz`` file; the projection is never refit.
 - class_name: cuvis_ai.node.dimensionality_reduction.TrainablePCA
   category: model
-  tags: [dim_reduction, hyperspectral, learnable, preprocessing, stateful, torch]
+  tags: [dim_reduction, hyperspectral, learnable, onnx, preprocessing, stateful, torch]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#4E7BD4\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <circle cx=\"14\" cy=\"20\" r=\"3\"/>\n  <circle cx=\"14\" cy=\"32\" r=\"3\"/>\n  <circle cx=\"14\" cy=\"44\" r=\"3\"/>\n  <circle cx=\"32\" cy=\"16\" r=\"3\"/>\n  <circle cx=\"32\" cy=\"32\" r=\"3\"/>\n  <circle cx=\"32\" cy=\"48\" r=\"3\"/>\n  <circle cx=\"50\" cy=\"26\" r=\"3\"/>\n  <circle cx=\"50\" cy=\"38\" r=\"3\"/>\n  <path d=\"M17 20l12-4M17 32l12-16M17 44l12-28\"/>\n  <path d=\"M17 20l12 12M17 32l12 0M17 44l12-12\"/>\n  <path d=\"M17 20l12 28M17 32l12 16M17 44l12 4\"/>\n  <path d=\"M35 16l12 10M35 32l12-6M35 48l12-22\"/>\n  <path d=\"M35 16l12 22M35 32l12 6M35 48l12-10\"/>\n</svg>\n"
   input_specs:
     data:
@@ -1487,7 +1487,7 @@ capabilities:
   doc_summary: Trainable PCA node with orthogonality regularization.
 - class_name: cuvis_ai.node.fusion.ScoreMapFusion
   category: transform
-  tags: [anomaly, differentiable, postprocessing, torch]
+  tags: [anomaly, differentiable, onnx, postprocessing, torch]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     scores:
@@ -1505,7 +1505,7 @@ capabilities:
   doc_summary: Fuse N score maps of one shape into one map by a fixed elementwise rule (``mode``).
 - class_name: cuvis_ai.node.fusion.DecisionFusion
   category: transform
-  tags: [mask, postprocessing, torch]
+  tags: [mask, onnx, postprocessing, torch]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     decisions:
@@ -1709,7 +1709,7 @@ capabilities:
   doc_summary: Write mask tracking outputs as COCO JSON in one of two dialects.
 - class_name: cuvis_ai.node.labels.BinaryAnomalyLabelMapper
   category: transform
-  tags: [anomaly, mask, numpy, postprocessing]
+  tags: [anomaly, mask, numpy, onnx, postprocessing]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     cube:
@@ -1736,7 +1736,7 @@ capabilities:
   doc_summary: Convert multi-class segmentation masks to binary anomaly targets.
 - class_name: cuvis_ai.node.losses.AnomalyBCEWithLogits
   category: loss
-  tags: [anomaly, differentiable, torch, training]
+  tags: [anomaly, differentiable, onnx, torch, training]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#9A5DD4\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M10 14v40h44\"/>\n  <path d=\"M14 18c8 0 12 8 18 18s12 14 22 14\"/>\n  <path d=\"M48 44l6 6-6 6\" transform=\"translate(0 -6)\"/>\n</svg>\n"
   input_specs:
     predictions:
@@ -1758,7 +1758,7 @@ capabilities:
   doc_summary: Binary cross-entropy loss for anomaly detection with logits.
 - class_name: cuvis_ai.node.losses.CrossEntropyLoss
   category: loss
-  tags: [differentiable, segmentation, torch, training]
+  tags: [differentiable, onnx, segmentation, torch, training]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#9A5DD4\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M10 14v40h44\"/>\n  <path d=\"M14 18c8 0 12 8 18 18s12 14 22 14\"/>\n  <path d=\"M48 44l6 6-6 6\" transform=\"translate(0 -6)\"/>\n</svg>\n"
   input_specs:
     logits:
@@ -1780,7 +1780,7 @@ capabilities:
   doc_summary: Pixel-wise cross-entropy over dense segmentation logits (``K >= 2``).
 - class_name: cuvis_ai.node.losses.DeepSVDDSoftBoundaryLoss
   category: loss
-  tags: [anomaly, differentiable, torch, training]
+  tags: [anomaly, differentiable, onnx, torch, training]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#9A5DD4\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M10 14v40h44\"/>\n  <path d=\"M14 18c8 0 12 8 18 18s12 14 22 14\"/>\n  <path d=\"M48 44l6 6-6 6\" transform=\"translate(0 -6)\"/>\n</svg>\n"
   input_specs:
     embeddings:
@@ -1802,7 +1802,7 @@ capabilities:
   doc_summary: Soft-boundary Deep SVDD objective operating on BHWD embeddings.
 - class_name: cuvis_ai.node.losses.DiceLoss
   category: loss
-  tags: [differentiable, segmentation, torch, training]
+  tags: [differentiable, onnx, segmentation, torch, training]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#9A5DD4\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M10 14v40h44\"/>\n  <path d=\"M14 18c8 0 12 8 18 18s12 14 22 14\"/>\n  <path d=\"M48 44l6 6-6 6\" transform=\"translate(0 -6)\"/>\n</svg>\n"
   input_specs:
     logits:
@@ -1824,7 +1824,7 @@ capabilities:
   doc_summary: Soft Dice loss over dense segmentation logits.
 - class_name: cuvis_ai.node.losses.DistinctnessLoss
   category: loss
-  tags: [differentiable, torch, training]
+  tags: [differentiable, onnx, torch, training]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#9A5DD4\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M10 14v40h44\"/>\n  <path d=\"M14 18c8 0 12 8 18 18s12 14 22 14\"/>\n  <path d=\"M48 44l6 6-6 6\" transform=\"translate(0 -6)\"/>\n</svg>\n"
   input_specs:
     selection_weights:
@@ -1863,7 +1863,7 @@ capabilities:
   doc_summary: Maximize visual separation between foreground and background mean colors.
 - class_name: cuvis_ai.node.losses.IoULoss
   category: loss
-  tags: [differentiable, segmentation, torch, training]
+  tags: [differentiable, onnx, segmentation, torch, training]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#9A5DD4\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M10 14v40h44\"/>\n  <path d=\"M14 18c8 0 12 8 18 18s12 14 22 14\"/>\n  <path d=\"M48 44l6 6-6 6\" transform=\"translate(0 -6)\"/>\n</svg>\n"
   input_specs:
     predictions:
@@ -1890,7 +1890,7 @@ capabilities:
   doc_summary: Base class for loss nodes that restricts execution to training stages.
 - class_name: cuvis_ai.node.losses.MSEReconstructionLoss
   category: loss
-  tags: [differentiable, reconstruction, torch, training]
+  tags: [differentiable, onnx, reconstruction, torch, training]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#9A5DD4\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M10 14v40h44\"/>\n  <path d=\"M14 18c8 0 12 8 18 18s12 14 22 14\"/>\n  <path d=\"M48 44l6 6-6 6\" transform=\"translate(0 -6)\"/>\n</svg>\n"
   input_specs:
     reconstruction:
@@ -1912,7 +1912,7 @@ capabilities:
   doc_summary: Mean squared error reconstruction loss.
 - class_name: cuvis_ai.node.losses.OrthogonalityLoss
   category: regularizer
-  tags: [differentiable, torch, training]
+  tags: [differentiable, onnx, torch, training]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#9A5DD4\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M50 14C40 14 14 26 14 50h12c0-12 12-22 24-24z\"/>\n  <path d=\"M14 50l36-36\"/>\n  <path d=\"M22 38h12\"/>\n  <path d=\"M28 30h12\"/>\n  <path d=\"M34 22h12\"/>\n</svg>\n"
   input_specs:
     components:
@@ -1929,7 +1929,7 @@ capabilities:
   doc_summary: Orthogonality regularization loss for TrainablePCA.
 - class_name: cuvis_ai.node.losses.SelectorDiversityRegularizer
   category: regularizer
-  tags: [differentiable, torch, training]
+  tags: [differentiable, onnx, torch, training]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#9A5DD4\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M50 14C40 14 14 26 14 50h12c0-12 12-22 24-24z\"/>\n  <path d=\"M14 50l36-36\"/>\n  <path d=\"M22 38h12\"/>\n  <path d=\"M28 30h12\"/>\n  <path d=\"M34 22h12\"/>\n</svg>\n"
   input_specs:
     weights:
@@ -1946,7 +1946,7 @@ capabilities:
   doc_summary: Diversity regularization for SoftChannelSelector.
 - class_name: cuvis_ai.node.losses.SelectorEntropyRegularizer
   category: regularizer
-  tags: [differentiable, torch, training]
+  tags: [differentiable, onnx, torch, training]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#9A5DD4\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M50 14C40 14 14 26 14 50h12c0-12 12-22 24-24z\"/>\n  <path d=\"M14 50l36-36\"/>\n  <path d=\"M22 38h12\"/>\n  <path d=\"M28 30h12\"/>\n  <path d=\"M34 22h12\"/>\n</svg>\n"
   input_specs:
     weights:
@@ -2052,7 +2052,7 @@ capabilities:
     decisions:
       dtype: bool
       shape: [-1, -1, -1, 1]
-      optional: false
+      optional: true
       description: Binary anomaly decisions [B, H, W, 1]
     targets:
       dtype: bool
@@ -2079,7 +2079,7 @@ capabilities:
     decisions:
       dtype: bool
       shape: [-1, -1, -1, 1]
-      optional: false
+      optional: true
       description: Binary anomaly decisions [B, H, W, 1]
   output_specs:
     metrics:
@@ -2090,7 +2090,7 @@ capabilities:
   doc_summary: Compute anomaly pixel statistics from binary decisions.
 - class_name: cuvis_ai.node.metrics.DistinctLabelCount
   category: metric
-  tags: [evaluation, inference, mask]
+  tags: [evaluation, inference, mask, onnx]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#C9615A\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M10 14v40h44\"/>\n  <rect x=\"16\" y=\"38\" width=\"8\" height=\"12\"/>\n  <rect x=\"28\" y=\"28\" width=\"8\" height=\"22\"/>\n  <rect x=\"40\" y=\"18\" width=\"8\" height=\"32\"/>\n</svg>\n"
   input_specs:
     mask:
@@ -2215,7 +2215,7 @@ capabilities:
   doc_summary: TensorBoard monitoring node for logging artifacts and metrics.
 - class_name: cuvis_ai.node.normalization.DisplayNormalizer
   category: transform
-  tags: [normalization, numpy, preprocessing]
+  tags: [normalization, numpy, onnx, preprocessing]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     data:
@@ -2232,7 +2232,7 @@ capabilities:
   doc_summary: Apply sRGB gamma companding (IEC 61966-2-1) to a ``[0, 1]`` BHWC tensor.
 - class_name: cuvis_ai.node.normalization.IdentityNormalizer
   category: transform
-  tags: [normalization, numpy, preprocessing]
+  tags: [normalization, numpy, onnx, preprocessing]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     data:
@@ -2249,7 +2249,7 @@ capabilities:
   doc_summary: No-op normalizer; preserves incoming scores.
 - class_name: cuvis_ai.node.normalization.MinMaxNormalizer
   category: transform
-  tags: [normalization, numpy, preprocessing]
+  tags: [normalization, numpy, onnx, preprocessing]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     data:
@@ -2266,7 +2266,7 @@ capabilities:
   doc_summary: Min-max normalization per sample and channel (keeps gradients).
 - class_name: cuvis_ai.node.normalization.PercentileNormalizer
   category: transform
-  tags: [normalization, numpy, preprocessing]
+  tags: [normalization, numpy, onnx, preprocessing]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     data:
@@ -2317,7 +2317,7 @@ capabilities:
   doc_summary: Median-centered sigmoid squashing per sample and channel.
 - class_name: cuvis_ai.node.normalization.SigmoidTransform
   category: transform
-  tags: [postprocessing, torch]
+  tags: [onnx, postprocessing, torch]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     data:
@@ -2595,7 +2595,7 @@ capabilities:
   doc_summary: Select channels by wavelength interval from BHWC tensors.
 - class_name: cuvis_ai.node.preprocessors.SpatialRotateNode
   category: transform
-  tags: [image, numpy, preprocessing]
+  tags: [image, numpy, onnx, preprocessing]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     cube:
@@ -2796,7 +2796,7 @@ capabilities:
   doc_summary: Extract per-bbox spectral signatures with trimmed median/mean and std.
 - class_name: cuvis_ai.node.spectral_extractor.MaskedMeanSpectrum
   category: transform
-  tags: [embedding, hyperspectral, numpy]
+  tags: [embedding, hyperspectral, numpy, onnx]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     cube:
@@ -2951,7 +2951,7 @@ capabilities:
   doc_summary: Write incoming RGB frames to individual image files, one file per frame.
 - class_name: cuvis_ai.node.video.VideoFrameNode
   category: source
-  tags: [streaming, video]
+  tags: [onnx, streaming, video]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#E8A33D\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <ellipse cx=\"22\" cy=\"18\" rx=\"12\" ry=\"4\"/>\n  <path d=\"M10 18v26c0 2.2 5.4 4 12 4s12-1.8 12-4V18\"/>\n  <path d=\"M10 28c0 2.2 5.4 4 12 4s12-1.8 12-4\"/>\n  <path d=\"M10 38c0 2.2 5.4 4 12 4s12-1.8 12-4\"/>\n  <path d=\"M40 32h14\"/>\n  <path d=\"M48 26l6 6-6 6\"/>\n</svg>\n"
   input_specs:
     rgb_image:
@@ -3100,7 +3100,7 @@ capabilities:
   doc_summary: Apply a learned square band-mixing matrix to every pixel spectrum.
 - class_name: cuvis_ai.node.channel_selector.EVISelector
   category: transform
-  tags: [dim_reduction, hyperspectral, numpy, preprocessing]
+  tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     cube:
@@ -3132,7 +3132,7 @@ capabilities:
   doc_summary: Enhanced Vegetation Index renderer.
 - class_name: cuvis_ai.node.channel_selector.EVI2Selector
   category: transform
-  tags: [dim_reduction, hyperspectral, numpy, preprocessing]
+  tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     cube:
@@ -3164,7 +3164,7 @@ capabilities:
   doc_summary: Two-band Enhanced Vegetation Index renderer.
 - class_name: cuvis_ai.node.channel_selector.SAVISelector
   category: transform
-  tags: [dim_reduction, hyperspectral, numpy, preprocessing]
+  tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     cube:
@@ -3196,7 +3196,7 @@ capabilities:
   doc_summary: Soil Adjusted Vegetation Index renderer.
 - class_name: cuvis_ai.node.channel_selector.MSAVISelector
   category: transform
-  tags: [dim_reduction, hyperspectral, numpy, preprocessing]
+  tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     cube:
@@ -3228,7 +3228,7 @@ capabilities:
   doc_summary: Modified Soil Adjusted Vegetation Index renderer.
 - class_name: cuvis_ai.node.channel_selector.NDWISelector
   category: transform
-  tags: [dim_reduction, hyperspectral, numpy, preprocessing]
+  tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     cube:
@@ -3260,7 +3260,7 @@ capabilities:
   doc_summary: Normalized Difference Water Index renderer.
 - class_name: cuvis_ai.node.channel_selector.NBRSelector
   category: transform
-  tags: [dim_reduction, hyperspectral, numpy, preprocessing]
+  tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     cube:
@@ -3292,7 +3292,7 @@ capabilities:
   doc_summary: Normalized Burn Ratio renderer.
 - class_name: cuvis_ai.node.channel_selector.GNDVISelector
   category: transform
-  tags: [dim_reduction, hyperspectral, numpy, preprocessing]
+  tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     cube:
@@ -3324,7 +3324,7 @@ capabilities:
   doc_summary: Green Normalized Difference Vegetation Index renderer.
 - class_name: cuvis_ai.node.channel_selector.NDRESelector
   category: transform
-  tags: [dim_reduction, hyperspectral, numpy, preprocessing]
+  tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     cube:
@@ -3356,7 +3356,7 @@ capabilities:
   doc_summary: Normalized Difference Red Edge index renderer.
 - class_name: cuvis_ai.node.channel_selector.CIRedEdgeSelector
   category: transform
-  tags: [dim_reduction, hyperspectral, numpy, preprocessing]
+  tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     cube:
@@ -3388,7 +3388,7 @@ capabilities:
   doc_summary: Chlorophyll Index Red Edge renderer.
 - class_name: cuvis_ai.node.channel_selector.MCARISelector
   category: transform
-  tags: [dim_reduction, hyperspectral, numpy, preprocessing]
+  tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     cube:
@@ -3420,7 +3420,7 @@ capabilities:
   doc_summary: Modified Chlorophyll Absorption in Reflectance Index renderer.
 - class_name: cuvis_ai.node.channel_selector.PRISelector
   category: transform
-  tags: [dim_reduction, hyperspectral, numpy, preprocessing]
+  tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     cube:
@@ -3629,7 +3629,7 @@ capabilities:
   doc_summary: One-class SVM novelty detector (sklearn fit, pure-torch RBF forward).
 - class_name: cuvis_ai.node.preprocessors.SaturatedPixelDetector
   category: transform
-  tags: [hyperspectral, preprocessing, torch]
+  tags: [hyperspectral, onnx, preprocessing, torch]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     cube:
@@ -3651,7 +3651,7 @@ capabilities:
   doc_summary: Flag pixels whose channels reach the sensor saturation value.
 - class_name: cuvis_ai.node.preprocessors.SpectralValidity
   category: transform
-  tags: [hyperspectral, mask, torch]
+  tags: [hyperspectral, mask, onnx, torch]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     cube:
@@ -3781,7 +3781,7 @@ capabilities:
   doc_summary: Assign each blob the majority per-pixel label found inside it.
 - class_name: cuvis_ai.node.mask_ops.LabelOffset
   category: transform
-  tags: [classification, mask, segmentation]
+  tags: [classification, mask, onnx, segmentation]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     class_map:
@@ -3886,7 +3886,7 @@ capabilities:
   doc_summary: Keep the blobs of a boolean mask that are large enough and lie on non-background material.
 - class_name: cuvis_ai.node.mask_ops.MaskComposite
   category: transform
-  tags: [mask, torch]
+  tags: [mask, onnx, torch]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     decisions:
@@ -3909,7 +3909,7 @@ capabilities:
   doc_summary: Merge N boolean masks [B, H, W, C] into one label map and one level map for display.
 - class_name: cuvis_ai.node.mask_ops.ScoreMapSuppression
   category: transform
-  tags: [anomaly, mask, torch]
+  tags: [anomaly, mask, onnx, torch]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     scores:
@@ -3931,7 +3931,7 @@ capabilities:
   doc_summary: Down-weight a score map [B, H, W, 1] inside a boolean mask shrunk by ``erode_px``.
 - class_name: cuvis_ai.node.spectral_extractor.SignaturesToReferences
   category: transform
-  tags: [classification, hyperspectral]
+  tags: [classification, hyperspectral, onnx]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     signatures:
@@ -3948,7 +3948,7 @@ capabilities:
   doc_summary: Treat each object's signature as its own Spectral Angle Mapper reference.
 - class_name: cuvis_ai.node.compositing.ImageConcatenator
   category: transform
-  tags: [image, rgb]
+  tags: [image, onnx, rgb]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     images:
@@ -4045,7 +4045,7 @@ capabilities:
   doc_summary: Scatter chunked patch predictions back into per-frame ``[H, W]`` class maps (sink).
 - class_name: cuvis_ai.node.spatial.GridSubsample
   category: transform
-  tags: [hyperspectral, preprocessing, torch]
+  tags: [hyperspectral, onnx, preprocessing, torch]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     cube:
@@ -4062,7 +4062,7 @@ capabilities:
   doc_summary: 'Keep every ``stride``-th pixel of a cube in both spatial axes: ``cube[:, ::s, ::s, :]``.'
 - class_name: cuvis_ai.node.spatial.ScoreUpsample
   category: transform
-  tags: [anomaly, postprocessing, torch]
+  tags: [anomaly, onnx, postprocessing, torch]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     scores:
@@ -4084,7 +4084,7 @@ capabilities:
   doc_summary: Resize a score map [B, h, w, C] to the height and width of a reference tensor.
 - class_name: cuvis_ai.node.spatial.ScoreMapSmoothing
   category: transform
-  tags: [anomaly, postprocessing, torch]
+  tags: [anomaly, onnx, postprocessing, torch]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     scores:
@@ -4101,7 +4101,7 @@ capabilities:
   doc_summary: Smooth a score map [B, H, W, C] with a Gaussian of ``sigma_px`` pixels.
 - class_name: cuvis_ai.node.tiling.ImageTiler
   category: transform
-  tags: [batched, differentiable, image, preprocessing, torch]
+  tags: [batched, differentiable, image, onnx, preprocessing, torch]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
   input_specs:
     image:
