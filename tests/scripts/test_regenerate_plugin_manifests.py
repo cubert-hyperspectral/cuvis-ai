@@ -157,6 +157,16 @@ def test_core_requirement_is_the_locked_version_a_given_version_or_a_checkout(tm
     assert helper.core_requirement(str(checkout), lock) == f"cuvis-ai-core @ {checkout.as_uri()}"
 
 
+def test_core_requirement_refuses_a_folder_that_is_no_checkout(tmp_path):
+    """A folder without pyproject.toml is a wrong path, not a version to hand to uv."""
+    lock = tmp_path / "uv.lock"
+    outer = tmp_path / "cuvis-ai-core"
+    outer.mkdir()
+
+    with pytest.raises(click.ClickException, match="pyproject.toml"):
+        helper.core_requirement(str(outer), lock)
+
+
 class _Recorder:
     """Stands in for subprocess.run: records each command and fails the ones it is told to."""
 
@@ -219,6 +229,14 @@ def test_check_mode_and_a_single_plugin(monkeypatch, tmp_path):
     commands = [command for command, _ in recorder.calls]
     assert len(commands) == 3
     assert "--check" in commands[2]
+    assert "1 of 1" in result.output
+
+
+def test_a_plugin_named_twice_runs_once(monkeypatch, tmp_path):
+    result, recorder, _ = _run(monkeypatch, tmp_path, "--plugin", "zeta", "--plugin", "zeta")
+
+    assert result.exit_code == 0, result.output
+    assert len(recorder.calls) == 3
     assert "1 of 1" in result.output
 
 

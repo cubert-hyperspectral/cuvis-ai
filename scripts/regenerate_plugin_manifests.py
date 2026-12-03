@@ -105,6 +105,11 @@ def core_requirement(core: str | None, lock: Path | None = None) -> str:
     checkout = Path(core)
     if (checkout / "pyproject.toml").is_file():
         return f"{_CORE_PACKAGE} @ {checkout.resolve().as_uri()}"
+    if checkout.is_dir() or "/" in core or "\\" in core:
+        raise click.ClickException(
+            f"--core {core} is a path without a pyproject.toml. Give the checkout that "
+            "holds it, or a version."
+        )
     return f"{_CORE_PACKAGE}=={core}"
 
 
@@ -180,7 +185,7 @@ def main(
         raise click.ClickException(
             f"No external node manifest named {', '.join(unknown)}. Known: {', '.join(known)}."
         )
-    selected = [known[name] for name in plugins] if plugins else list(known.values())
+    selected = [known[name] for name in dict.fromkeys(plugins)] or list(known.values())
     requirement = core_requirement(core)
     envs_dir = envs_dir or Path(tempfile.gettempdir()) / "cuvis-ai-plugin-envs"
     envs_dir.mkdir(parents=True, exist_ok=True)
