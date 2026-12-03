@@ -613,6 +613,9 @@ class IoULoss(LossNode):
         "loss": PortSpec(dtype=torch.float32, shape=(), description="Scalar IoU loss value")
     }
 
+    # Enforced by `if normalize_method not in [...]: raise ValueError(...)` below.
+    HPARAM_SPECS = {"normalize_method": {"choices": ["sigmoid", "clamp", "minmax"]}}
+
     def __init__(
         self,
         weight: float = 1.0,
@@ -755,6 +758,9 @@ class ForegroundContrastLoss(LossNode):
             description="Scalar foreground contrast loss",
         )
     }
+
+    # Enforced by `if self.color_space not in (...): raise ValueError(...)` below.
+    HPARAM_SPECS = {"color_space": {"choices": ["rgb", "oklab"]}}
 
     def __init__(
         self,

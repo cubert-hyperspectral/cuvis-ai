@@ -728,6 +728,7 @@ class _NormalizedDifferenceIndexBase(ChannelSelectorBase, ABC):
     # The colour-mapped render never goes through the base normalisation.
     _USES_BASE_NORMALIZATION = False
     _IGNORED_NORMALIZATION_DEFAULTS = {"norm_mode": NormMode.PER_FRAME, "apply_gamma": False}
+    HPARAM_EXCLUDE = _BASE_NORMALIZATION_KEYS
 
     def __init__(
         self,
@@ -1352,6 +1353,7 @@ class _VegetationIndexBase(ChannelSelectorBase, ABC):
     # The colour-mapped render never goes through the base normalisation.
     _USES_BASE_NORMALIZATION = False
     _IGNORED_NORMALIZATION_DEFAULTS = {"norm_mode": NormMode.PER_FRAME, "apply_gamma": False}
+    HPARAM_EXCLUDE = _BASE_NORMALIZATION_KEYS
 
     def __init__(
         self,
@@ -2257,6 +2259,7 @@ class FastRGBSelector(ChannelSelectorBase):
     # FastRGB has its own scaling path and never uses the base normalisation.
     _USES_BASE_NORMALIZATION = False
     _IGNORED_NORMALIZATION_DEFAULTS = {"norm_mode": NormMode.PER_FRAME, "apply_gamma": False}
+    HPARAM_EXCLUDE = _BASE_NORMALIZATION_KEYS
 
     def __init__(
         self,

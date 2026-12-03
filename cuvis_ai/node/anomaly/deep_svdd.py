@@ -117,6 +117,9 @@ class DeepSVDDProjection(Node):
         )
     }
 
+    # Enforced by the else branch of _build_network below, which raises on anything else.
+    HPARAM_SPECS = {"kernel": {"choices": ["linear", "rbf"]}}
+
     def __init__(
         self,
         *,
@@ -248,6 +251,11 @@ class DeepSVDDCenterTracker(Node):
     )
 
     TRAINABLE_BUFFERS = ("_tracked_center",)
+
+    # Enforced by `if not (0.0 < alpha <= 1.0): raise ValueError(...)` below. The lower
+    # bound is open (0.0 itself is refused) and HparamSpec only carries inclusive bounds,
+    # so no `min` is set here; only the inclusive upper bound is representable.
+    HPARAM_SPECS = {"alpha": {"max": 1.0}}
 
     INPUT_SPECS = {
         "embeddings": PortSpec(

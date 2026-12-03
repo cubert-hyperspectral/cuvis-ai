@@ -158,6 +158,27 @@ class TwoStageBinaryDecider(BaseDecider):
     CALIBRATION_GATE = "image_threshold"
     CALIBRATION_CUTOFF = "pixel_threshold"
 
+    # BaseDecider.__init__ declares threshold: float = 0.5 and stores it as self.threshold,
+    # but this class never lists it as a parameter of its own __init__ and never forwards it
+    # to super().__init__: the inherited default is stored and never read anywhere in this
+    # class (forward compares image_threshold, pixel_threshold and quantile instead). A
+    # manifest hparam for it would have no effect on the node, so it must not be offered.
+    #
+    # reduce_dims is stored as self.reduce_dims and forwarded to super().__init__, but forward
+    # never reads it: the per-pixel reduction is the hardcoded channel max at scores.dim() == 3.
+    # Unlike QuantileBinaryDecider, which actually resolves and uses reduce_dims, this class has
+    # no code path that looks at it, so it must not be offered either.
+    HPARAM_EXCLUDE = ("threshold", "reduce_dims")
+    HPARAM_SPECS = {
+        # Enforced by `if not 0.0 < top_k_fraction <= 1.0: raise ValueError(...)` above.
+        # The lower bound is open (0.0 itself is refused) and HparamSpec only carries
+        # inclusive bounds, so no `min` is set here: an inclusive 0.0 would accept a value
+        # the constructor rejects. Only the inclusive upper bound is representable.
+        "top_k_fraction": {"max": 1.0},
+        # Enforced by `if not 0.0 <= quantile <= 1.0: raise ValueError(...)` above.
+        "quantile": {"min": 0.0, "max": 1.0},
+    }
+
     def __init__(
         self,
         image_threshold: float | None = None,

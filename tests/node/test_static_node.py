@@ -15,6 +15,7 @@ from cuvis_ai.node.prompts import (
     PointPrompt,
     TextPrompt,
     load_detection_index,
+    normalize_text_prompt_mode,
     parse_spatial_prompt_spec,
     parse_text_prompt_spec,
 )
@@ -408,6 +409,21 @@ def test_track_centric_bbox_prompt_rejects_missing_frame_sizes(tmp_path: Path) -
 
     with pytest.raises(ValueError, match="no usable height/width"):
         BBoxPrompt(json_path=str(json_path), prompt_specs=["9:2@0"])
+
+
+def test_normalize_text_prompt_mode_accepts_every_supported_mode() -> None:
+    assert normalize_text_prompt_mode("scheduled") == "scheduled"
+    assert normalize_text_prompt_mode("repeat") == "repeat"
+
+
+def test_normalize_text_prompt_mode_is_case_and_space_insensitive() -> None:
+    assert normalize_text_prompt_mode("  Scheduled  ") == "scheduled"
+    assert normalize_text_prompt_mode("REPEAT") == "repeat"
+
+
+def test_normalize_text_prompt_mode_rejects_unknown_mode() -> None:
+    with pytest.raises(ValueError, match="Unsupported text prompt mode"):
+        normalize_text_prompt_mode("continuous")
 
 
 def test_text_prompt_emits_prompt_on_scheduled_frame_and_empty_elsewhere() -> None:

@@ -33,6 +33,10 @@ capabilities:
       optional: true
       description: Optional scalar summaries of the center
   doc_summary: Track and expose Deep SVDD center statistics with optional logging.
+  hparams:
+    rep_dim: {type: int, required: true}
+    alpha: {type: float, default: 0.1, max: 1.0}
+    update_in_eval: {type: bool, default: false}
 - class_name: cuvis_ai.node.anomaly.deep_svdd.DeepSVDDProjection
   category: model
   tags: [anomaly, hyperspectral, inference, learnable, torch]
@@ -50,6 +54,17 @@ capabilities:
       optional: false
       description: Deep SVDD embeddings [B, H, W, rep_dim]
   doc_summary: Projection head that maps per-pixel features to Deep SVDD embeddings.
+  hparams:
+    in_channels: {type: int, required: true}
+    rep_dim: {type: int, default: 32}
+    hidden: {type: int, default: 128}
+    kernel:
+      type: enum
+      default: linear
+      choices: [linear, rbf]
+    n_rff: {type: int, default: 2048}
+    gamma: {type: float, nullable: true}
+    mlp_forward_batch_size: {type: int, default: 65536}
 - class_name: cuvis_ai.node.anomaly.deep_svdd.DeepSVDDScores
   category: model
   tags: [anomaly, inference, learnable, torch]
@@ -72,6 +87,7 @@ capabilities:
       optional: false
       description: Squared distance scores [B, H, W, 1]
   doc_summary: Convert Deep SVDD embeddings + center vector into anomaly scores.
+  hparams: {}
 - class_name: cuvis_ai.node.anomaly.lad_detector.LADGlobal
   category: model
   tags: [anomaly, hyperspectral, learnable, numpy]
@@ -89,6 +105,11 @@ capabilities:
       optional: false
       description: LAD anomaly scores per pixel (BHW1 format)
   doc_summary: Laplacian Anomaly Detector (global), variant 'C' (Cauchy), port-based.
+  hparams:
+    num_channels: {type: int, required: true}
+    eps: {type: float, default: 1.0e-08, description: Small epsilon value for numerical stability in Laplacian construction.}
+    normalize_laplacian: {type: bool, default: true, description: 'If True, applies symmetric normalization: L = D^{-1/2} (D - A) D^{-1/2}. If False, uses unnormalized Laplacian: L = D - A.'}
+    use_numpy_laplacian: {type: bool, default: true, description: 'If True, constructs the Laplacian matrix using NumPy (float64, 1e-12 eps) for parity with reference implementations. If False, uses pure PyTorch.'}
 - class_name: cuvis_ai.node.anomaly.rx_detector.RXBase
   category: model
   tags: [anomaly, hyperspectral, learnable, numpy]
@@ -106,6 +127,8 @@ capabilities:
       optional: false
       description: Anomaly scores per pixel (BHW1 format)
   doc_summary: Base class for RX anomaly detectors.
+  hparams:
+    eps: {type: float, default: 1.0e-06}
 - class_name: cuvis_ai.node.anomaly.rx_detector.RXGlobal
   category: model
   tags: [anomaly, hyperspectral, learnable, numpy]
@@ -123,6 +146,10 @@ capabilities:
       optional: false
       description: Anomaly scores per pixel (BHW1 format)
   doc_summary: RX anomaly detector with global background statistics.
+  hparams:
+    num_channels: {type: int, required: true, description: Number of spectral channels in input data}
+    eps: {type: float, default: 1.0e-06, description: 'Small constant added to covariance diagonal for numerical stability (default: 1e-6)'}
+    cache_inverse: {type: bool, default: true, description: 'If True, precompute and cache Σ⁻¹ for faster inference (default: True)'}
 - class_name: cuvis_ai.node.anomaly.rx_detector.RXPerBatch
   category: model
   tags: [anomaly, hyperspectral, learnable, numpy]
@@ -140,6 +167,8 @@ capabilities:
       optional: false
       description: Anomaly scores per pixel (BHW1 format)
   doc_summary: Computes μ, Σ per image in the batch on the fly; no fit/finalize.
+  hparams:
+    eps: {type: float, default: 1.0e-06}
 - class_name: cuvis_ai.node.deciders.binary_decider.BinaryDecider
   category: transform
   tags: [calibration, classification, numpy, postprocessing]
@@ -162,6 +191,8 @@ capabilities:
       optional: false
       description: Binary decision mask (BHWC format)
   doc_summary: Simple decider node using a static threshold to classify data.
+  hparams:
+    threshold: {type: float, default: 0.5, description: 'The threshold to use for classification after sigmoid. Values >= threshold are classified as anomalies (True). Default: 0.5'}
 - class_name: cuvis_ai.node.deciders.binary_decider.QuantileBinaryDecider
   category: transform
   tags: [calibration, classification, numpy, postprocessing]
@@ -184,6 +215,9 @@ capabilities:
       optional: false
       description: Binary decision mask (BHWC format)
   doc_summary: Quantile-based thresholding node operating on BHWC logits or scores.
+  hparams:
+    quantile: {type: float, default: 0.995, min: 0.0, max: 1.0, description: 'Quantile in the closed interval [0, 1] used for the threshold computation (default: 0.995). Higher values (e.g., 0.99, 0.995) are typical for anomaly detection to capture rare events.'}
+    reduce_dims: {type: int, list: true, nullable: true, description: 'Axes (relative to the input tensor) over which to compute the quantile. When ``None`` (default), all non-batch dimensions (H, W, C) are reduced. For per-channel thresholds, use reduce_dims=[1, 2] (reduce H, W only).'}
 - class_name: cuvis_ai.node.deciders.binary_decider.ScoreThreshold
   category: transform
   tags: [classification, postprocessing, torch]
@@ -206,6 +240,13 @@ capabilities:
       optional: false
       description: 'Pixels with a score at or below (`keep: below`) or above (`keep: above`) the threshold [B, H, W, 1].'
   doc_summary: Mark the pixels whose raw score lies below or above a threshold (no sigmoid).
+  hparams:
+    threshold: {type: float, default: 0.5, description: 'Finite, non-negative threshold in the unit of ``scores`` (default 0.5).'}
+    keep:
+      type: enum
+      default: below
+      choices: [below, above]
+      description: '``"below"`` (default) or ``"above"``.'
 - class_name: cuvis_ai.node.deciders.frame_score_gate.FrameScoreGate
   category: transform
   tags: [anomaly, postprocessing, torch]
@@ -248,6 +289,14 @@ capabilities:
       optional: false
       description: 'Boolean mask, same shape as `scores`: the pixels of the display map above `core_ratio` x `mask_threshold` on passing frames (equal to `decisions` with the default ratio 1): the confident core of the mask.'
   doc_summary: Zero a display map unless its per-frame top-k score exceeds a threshold (heatmap or mask).
+  hparams:
+    threshold: {type: float, required: true, description: "``topk_frac`` alarm-map pixels exceeds it. Set it on the running session's own clean frames (the operating point drifts)."}
+    topk_frac: {type: float, default: 0.001, description: '0.1 %; ``k = max(1, ceil(topk_frac * n))``, the rule of ``cuvis_ai_core.node.metric_utils.topk_count`` that ``TwoStageBinaryDecider`` uses too.'}
+    mode: {type: str, default: heatmap, description: the binary ``scores > mask_threshold`` map instead. Both blank a non-passing frame.}
+    mask_threshold: {type: float, nullable: true, description: "``scores``; defaults to ``threshold``. Set it on the display map's own scale, e.g. to the highest pixel of the session's clean frames."}
+    log_scores: {type: bool, default: false, description: highest pixel (``pmax``) at INFO (read the server log during a session to find the clean band of both thresholds). Off in production.}
+    smooth_k: {type: int, default: 1, description: smoothing). Runtime-only state (not serialized); needs one frame per forward (a batch of several frames raises); ``reset()`` forgets the history (e.g. a new recording).}
+    core_ratio: {type: float, default: 1.0, description: 'on passing frames (default 1.0: the pixels of ``decisions``; must be >= 1, and above 1 the cutoff must not be negative). E.g. 1.3 keeps the confident part of a mark through a cut of the mask to the objects.'}
 - class_name: cuvis_ai.node.deciders.two_stage_decider.TwoStageBinaryDecider
   category: transform
   tags: [calibration, classification, numpy, postprocessing]
@@ -300,6 +349,11 @@ capabilities:
       optional: true
       description: 'Per frame the stage-1 image score [B]: the mean of the top-k per-pixel scores, gate on or off.'
   doc_summary: 'Two-stage binary decider: optional image-level gate + pixel mask.'
+  hparams:
+    image_threshold: {type: float, nullable: true}
+    top_k_fraction: {type: float, default: 0.001, max: 1.0}
+    quantile: {type: float, default: 0.995, min: 0.0, max: 1.0}
+    pixel_threshold: {type: float, nullable: true}
 - class_name: cuvis_ai.node.anomaly_visualization.AnomalyMask
   category: visualizer
   tags: [anomaly, evaluation, mask]
@@ -332,6 +386,9 @@ capabilities:
       optional: false
       description: List of Artifact objects with heatmap visualizations
   doc_summary: Visualize anomaly detection with GT and predicted masks.
+  hparams:
+    channel: {type: int, required: true, description: Channel index to use for cube visualization (required)}
+    up_to: {type: int, nullable: true, description: 'Maximum number of images to visualize. If None, visualizes all (default: None)'}
 - class_name: cuvis_ai.node.anomaly_visualization.BBoxesOverlayNode
   category: visualizer
   tags: [bbox, rgb]
@@ -374,6 +431,12 @@ capabilities:
       optional: false
       description: RGB frame with bbox overlays [1, H, W, 3] in [0, 1].
   doc_summary: Torch-only bounding-box overlay renderer for YOLO-style detections.
+  hparams:
+    line_thickness: {type: int, default: 2}
+    draw_labels: {type: bool, default: false}
+    draw_sparklines: {type: bool, default: false}
+    sparkline_height: {type: int, default: 24}
+    hide_untracked: {type: bool, default: false}
 - class_name: cuvis_ai.node.anomaly_visualization.ChannelSelectorFalseRGBViz
   category: visualizer
   tags: [evaluation, hyperspectral, rgb, training]
@@ -401,6 +464,10 @@ capabilities:
       optional: false
       description: List of Artifact objects for TensorBoard
   doc_summary: Visualize false RGB output from channel selectors with optional mask overlay.
+  hparams:
+    mask_overlay_alpha: {type: float, default: 0.4, description: 'Alpha value for red mask overlay on foreground pixels (default: 0.4).'}
+    max_samples: {type: int, default: 4, description: 'Maximum number of batch elements to visualize (default: 4).'}
+    log_every_n_batches: {type: int, default: 1, description: 'Log every N-th batch (default: 1).'}
 - class_name: cuvis_ai.node.anomaly_visualization.ChannelWeightsViz
   category: visualizer
   tags: [evaluation, hyperspectral, rgb, training]
@@ -423,6 +490,11 @@ capabilities:
       optional: false
       description: List of Artifact objects for TensorBoard
   doc_summary: Visualize channel mixer weights as a heatmap.
+  hparams:
+    max_samples: {type: int, default: 1, description: 'Ignored (weights are per-model, not per-sample). Kept for base class compatibility. Default: 1.'}
+    log_every_n_batches: {type: int, default: 1, description: 'Log every N-th batch (default: 1).'}
+    cell_height: {type: int, default: 60, description: 'Pixel height per matrix row (default: 60).'}
+    cell_width: {type: int, default: 12, description: 'Pixel width per matrix column (default: 12).'}
 - class_name: cuvis_ai.node.anomaly_visualization.ImageArtifactVizBase
   category: visualizer
   tags: [anomaly, evaluation, image, training]
@@ -434,6 +506,9 @@ capabilities:
       optional: false
       description: List of Artifact objects for TensorBoard
   doc_summary: Base class for visualization nodes that produce image artifacts.
+  hparams:
+    max_samples: {type: int, default: 4}
+    log_every_n_batches: {type: int, default: 1}
 - class_name: cuvis_ai.node.anomaly_visualization.MaskOverlayNode
   category: visualizer
   tags: [mask, onnx, rgb]
@@ -456,6 +531,13 @@ capabilities:
       optional: false
       description: RGB frames with mask overlay [B, H, W, 3] in [0, 1]
   doc_summary: Alpha-blend a coloured mask overlay onto RGB frames.
+  hparams:
+    alpha: {type: float, default: 0.4, description: 'Blend factor for the overlay colour (default: 0.4).'}
+    overlay_color:
+      type: float
+      list: true
+      default: [1.0, 0.0, 0.0]
+      description: 'RGB overlay colour in [0, 1] (default: red ``(1, 0, 0)``).'
 - class_name: cuvis_ai.node.anomaly_visualization.DecisionOutcomeOverlay
   category: visualizer
   tags: [anomaly, mask, onnx, rgb]
@@ -483,6 +565,23 @@ capabilities:
       optional: false
       description: RGB frames [B, H, W, 3] in [0, 1] with the outcome colours blended in
   doc_summary: Paint each pixel's detection outcome (hit, false alarm, miss) onto RGB frames.
+  hparams:
+    alpha: {type: float, default: 1.0, description: 'Blend factor of the outcome colours in [0, 1]; 1.0 paints them solid (default).'}
+    hit_color:
+      type: float
+      list: true
+      default: [0.0, 1.0, 0.0]
+      description: 'RGB colours in [0, 1] (defaults: green, red, yellow, the colours of the confusion overlay the anomaly mask visualizers draw).'
+    false_alarm_color:
+      type: float
+      list: true
+      default: [1.0, 0.0, 0.0]
+      description: 'RGB colours in [0, 1] (defaults: green, red, yellow, the colours of the confusion overlay the anomaly mask visualizers draw).'
+    miss_color:
+      type: float
+      list: true
+      default: [1.0, 1.0, 0.0]
+      description: 'RGB colours in [0, 1] (defaults: green, red, yellow, the colours of the confusion overlay the anomaly mask visualizers draw).'
 - class_name: cuvis_ai.node.anomaly_visualization.RGBAnomalyMask
   category: visualizer
   tags: [anomaly, evaluation, mask, rgb]
@@ -515,6 +614,8 @@ capabilities:
       optional: false
       description: List of Artifact objects with RGB visualization artifacts
   doc_summary: Visualize anomaly detection with GT and predicted masks on RGB images.
+  hparams:
+    up_to: {type: int, nullable: true, description: 'Maximum number of images to visualize. If None, visualizes all (default: None)'}
 - class_name: cuvis_ai.node.anomaly_visualization.ScoreHeatmapVisualizer
   category: visualizer
   tags: [anomaly, evaluation, rgb]
@@ -532,6 +633,10 @@ capabilities:
       optional: false
       description: List of Artifact objects with score heatmaps
   doc_summary: Log LAD/RX score heatmaps as TensorBoard artifacts.
+  hparams:
+    normalize_scores: {type: bool, default: true}
+    cmap: {type: str, default: inferno}
+    up_to: {type: int, default: 5, nullable: true}
 - class_name: cuvis_ai.node.anomaly_visualization.TrackingOverlayNode
   category: visualizer
   tags: [bbox, rgb, tracking]
@@ -564,6 +669,11 @@ capabilities:
       optional: false
       description: RGB frame with coloured mask overlays [1, H, W, 3] in [0, 1].
   doc_summary: Alpha-blend per-object coloured masks onto RGB frames.
+  hparams:
+    alpha: {type: float, default: 0.4, description: Blend factor for the overlay colour (default 0.4).}
+    draw_contours: {type: bool, default: true, description: Draw contour outlines on mask edges (default True).}
+    draw_ids: {type: bool, default: true, description: Render numeric object-ID labels above each mask (default True).}
+    text_scale: {type: int, default: 2, description: Integer scale of the object-ID label font (default 2). Use 1 for smaller ids on small frames with many objects.}
 - class_name: cuvis_ai.node.anomaly_visualization.TrackingPointerOverlayNode
   category: visualizer
   tags: [bbox, rgb, tracking]
@@ -596,6 +706,7 @@ capabilities:
       optional: false
       description: RGB frame with pointer overlays [1, H, W, 3] in [0, 1].
   doc_summary: Draw downward triangle pointers for all tracked objects.
+  hparams: {}
 - class_name: cuvis_ai.node.channel_mixer.ConcreteChannelMixer
   category: model
   tags: [dim_reduction, hyperspectral, learnable, onnx, preprocessing, torch]
@@ -618,6 +729,14 @@ capabilities:
       optional: false
       description: Current selection weights [C_out, C_in].
   doc_summary: Concrete/Gumbel-Softmax channel mixer for hyperspectral cubes.
+  hparams:
+    input_channels: {type: int, required: true, description: 'Number of input spectral channels (e.g., 61 for hyperspectral cube).'}
+    output_channels: {type: int, default: 3, description: 'Number of output channels (default: 3 for RGB/AdaClip compatibility).'}
+    tau_start: {type: float, default: 10.0, description: 'Initial temperature for Gumbel-Softmax (default: 10.0).'}
+    tau_end: {type: float, default: 0.1, description: 'Final temperature for Gumbel-Softmax (default: 0.1).'}
+    max_epochs: {type: int, default: 20, description: 'Number of epochs over which to exponentially anneal :math:`\tau` from ``tau_start`` to ``tau_end`` (default: 20).'}
+    use_hard_inference: {type: bool, default: true, description: 'If True, uses hard argmax selection at inference/validation time (one-hot weights). If False, uses softmax over logits (default: True).'}
+    eps: {type: float, default: 1.0e-06, description: 'Small constant for numerical stability (default: 1e-6).'}
 - class_name: cuvis_ai.node.channel_mixer.LearnableChannelMixer
   category: model
   tags: [dim_reduction, hyperspectral, learnable, preprocessing, torch]
@@ -640,6 +759,25 @@ capabilities:
       optional: true
       description: Last-layer mixing weights [output_channels, hidden_dim]
   doc_summary: Learnable channel mixer for hyperspectral data reduction (DRCNN-style).
+  hparams:
+    input_channels: {type: int, required: true, description: 'Number of input spectral channels (e.g., 61 for hyperspectral cube)'}
+    output_channels: {type: int, required: true, description: 'Number of output channels (e.g., 3 for RGB compatibility)'}
+    leaky_relu_negative_slope: {type: float, default: 0.01, description: 'Negative slope for Leaky ReLU activation (default: 0.01, as per DRCNN paper)'}
+    use_bias: {type: bool, default: true, description: 'Whether to use bias parameters (default: True, as per DRCNN paper)'}
+    use_activation: {type: bool, default: true, description: 'Whether to apply Leaky ReLU activation (default: True, as per DRCNN paper)'}
+    normalize_output: {type: bool, default: true, description: 'Whether to apply output normalization to [0, 1] range (default: True). During training this uses BatchNorm2d + sigmoid.'}
+    inference_normalization:
+      type: enum
+      default: batchnorm_sigmoid
+      choices: [batchnorm_sigmoid, per_frame_minmax, sigmoid_only, none]
+      description: Inference-time normalization mode used when ``normalize_output=True``. Training always uses ``batchnorm_sigmoid`` for consistency.
+    init_method:
+      type: enum
+      default: xavier
+      choices: [xavier, kaiming, pca, zeros]
+      description: 'Weight initialization method (default: "xavier") - "xavier": Xavier/Glorot uniform initialization - "kaiming": Kaiming/He uniform initialization - "pca": Initialize from PCA components (requires statistical_initialization) - "zeros": Zero initialization (weights and bias start at zero)'
+    eps: {type: float, default: 1.0e-06, description: 'Small constant for numerical stability (default: 1e-6)'}
+    reduction_scheme: {type: int, list: true, nullable: true, description: "Multi-layer reduction scheme for gradual channel reduction (default: None). If None, uses single-layer reduction (input_channels → output_channels). If provided, must start with input_channels and end with output_channels. Example: [61, 16, 8, 3] means: - Layer 1: 61 → 16 channels - Layer 2: 16 → 8 channels - Layer 3: 8 → 3 channels This matches the DRCNN paper's multi-layer architecture for better optimization."}
 - class_name: cuvis_ai.node.colormap.ScalarHSVColormapNode
   category: visualizer
   tags: [onnx, rgb]
@@ -657,6 +795,9 @@ capabilities:
       optional: false
       description: HSV color-mapped RGB image [B, H, W, 3] in [0, 1].
   doc_summary: Map a scalar BHWC image to RGB using an HSV colormap.
+  hparams:
+    value_min: {type: float, default: 0.0}
+    value_max: {type: float, default: 1.0}
 - class_name: cuvis_ai.node.colormap.ClassMapToRGB
   category: visualizer
   tags: [mask, onnx, rgb]
@@ -679,6 +820,9 @@ capabilities:
       optional: false
       description: Colourised RGB image [B, H, W, 3] in [0, 1].
   doc_summary: Colourise an integer class-index map ``[B, H, W]`` into an RGB image ``[B, H, W, 3]``.
+  hparams:
+    palette: {type: json, nullable: true, description: 'Per-id RGB colours in 0-255, indexed by class id. When ``None``, a Tableau-20 palette is cycled. The lookup wraps modulo the palette length, so ids beyond it reuse colours.'}
+    background_value: {type: int, default: -1, description: 'Class id rendered black (default ``-1``, so id ``0`` stays a valid class for clustering).'}
 - class_name: cuvis_ai.node.compositing.LabelOverlay
   category: transform
   tags: [image, onnx, rgb]
@@ -701,6 +845,13 @@ capabilities:
       optional: false
       description: Blended RGB image [B, H, W, 3] in [0, 1].
   doc_summary: Alpha-blend a colourised label map onto an RGB image on its foreground pixels.
+  hparams:
+    alpha: {type: float, default: 0.55, description: Blend factor for the label colour over the base image (default 0.55).}
+    background_color:
+      type: float
+      list: true
+      default: [0.0, 0.0, 0.0]
+      description: Label-map background colour in [0, 1]; pixels equal to it are left unblended. Exactly 3 values.
 - class_name: cuvis_ai.node.compositing.TitleOverlay
   category: transform
   tags: [image, onnx, rgb]
@@ -723,6 +874,21 @@ capabilities:
       optional: false
       description: RGB frame with the caption drawn in, [B, H, W, 3] in [0, 1].
   doc_summary: Burn a text caption into the top-left of each RGB frame, over a translucent box.
+  hparams:
+    text: {type: str, default: '', description: Default caption drawn into every frame when no per-frame ``caption`` is wired.}
+    font_size: {type: int, default: 20, description: Caption font size in points (default 20).}
+    pad_px: {type: int, default: 8, description: Inset of the caption box from the top-left corner (default 8).}
+    text_color:
+      type: int
+      list: true
+      default: [255, 255, 255]
+      description: Text and box RGB colours in 0-255. Exactly 3 values.
+    box_color:
+      type: int
+      list: true
+      default: [0, 0, 0]
+      description: Text and box RGB colours in 0-255. Exactly 3 values.
+    box_alpha: {type: float, default: 0.5, description: Opacity of the box behind the text (default 0.5).}
 - class_name: cuvis_ai.node.compositing.LegendStrip
   category: transform
   tags: [image, onnx, rgb]
@@ -745,6 +911,28 @@ capabilities:
       optional: false
       description: Frame with the legend strip appended [B, H + legend_h, W, 3] in [0, 1].
   doc_summary: Append a horizontal class-colour legend strip below the input frame.
+  hparams:
+    entries: {type: json, required: true, description: 'Ordered ``(label, (r, g, b))`` legend rows; colours in 0-255.'}
+    n_columns: {type: int, default: 6, description: Number of legend columns before wrapping to a new row (default 6).}
+    tile_height_px: {type: int, default: 22, description: Legend layout dimensions in pixels.}
+    swatch_width_px: {type: int, default: 28, description: Legend layout dimensions in pixels.}
+    text_padding_px: {type: int, default: 6, description: Legend layout dimensions in pixels.}
+    background_color:
+      type: float
+      list: true
+      default: [0.08, 0.08, 0.08]
+      description: Strip background colour in [0, 1]. Exactly 3 values.
+    text_color:
+      type: int
+      list: true
+      default: [240, 240, 240]
+      description: Text colour for present / zero-count rows, in 0-255. Exactly 3 values.
+    dim_text_color:
+      type: int
+      list: true
+      default: [110, 110, 110]
+      description: Text colour for present / zero-count rows, in 0-255. Exactly 3 values.
+    font_size: {type: int, default: 12, description: Legend layout dimensions in pixels.}
 - class_name: cuvis_ai.node.channel_selector.CIETristimulusRGBSelector
   category: transform
   tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
@@ -772,6 +960,21 @@ capabilities:
       optional: false
       description: Selected band metadata
   doc_summary: CIE 1931 tristimulus-based RGB rendering.
+  hparams:
+    illuminant:
+      type: enum
+      default: D65
+      choices: [D65, E]
+      description: 'Illuminant the reflectance is rendered under. Default: "D65".'
+    norm_mode:
+      type: enum
+      default: running
+      choices: [per_frame, running, statistical]
+      description: RGB normalization mode. Default ``NormMode.RUNNING``.
+    apply_gamma: {type: bool, default: true, description: 'Apply sRGB gamma curve after normalization. Default ``True``. Lifts midtones so linear [0, 1] values appear natural on standard displays.'}
+    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
+    running_warmup_frames: {type: int, default: 10, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
+    normalize_output: {type: bool, default: true, description: "Apply the normalisation above to the composed bands. Default ``True``. With ``False`` the raw composed bands come back as ``rgb_image`` (in the cube's own range), the running bounds and the frame counter do not move, no gamma is applied and no fit pass is scheduled for the bounds (the supervised selectors still run their fit to pick the bands), so ``norm_mode``, ``apply_gamma``, ``running_warmup_frames`` and ``freeze_running_bounds_after_frames`` no longer change the output; the existing constructor validation still applies (``FixedWavelengthSelector`` still rejects ``running`` and ``statistical`` for n != 3). Use it when an upstream node (for example ``MinMaxNormalizer``) already scaled the cube and a second rescaling is unwanted; ``band_info[\"normalized_output\"]`` reports the value. Anything but a bool raises ``ValueError`` on the selectors that use this normalisation. Selectors that render their own output (``FastRGBSelector``, the normalised-difference and the vegetation index selectors) never use this normalisation: for them the five hparams above are neither applied, saved nor shown, and a passed value that differs from the class default is dropped with one warning."}
 - class_name: cuvis_ai.node.channel_selector.CIRSelector
   category: transform
   tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
@@ -799,6 +1002,19 @@ capabilities:
       optional: false
       description: Selected band metadata
   doc_summary: Color Infrared (CIR) false color composition.
+  hparams:
+    nir_nm: {type: float, default: 860.0, description: 'Near-infrared wavelength in nm. Default: 860.0'}
+    red_nm: {type: float, default: 670.0, description: 'Red wavelength in nm. Default: 670.0'}
+    green_nm: {type: float, default: 560.0, description: 'Green wavelength in nm. Default: 560.0'}
+    norm_mode:
+      type: enum
+      default: running
+      choices: [per_frame, running, statistical]
+      description: RGB normalization mode. Default ``NormMode.RUNNING``.
+    apply_gamma: {type: bool, default: true, description: 'Apply sRGB gamma curve after normalization. Default ``True``. Lifts midtones so linear [0, 1] values appear natural on standard displays.'}
+    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
+    running_warmup_frames: {type: int, default: 10, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
+    normalize_output: {type: bool, default: true, description: "Apply the normalisation above to the composed bands. Default ``True``. With ``False`` the raw composed bands come back as ``rgb_image`` (in the cube's own range), the running bounds and the frame counter do not move, no gamma is applied and no fit pass is scheduled for the bounds (the supervised selectors still run their fit to pick the bands), so ``norm_mode``, ``apply_gamma``, ``running_warmup_frames`` and ``freeze_running_bounds_after_frames`` no longer change the output; the existing constructor validation still applies (``FixedWavelengthSelector`` still rejects ``running`` and ``statistical`` for n != 3). Use it when an upstream node (for example ``MinMaxNormalizer``) already scaled the cube and a second rescaling is unwanted; ``band_info[\"normalized_output\"]`` reports the value. Anything but a bool raises ``ValueError`` on the selectors that use this normalisation. Selectors that render their own output (``FastRGBSelector``, the normalised-difference and the vegetation index selectors) never use this normalisation: for them the five hparams above are neither applied, saved nor shown, and a passed value that differs from the class default is dropped with one warning."}
 - class_name: cuvis_ai.node.channel_selector.CameraEmulationFalseRGBSelector
   category: transform
   tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
@@ -826,6 +1042,22 @@ capabilities:
       optional: false
       description: Selected band metadata
   doc_summary: Camera-emulation false RGB using smooth Gaussian sensitivity curves.
+  hparams:
+    r_peak: {type: float, default: 610.0, description: 'Red channel peak wavelength in nm. Default: 610.0'}
+    g_peak: {type: float, default: 540.0, description: 'Green channel peak wavelength in nm. Default: 540.0'}
+    b_peak: {type: float, default: 460.0, description: 'Blue channel peak wavelength in nm. Default: 460.0'}
+    r_sigma: {type: float, default: 40.0, description: 'Red channel Gaussian sigma in nm. Default: 40.0'}
+    g_sigma: {type: float, default: 35.0, description: 'Green channel Gaussian sigma in nm. Default: 35.0'}
+    b_sigma: {type: float, default: 30.0, description: 'Blue channel Gaussian sigma in nm. Default: 30.0'}
+    norm_mode:
+      type: enum
+      default: running
+      choices: [per_frame, running, statistical]
+      description: RGB normalization mode. Default ``NormMode.RUNNING``.
+    apply_gamma: {type: bool, default: true, description: 'Apply sRGB gamma curve after normalization. Default ``True``. Lifts midtones so linear [0, 1] values appear natural on standard displays.'}
+    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
+    running_warmup_frames: {type: int, default: 10, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
+    normalize_output: {type: bool, default: true, description: "Apply the normalisation above to the composed bands. Default ``True``. With ``False`` the raw composed bands come back as ``rgb_image`` (in the cube's own range), the running bounds and the frame counter do not move, no gamma is applied and no fit pass is scheduled for the bounds (the supervised selectors still run their fit to pick the bands), so ``norm_mode``, ``apply_gamma``, ``running_warmup_frames`` and ``freeze_running_bounds_after_frames`` no longer change the output; the existing constructor validation still applies (``FixedWavelengthSelector`` still rejects ``running`` and ``statistical`` for n != 3). Use it when an upstream node (for example ``MinMaxNormalizer``) already scaled the cube and a second rescaling is unwanted; ``band_info[\"normalized_output\"]`` reports the value. Anything but a bool raises ``ValueError`` on the selectors that use this normalisation. Selectors that render their own output (``FastRGBSelector``, the normalised-difference and the vegetation index selectors) never use this normalisation: for them the five hparams above are neither applied, saved nor shown, and a passed value that differs from the class default is dropped with one warning."}
 - class_name: cuvis_ai.node.channel_selector.ChannelSelectorBase
   category: transform
   tags: [dim_reduction, hyperspectral, numpy, preprocessing]
@@ -853,6 +1085,16 @@ capabilities:
       optional: false
       description: Selected band metadata
   doc_summary: Base class for hyperspectral band selection strategies.
+  hparams:
+    norm_mode:
+      type: enum
+      default: running
+      choices: [per_frame, running, statistical]
+      description: RGB normalization mode. Default ``NormMode.RUNNING``.
+    apply_gamma: {type: bool, default: true, description: 'Apply sRGB gamma curve after normalization. Default ``True``. Lifts midtones so linear [0, 1] values appear natural on standard displays.'}
+    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
+    running_warmup_frames: {type: int, default: 10, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
+    normalize_output: {type: bool, default: true, description: "Apply the normalisation above to the composed bands. Default ``True``. With ``False`` the raw composed bands come back as ``rgb_image`` (in the cube's own range), the running bounds and the frame counter do not move, no gamma is applied and no fit pass is scheduled for the bounds (the supervised selectors still run their fit to pick the bands), so ``norm_mode``, ``apply_gamma``, ``running_warmup_frames`` and ``freeze_running_bounds_after_frames`` no longer change the output; the existing constructor validation still applies (``FixedWavelengthSelector`` still rejects ``running`` and ``statistical`` for n != 3). Use it when an upstream node (for example ``MinMaxNormalizer``) already scaled the cube and a second rescaling is unwanted; ``band_info[\"normalized_output\"]`` reports the value. Anything but a bool raises ``ValueError`` on the selectors that use this normalisation. Selectors that render their own output (``FastRGBSelector``, the normalised-difference and the vegetation index selectors) never use this normalisation: for them the five hparams above are neither applied, saved nor shown, and a passed value that differs from the class default is dropped with one warning."}
 - class_name: cuvis_ai.node.channel_selector.FastRGBSelector
   category: transform
   tags: [dim_reduction, hyperspectral, numpy, preprocessing]
@@ -880,6 +1122,23 @@ capabilities:
       optional: false
       description: Selected band metadata
   doc_summary: cuvis-next parity FastRGB renderer.
+  hparams:
+    red_range:
+      type: float
+      list: true
+      default: [580.0, 650.0]
+      description: Exactly 2 values.
+    green_range:
+      type: float
+      list: true
+      default: [500.0, 580.0]
+      description: Exactly 2 values.
+    blue_range:
+      type: float
+      list: true
+      default: [420.0, 500.0]
+      description: Exactly 2 values.
+    normalization_strength: {type: float, default: 0.75}
 - class_name: cuvis_ai.node.channel_selector.FixedWavelengthSelector
   category: transform
   tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
@@ -907,6 +1166,21 @@ capabilities:
       optional: false
       description: Selected band metadata
   doc_summary: Fixed wavelength band selection — picks the nearest band for each target wavelength.
+  hparams:
+    target_wavelengths:
+      type: float
+      list: true
+      default: [650.0, 550.0, 450.0]
+      description: 'Target wavelengths in nanometers, in the order they should be stacked. Must contain at least one wavelength. Default: (650.0, 550.0, 450.0) — standard false-RGB.'
+    normalize_output: {type: bool, default: true, description: 'The ``ChannelSelectorBase`` switch (default ``True``): apply the selector normalisation to produce a 0-1 output. Normalization (running bounds + optional sRGB gamma) is only available for the 3-channel case (``len(target_wavelengths) == 3``). For ``n != 3`` the bands are stacked raw regardless of this flag; a single warning is emitted at construction so callers know to pass ``normalize_output=False`` to silence it. ``norm_mode`` settings of ``running`` / ``statistical`` rely on 3-element running buffers and a hard ``reshape(-1, 3)`` and are therefore rejected at construction for ``n != 3``; pass ``norm_mode="per_frame"`` (the only mode the n-channel path supports today).'}
+    norm_mode:
+      type: enum
+      default: running
+      choices: [per_frame, running, statistical]
+      description: RGB normalization mode. Default ``NormMode.RUNNING``.
+    apply_gamma: {type: bool, default: true, description: 'Apply sRGB gamma curve after normalization. Default ``True``. Lifts midtones so linear [0, 1] values appear natural on standard displays.'}
+    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
+    running_warmup_frames: {type: int, default: 10, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
 - class_name: cuvis_ai.node.channel_selector.HighContrastSelector
   category: transform
   tags: [dim_reduction, hyperspectral, numpy, preprocessing]
@@ -934,6 +1208,24 @@ capabilities:
       optional: false
       description: Selected band metadata
   doc_summary: Data-driven band selection using spatial variance + Laplacian energy.
+  hparams:
+    windows:
+      type: json
+      default:
+      - [440, 500]
+      - [500, 580]
+      - [610, 700]
+      description: 'Wavelength windows for Blue, Green, Red channels. Default: ((440, 500), (500, 580), (610, 700)) for visible spectrum.'
+    alpha: {type: float, default: 0.1, description: 'Weight for Laplacian energy term. Default: 0.1'}
+    norm_mode:
+      type: enum
+      default: running
+      choices: [per_frame, running, statistical]
+      description: RGB normalization mode. Default ``NormMode.RUNNING``.
+    apply_gamma: {type: bool, default: true, description: 'Apply sRGB gamma curve after normalization. Default ``True``. Lifts midtones so linear [0, 1] values appear natural on standard displays.'}
+    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
+    running_warmup_frames: {type: int, default: 10, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
+    normalize_output: {type: bool, default: true, description: "Apply the normalisation above to the composed bands. Default ``True``. With ``False`` the raw composed bands come back as ``rgb_image`` (in the cube's own range), the running bounds and the frame counter do not move, no gamma is applied and no fit pass is scheduled for the bounds (the supervised selectors still run their fit to pick the bands), so ``norm_mode``, ``apply_gamma``, ``running_warmup_frames`` and ``freeze_running_bounds_after_frames`` no longer change the output; the existing constructor validation still applies (``FixedWavelengthSelector`` still rejects ``running`` and ``statistical`` for n != 3). Use it when an upstream node (for example ``MinMaxNormalizer``) already scaled the cube and a second rescaling is unwanted; ``band_info[\"normalized_output\"]`` reports the value. Anything but a bool raises ``ValueError`` on the selectors that use this normalisation. Selectors that render their own output (``FastRGBSelector``, the normalised-difference and the vegetation index selectors) never use this normalisation: for them the five hparams above are neither applied, saved nor shown, and a passed value that differs from the class default is dropped with one warning."}
 - class_name: cuvis_ai.node.channel_selector.NDVISelector
   category: transform
   tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
@@ -966,6 +1258,13 @@ capabilities:
       optional: false
       description: Raw normalized-difference index image [B, H, W, 1]
   doc_summary: Normalized Difference Vegetation Index renderer.
+  hparams:
+    nir_nm: {type: float, default: 827.0}
+    red_nm: {type: float, default: 668.0}
+    colormap_min: {type: float, default: -0.7}
+    colormap_max: {type: float, default: 0.5}
+    eps: {type: float, default: 1.0e-06}
+    band_tolerance_nm: {type: float, default: 50.0}
 - class_name: cuvis_ai.node.channel_selector.RangeAverageFalseRGBSelector
   category: transform
   tags: [dim_reduction, hyperspectral, numpy, preprocessing]
@@ -993,6 +1292,31 @@ capabilities:
       optional: false
       description: Selected band metadata
   doc_summary: Range-based false RGB selection by averaging bands per channel.
+  hparams:
+    red_range:
+      type: float
+      list: true
+      default: [580.0, 650.0]
+      description: Inclusive wavelength range for red channel in nanometers. Exactly 2 values.
+    green_range:
+      type: float
+      list: true
+      default: [500.0, 580.0]
+      description: Inclusive wavelength range for green channel in nanometers. Exactly 2 values.
+    blue_range:
+      type: float
+      list: true
+      default: [420.0, 500.0]
+      description: Inclusive wavelength range for blue channel in nanometers. Exactly 2 values.
+    norm_mode:
+      type: enum
+      default: running
+      choices: [per_frame, running, statistical]
+      description: RGB normalization mode. Default ``NormMode.RUNNING``.
+    apply_gamma: {type: bool, default: true, description: 'Apply sRGB gamma curve after normalization. Default ``True``. Lifts midtones so linear [0, 1] values appear natural on standard displays.'}
+    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
+    running_warmup_frames: {type: int, default: 10, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
+    normalize_output: {type: bool, default: true, description: "Apply the normalisation above to the composed bands. Default ``True``. With ``False`` the raw composed bands come back as ``rgb_image`` (in the cube's own range), the running bounds and the frame counter do not move, no gamma is applied and no fit pass is scheduled for the bounds (the supervised selectors still run their fit to pick the bands), so ``norm_mode``, ``apply_gamma``, ``running_warmup_frames`` and ``freeze_running_bounds_after_frames`` no longer change the output; the existing constructor validation still applies (``FixedWavelengthSelector`` still rejects ``running`` and ``statistical`` for n != 3). Use it when an upstream node (for example ``MinMaxNormalizer``) already scaled the cube and a second rescaling is unwanted; ``band_info[\"normalized_output\"]`` reports the value. Anything but a bool raises ``ValueError`` on the selectors that use this normalisation. Selectors that render their own output (``FastRGBSelector``, the normalised-difference and the vegetation index selectors) never use this normalisation: for them the five hparams above are neither applied, saved nor shown, and a passed value that differs from the class default is dropped with one warning."}
 - class_name: cuvis_ai.node.channel_selector.SoftChannelSelector
   category: model
   tags: [dim_reduction, hyperspectral, learnable, onnx, preprocessing, torch]
@@ -1015,6 +1339,19 @@ capabilities:
       optional: false
       description: Current channel selection weights
   doc_summary: Soft channel selector with temperature-based Gumbel-Softmax selection.
+  hparams:
+    n_select: {type: int, required: true, description: Number of channels to select}
+    input_channels: {type: int, required: true, description: Number of input channels}
+    init_method:
+      type: enum
+      default: uniform
+      choices: [uniform, variance]
+      description: 'Initialization method for channel weights (default: "uniform")'
+    temperature_init: {type: float, default: 5.0, description: 'Initial temperature for Gumbel-Softmax (default: 5.0)'}
+    temperature_min: {type: float, default: 0.1, description: 'Minimum temperature (default: 0.1)'}
+    temperature_decay: {type: float, default: 0.9, description: 'Temperature decay factor per epoch (default: 0.9)'}
+    hard: {type: bool, default: false, description: 'If True, use hard selection at inference (default: False)'}
+    eps: {type: float, default: 1.0e-06, description: 'Small constant for numerical stability (default: 1e-6)'}
 - class_name: cuvis_ai.node.channel_selector.SupervisedCIRSelector
   category: model
   tags: [dim_reduction, hyperspectral, learnable, preprocessing, torch]
@@ -1047,6 +1384,29 @@ capabilities:
       optional: false
       description: Selected band metadata
   doc_summary: Supervised CIR/NIR band selection with window constraints.
+  hparams:
+    windows:
+      type: json
+      default:
+      - [840.0, 910.0]
+      - [650.0, 720.0]
+      - [500.0, 570.0]
+    score_weights:
+      type: float
+      list: true
+      default: [1.0, 1.0, 1.0]
+      description: Exactly 3 values.
+    lambda_penalty: {type: float, default: 0.5}
+    num_spectral_bands: {type: int, required: true}
+    norm_mode:
+      type: enum
+      default: running
+      choices: [per_frame, running, statistical]
+      description: RGB normalization mode. Default ``NormMode.RUNNING``.
+    apply_gamma: {type: bool, default: true, description: 'Apply sRGB gamma curve after normalization. Default ``True``. Lifts midtones so linear [0, 1] values appear natural on standard displays.'}
+    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
+    running_warmup_frames: {type: int, default: 10, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
+    normalize_output: {type: bool, default: true, description: "Apply the normalisation above to the composed bands. Default ``True``. With ``False`` the raw composed bands come back as ``rgb_image`` (in the cube's own range), the running bounds and the frame counter do not move, no gamma is applied and no fit pass is scheduled for the bounds (the supervised selectors still run their fit to pick the bands), so ``norm_mode``, ``apply_gamma``, ``running_warmup_frames`` and ``freeze_running_bounds_after_frames`` no longer change the output; the existing constructor validation still applies (``FixedWavelengthSelector`` still rejects ``running`` and ``statistical`` for n != 3). Use it when an upstream node (for example ``MinMaxNormalizer``) already scaled the cube and a second rescaling is unwanted; ``band_info[\"normalized_output\"]`` reports the value. Anything but a bool raises ``ValueError`` on the selectors that use this normalisation. Selectors that render their own output (``FastRGBSelector``, the normalised-difference and the vegetation index selectors) never use this normalisation: for them the five hparams above are neither applied, saved nor shown, and a passed value that differs from the class default is dropped with one warning."}
 - class_name: cuvis_ai.node.channel_selector.SupervisedFullSpectrumSelector
   category: model
   tags: [dim_reduction, hyperspectral, learnable, preprocessing, torch]
@@ -1079,6 +1439,23 @@ capabilities:
       optional: false
       description: Selected band metadata
   doc_summary: Supervised selection without window constraints.
+  hparams:
+    score_weights:
+      type: float
+      list: true
+      default: [1.0, 1.0, 1.0]
+      description: Exactly 3 values.
+    lambda_penalty: {type: float, default: 0.5}
+    num_spectral_bands: {type: int, required: true}
+    norm_mode:
+      type: enum
+      default: running
+      choices: [per_frame, running, statistical]
+      description: RGB normalization mode. Default ``NormMode.RUNNING``.
+    apply_gamma: {type: bool, default: true, description: 'Apply sRGB gamma curve after normalization. Default ``True``. Lifts midtones so linear [0, 1] values appear natural on standard displays.'}
+    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
+    running_warmup_frames: {type: int, default: 10, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
+    normalize_output: {type: bool, default: true, description: "Apply the normalisation above to the composed bands. Default ``True``. With ``False`` the raw composed bands come back as ``rgb_image`` (in the cube's own range), the running bounds and the frame counter do not move, no gamma is applied and no fit pass is scheduled for the bounds (the supervised selectors still run their fit to pick the bands), so ``norm_mode``, ``apply_gamma``, ``running_warmup_frames`` and ``freeze_running_bounds_after_frames`` no longer change the output; the existing constructor validation still applies (``FixedWavelengthSelector`` still rejects ``running`` and ``statistical`` for n != 3). Use it when an upstream node (for example ``MinMaxNormalizer``) already scaled the cube and a second rescaling is unwanted; ``band_info[\"normalized_output\"]`` reports the value. Anything but a bool raises ``ValueError`` on the selectors that use this normalisation. Selectors that render their own output (``FastRGBSelector``, the normalised-difference and the vegetation index selectors) never use this normalisation: for them the five hparams above are neither applied, saved nor shown, and a passed value that differs from the class default is dropped with one warning."}
 - class_name: cuvis_ai.node.channel_selector.SupervisedSelectorBase
   category: model
   tags: [dim_reduction, hyperspectral, learnable, preprocessing, torch]
@@ -1111,6 +1488,23 @@ capabilities:
       optional: false
       description: Selected band metadata
   doc_summary: Base class for supervised band selection strategies.
+  hparams:
+    num_spectral_bands: {type: int, required: true}
+    score_weights:
+      type: float
+      list: true
+      default: [1.0, 1.0, 1.0]
+      description: Exactly 3 values.
+    lambda_penalty: {type: float, default: 0.5}
+    norm_mode:
+      type: enum
+      default: running
+      choices: [per_frame, running, statistical]
+      description: RGB normalization mode. Default ``NormMode.RUNNING``.
+    apply_gamma: {type: bool, default: true, description: 'Apply sRGB gamma curve after normalization. Default ``True``. Lifts midtones so linear [0, 1] values appear natural on standard displays.'}
+    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
+    running_warmup_frames: {type: int, default: 10, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
+    normalize_output: {type: bool, default: true, description: "Apply the normalisation above to the composed bands. Default ``True``. With ``False`` the raw composed bands come back as ``rgb_image`` (in the cube's own range), the running bounds and the frame counter do not move, no gamma is applied and no fit pass is scheduled for the bounds (the supervised selectors still run their fit to pick the bands), so ``norm_mode``, ``apply_gamma``, ``running_warmup_frames`` and ``freeze_running_bounds_after_frames`` no longer change the output; the existing constructor validation still applies (``FixedWavelengthSelector`` still rejects ``running`` and ``statistical`` for n != 3). Use it when an upstream node (for example ``MinMaxNormalizer``) already scaled the cube and a second rescaling is unwanted; ``band_info[\"normalized_output\"]`` reports the value. Anything but a bool raises ``ValueError`` on the selectors that use this normalisation. Selectors that render their own output (``FastRGBSelector``, the normalised-difference and the vegetation index selectors) never use this normalisation: for them the five hparams above are neither applied, saved nor shown, and a passed value that differs from the class default is dropped with one warning."}
 - class_name: cuvis_ai.node.channel_selector.SupervisedWindowedSelector
   category: model
   tags: [dim_reduction, hyperspectral, learnable, preprocessing, torch]
@@ -1143,6 +1537,29 @@ capabilities:
       optional: false
       description: Selected band metadata
   doc_summary: Supervised band selection constrained to visible RGB windows.
+  hparams:
+    windows:
+      type: json
+      default:
+      - [440.0, 500.0]
+      - [500.0, 580.0]
+      - [610.0, 700.0]
+    score_weights:
+      type: float
+      list: true
+      default: [1.0, 1.0, 1.0]
+      description: Exactly 3 values.
+    lambda_penalty: {type: float, default: 0.5}
+    num_spectral_bands: {type: int, required: true}
+    norm_mode:
+      type: enum
+      default: running
+      choices: [per_frame, running, statistical]
+      description: RGB normalization mode. Default ``NormMode.RUNNING``.
+    apply_gamma: {type: bool, default: true, description: 'Apply sRGB gamma curve after normalization. Default ``True``. Lifts midtones so linear [0, 1] values appear natural on standard displays.'}
+    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
+    running_warmup_frames: {type: int, default: 10, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
+    normalize_output: {type: bool, default: true, description: "Apply the normalisation above to the composed bands. Default ``True``. With ``False`` the raw composed bands come back as ``rgb_image`` (in the cube's own range), the running bounds and the frame counter do not move, no gamma is applied and no fit pass is scheduled for the bounds (the supervised selectors still run their fit to pick the bands), so ``norm_mode``, ``apply_gamma``, ``running_warmup_frames`` and ``freeze_running_bounds_after_frames`` no longer change the output; the existing constructor validation still applies (``FixedWavelengthSelector`` still rejects ``running`` and ``statistical`` for n != 3). Use it when an upstream node (for example ``MinMaxNormalizer``) already scaled the cube and a second rescaling is unwanted; ``band_info[\"normalized_output\"]`` reports the value. Anything but a bool raises ``ValueError`` on the selectors that use this normalisation. Selectors that render their own output (``FastRGBSelector``, the normalised-difference and the vegetation index selectors) never use this normalisation: for them the five hparams above are neither applied, saved nor shown, and a passed value that differs from the class default is dropped with one warning."}
 - class_name: cuvis_ai.node.channel_selector.TopKIndices
   category: transform
   tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
@@ -1160,6 +1577,8 @@ capabilities:
       optional: false
       description: Top-k channel indices
   doc_summary: Utility node that surfaces the top-k channel indices from selector weights.
+  hparams:
+    k: {type: int, required: true, description: Number of top indices to return}
 - class_name: cuvis_ai.node.compositing.InsetComposer
   category: transform
   tags: [image, numpy, preprocessing]
@@ -1187,6 +1606,15 @@ capabilities:
       optional: false
       description: Base frames with inset pasted in [B, H, W, 3] in [0, 1].
   doc_summary: Paste a fixed-size inset frame into a corner of a larger base frame.
+  hparams:
+    corner: {type: str, default: top-right, description: 'One of ``"top-left"``, ``"top-right"``, ``"bottom-left"``, ``"bottom-right"``. Default ``"top-right"``.'}
+    margin_px: {type: int, default: 16, description: Distance in pixels between the inset and the closest base edges. Default ``16``.}
+    border_px: {type: int, default: 2, description: Border thickness in pixels. ``0`` disables the border. Default ``2``.}
+    border_color:
+      type: float
+      list: true
+      default: [1.0, 1.0, 1.0]
+      description: Border RGB in [0, 1]. Default white ``(1, 1, 1)``. Exactly 3 values.
 - class_name: cuvis_ai.node.compositing.ROIZoomNode
   category: transform
   tags: [image, numpy, preprocessing]
@@ -1214,6 +1642,14 @@ capabilities:
       optional: false
       description: Zoomed RGB frames [B, zoom_height, zoom_width, 3] in [0, 1].
   doc_summary: Crop a region defined by a bbox and resize it to a fixed output frame.
+  hparams:
+    zoom_height: {type: int, default: 320, description: Output frame dimensions in pixels. Defaults 320 x 320.}
+    zoom_width: {type: int, default: 320, description: Output frame dimensions in pixels. Defaults 320 x 320.}
+    bg_color:
+      type: float
+      list: true
+      default: [0.0, 0.0, 0.0]
+      description: Background RGB (in [0, 1]) used when ``valid == 0``. Exactly 3 values.
 - class_name: cuvis_ai.node.conversion.DecisionToMask
   category: transform
   tags: [mask, onnx, postprocessing, torch]
@@ -1236,6 +1672,7 @@ capabilities:
       optional: false
       description: Final mask [B, H, W], 0=background, 1..N=identity
   doc_summary: Combine binary decisions and identity labels into a single int32 mask.
+  hparams: {}
 - class_name: cuvis_ai.node.conversion.ScoreToLogit
   category: transform
   tags: [mask, onnx, postprocessing, torch]
@@ -1253,6 +1690,9 @@ capabilities:
       optional: false
       description: Anomaly logits for BCEWithLogitsLoss
   doc_summary: Trainable head that converts RX scores to anomaly logits.
+  hparams:
+    init_scale: {type: float, default: 1.0, description: Initial value for the scale parameter}
+    init_bias: {type: float, default: 0.0, description: Initial value for the bias parameter (threshold)}
 - class_name: cuvis_ai.node.data.CU3SDataNode
   category: source
   tags: [hyperspectral, metadata, onnx]
@@ -1300,6 +1740,7 @@ capabilities:
       optional: true
       description: Measurement/frame index per batch element [B]
   doc_summary: General-purpose data node for CU3S hyperspectral sequences.
+  hparams: {}
 - class_name: cuvis_ai.node.data.AnomalyDataNode
   category: source
   tags: [hyperspectral, metadata, onnx]
@@ -1357,6 +1798,9 @@ capabilities:
       optional: true
       description: Multi-class segmentation mask passthrough (0=background) [B, H, W, 1]
   doc_summary: CU3S data node with binary anomaly label mapping.
+  hparams:
+    normal_class_ids: {type: int, list: true, required: true}
+    anomaly_class_ids: {type: int, list: true, nullable: true}
 - class_name: cuvis_ai.node.data.LentilsAnomalyDataNode
   category: source
   tags: [hyperspectral, metadata, onnx]
@@ -1414,6 +1858,9 @@ capabilities:
       optional: true
       description: Multi-class segmentation mask passthrough (0=background) [B, H, W, 1]
   doc_summary: Deprecated alias of :class:`AnomalyDataNode` (nothing lentils-specific inside).
+  hparams:
+    normal_class_ids: {type: int, list: true, required: true}
+    anomaly_class_ids: {type: int, list: true, nullable: true}
 - class_name: cuvis_ai.node.dimensionality_reduction.PCA
   category: transform
   tags: [dim_reduction, hyperspectral, preprocessing, torch]
@@ -1441,6 +1888,9 @@ capabilities:
       optional: true
       description: Principal components matrix
   doc_summary: Project each frame independently onto its principal components.
+  hparams:
+    n_components: {type: int, required: true}
+    eps: {type: float, default: 1.0e-06}
 - class_name: cuvis_ai.node.dimensionality_reduction.FixedPCAProjection
   category: transform
   tags: [dim_reduction, hyperspectral, preprocessing, stateful, torch]
@@ -1458,6 +1908,13 @@ capabilities:
       optional: false
       description: Fixed-PCA projection, scaled to [0, 1] [B, H, W, K].
   doc_summary: Project cubes with a fixed PCA loaded from an ``.npz`` file; the projection is never refit.
+  hparams:
+    projection_path: {type: str, required: true}
+    scale_to_unit: {type: bool, default: true}
+    clamp01: {type: bool, default: true}
+    input_global_minmax: {type: bool, default: true, description: (default True).}
+    whiten: {type: bool, default: false}
+    eps: {type: float, default: 1.0e-06}
 - class_name: cuvis_ai.node.dimensionality_reduction.TrainablePCA
   category: model
   tags: [dim_reduction, hyperspectral, learnable, onnx, preprocessing, stateful, torch]
@@ -1485,6 +1942,11 @@ capabilities:
       optional: true
       description: Principal components matrix
   doc_summary: Trainable PCA node with orthogonality regularization.
+  hparams:
+    num_channels: {type: int, required: true}
+    n_components: {type: int, required: true}
+    whiten: {type: bool, default: false}
+    eps: {type: float, default: 1.0e-06}
 - class_name: cuvis_ai.node.fusion.ScoreMapFusion
   category: transform
   tags: [anomaly, differentiable, onnx, postprocessing, torch]
@@ -1503,6 +1965,10 @@ capabilities:
       optional: false
       description: Fused score map [B, H, W, C] per ``mode``.
   doc_summary: Fuse N score maps of one shape into one map by a fixed elementwise rule (``mode``).
+  hparams:
+    mode: {type: str, default: mean, description: '``"mean"`` (arithmetic mean), ``"min"`` (AND), ``"max"`` (OR), ``"wmean"`` (weighted mean with ``weights``, normalised to sum to one), ``"gmean"`` (geometric mean of the maps floored at 0; its gradient is not finite where a map is exactly 0, so train through ``mean`` or ``softmin`` instead), ``"first"`` (per frame, the first inbound map in connection order that is not all zero; the first map when all are) or ``"softmin"`` (the soft minimum ``-(1/beta) log(sum_i w_i exp(-beta x_i))`` with the weights normalised to sum to one, equal by default: at most ``log(N) / beta`` above the minimum for equal weights, and the weighted mean as ``beta`` goes to 0).'}
+    weights: {type: float, list: true, nullable: true, description: 'One non-negative weight per inbound map with a positive sum: required for ``"wmean"``, optional for ``"softmin"``, rejected for the other modes. The count is checked against the inbound maps when the node runs.'}
+    beta: {type: float, nullable: true, description: 'Sharpness of the soft minimum (> 0), in the units of the maps; required for ``"softmin"``, rejected for the other modes.'}
 - class_name: cuvis_ai.node.fusion.DecisionFusion
   category: transform
   tags: [mask, onnx, postprocessing, torch]
@@ -1521,6 +1987,8 @@ capabilities:
       optional: false
       description: Fused mask [B, H, W, C] per ``mode``.
   doc_summary: Fuse N boolean masks of one shape into one mask by ``mode`` (any, all or first).
+  hparams:
+    mode: {type: str, default: any, description: '``"any"`` (pixel-wise OR), ``"all"`` (pixel-wise AND) or ``"first"`` (per frame, the first inbound mask in connection order with a set pixel; the first mask when none has one).'}
 - class_name: cuvis_ai.node.json_file.DetectionJsonReader
   category: source
   tags: [bbox, detection, metadata]
@@ -1552,6 +2020,8 @@ capabilities:
       optional: false
       description: Original [H,W]
   doc_summary: Read COCO detection JSON and emit tensors per frame.
+  hparams:
+    json_path: {type: str, required: true}
 - class_name: cuvis_ai.node.json_file.TrackingResultsReader
   category: source
   tags: [bbox, metadata, tracking]
@@ -1604,6 +2074,9 @@ capabilities:
       optional: true
       description: Active object IDs [1,N]. Present in mask formats.
   doc_summary: Read tracking results JSON (bbox or mask format) and emit per-frame tensors.
+  hparams:
+    json_path: {type: str, required: true}
+    required_format: {type: str, nullable: true}
 - class_name: cuvis_ai.node.json_file.CocoTrackBBoxWriter
   category: sink
   tags: [bbox, metadata, tracking]
@@ -1640,6 +2113,12 @@ capabilities:
       optional: false
       description: '[H,W] for metadata.'
   doc_summary: Write tracked bbox outputs into COCO tracking JSON.
+  hparams:
+    output_json_path: {type: str, required: true}
+    category_id_to_name: {type: json, nullable: true}
+    write_empty_frames: {type: bool, default: true}
+    atomic_write: {type: bool, default: true}
+    flush_interval: {type: int, default: 0}
 - class_name: cuvis_ai.node.json_file.DetectionCocoJsonNode
   category: sink
   tags: [bbox, detection, metadata]
@@ -1671,6 +2150,12 @@ capabilities:
       optional: false
       description: Frame [H, W] for image metadata.
   doc_summary: Write frame-wise detections into COCO detection JSON.
+  hparams:
+    output_json_path: {type: str, required: true}
+    category_id_to_name: {type: json, nullable: true}
+    write_empty_frames: {type: bool, default: true}
+    atomic_write: {type: bool, default: true}
+    flush_interval: {type: int, default: 0}
 - class_name: cuvis_ai.node.json_file.CocoTrackMaskWriter
   category: sink
   tags: [mask, metadata, tracking]
@@ -1707,6 +2192,13 @@ capabilities:
       optional: true
       description: Optional UTF-8 JSON bytes mapping category IDs to category names.
   doc_summary: Write mask tracking outputs as COCO JSON in one of two dialects.
+  hparams:
+    output_json_path: {type: str, required: true}
+    dialect: {type: str, default: image}
+    default_category_name: {type: str, default: object}
+    write_empty_frames: {type: bool, default: true}
+    atomic_write: {type: bool, default: true}
+    flush_interval: {type: int, default: 0}
 - class_name: cuvis_ai.node.labels.BinaryAnomalyLabelMapper
   category: transform
   tags: [anomaly, mask, numpy, onnx, postprocessing]
@@ -1734,6 +2226,9 @@ capabilities:
       optional: false
       description: Binary anomaly labels (0=normal, 1=anomaly) [B, H, W, 1]
   doc_summary: Convert multi-class segmentation masks to binary anomaly targets.
+  hparams:
+    normal_class_ids: {type: int, list: true, required: true, description: 'Class IDs that should be considered normal (default: (0, 2)).'}
+    anomaly_class_ids: {type: int, list: true, nullable: true, description: 'Explicit anomaly IDs. When ``None`` all IDs not in ``normal_class_ids`` are treated as anomalies. When provided, only these IDs are treated as anomalies and all others (including those not in normal_class_ids) are treated as normal.'}
 - class_name: cuvis_ai.node.losses.AnomalyBCEWithLogits
   category: loss
   tags: [anomaly, differentiable, onnx, torch, training]
@@ -1756,6 +2251,10 @@ capabilities:
       optional: false
       description: Scalar BCE loss value
   doc_summary: Binary cross-entropy loss for anomaly detection with logits.
+  hparams:
+    weight: {type: float, default: 1.0, description: 'Overall weight for this loss component (default: 1.0)'}
+    pos_weight: {type: float, nullable: true, description: 'Weight for positive class (anomaly) to handle class imbalance (default: None)'}
+    reduction: {type: str, default: mean, description: "Reduction method: 'mean', 'sum', or 'none' (default: 'mean')"}
 - class_name: cuvis_ai.node.losses.CrossEntropyLoss
   category: loss
   tags: [differentiable, onnx, segmentation, torch, training]
@@ -1778,6 +2277,10 @@ capabilities:
       optional: false
       description: Scalar loss value
   doc_summary: Pixel-wise cross-entropy over dense segmentation logits (``K >= 2``).
+  hparams:
+    weight: {type: float, default: 1.0, description: 'Scalar multiplier applied to the loss (default: 1.0)'}
+    class_weights: {type: float, list: true, nullable: true, description: 'Per-class rescaling passed to ``F.cross_entropy``; helps with strong class imbalance such as small foreground objects (default: None)'}
+    ignore_index: {type: int, default: -100, description: "Target value excluded from the loss (default: -100, PyTorch's default)"}
 - class_name: cuvis_ai.node.losses.DeepSVDDSoftBoundaryLoss
   category: loss
   tags: [anomaly, differentiable, onnx, torch, training]
@@ -1800,6 +2303,9 @@ capabilities:
       optional: false
       description: Deep SVDD soft-boundary loss
   doc_summary: Soft-boundary Deep SVDD objective operating on BHWD embeddings.
+  hparams:
+    nu: {type: float, default: 0.05}
+    weight: {type: float, default: 1.0}
 - class_name: cuvis_ai.node.losses.DiceLoss
   category: loss
   tags: [differentiable, onnx, segmentation, torch, training]
@@ -1822,6 +2328,11 @@ capabilities:
       optional: false
       description: Scalar loss value
   doc_summary: Soft Dice loss over dense segmentation logits.
+  hparams:
+    weight: {type: float, default: 1.0, description: 'Scalar multiplier applied to the loss, for combining several losses (default: 1.0)'}
+    ignore_index: {type: int, nullable: true, description: 'Target value excluded from both prediction and target, or ``None`` to use every pixel (default: None)'}
+    include_background: {type: bool, default: true, description: 'Whether class 0 contributes to the per-class Dice mean; multiclass only (default: True). Disabling it is the standard choice for heavily imbalanced segmentation, where the background Dice term is saturated and dilutes the foreground signal.'}
+    eps: {type: float, default: 1.0e-06, description: 'Smoothing constant for the Dice ratio (default: 1e-6)'}
 - class_name: cuvis_ai.node.losses.DistinctnessLoss
   category: loss
   tags: [differentiable, onnx, torch, training]
@@ -1839,6 +2350,9 @@ capabilities:
       optional: false
       description: Scalar distinctness (repulsion) loss
   doc_summary: Repulsion loss encouraging different selectors to choose different bands.
+  hparams:
+    weight: {type: float, default: 0.1, description: 'Overall weight for this loss component (default: 0.1).'}
+    eps: {type: float, default: 1.0e-06, description: 'Small constant for numerical stability when normalizing (default: 1e-6).'}
 - class_name: cuvis_ai.node.losses.ForegroundContrastLoss
   category: loss
   tags: [differentiable, torch, training]
@@ -1861,6 +2375,17 @@ capabilities:
       optional: false
       description: Scalar foreground contrast loss
   doc_summary: Maximize visual separation between foreground and background mean colors.
+  hparams:
+    weight: {type: float, default: 1.0, description: 'Overall weight for this loss component (default: 1.0).'}
+    compactness_weight: {type: float, default: 0.0, description: 'Weight for foreground variance penalty (default: 0.0, disabled).'}
+    anchor_weight: {type: float, default: 0.0, description: 'Anti-gaming penalty that keeps fg/bg means near the image mean, discouraging extreme color pushes (default: 0.0, disabled).'}
+    eps: {type: float, default: 1.0e-06, description: 'Small constant for numerical stability in sqrt (default: 1e-6).'}
+    color_space:
+      type: enum
+      default: rgb
+      choices: [rgb, oklab]
+      description: 'Color space in which to compute the fg/bg distance (default: ``"rgb"``).'
+    assume_srgb: {type: bool, default: true, description: 'When ``color_space="oklab"``, whether to apply inverse sRGB gamma before OKLab conversion. Ignored when ``color_space="rgb"``. Default: ``True``.'}
 - class_name: cuvis_ai.node.losses.IoULoss
   category: loss
   tags: [differentiable, onnx, segmentation, torch, training]
@@ -1883,11 +2408,20 @@ capabilities:
       optional: false
       description: Scalar IoU loss value
   doc_summary: Differentiable IoU (Intersection over Union) loss.
+  hparams:
+    weight: {type: float, default: 1.0, description: 'Overall weight for this loss component (default: 1.0)'}
+    smooth: {type: float, default: 1.0e-06, description: 'Small constant for numerical stability (default: 1e-6)'}
+    normalize_method:
+      type: enum
+      default: sigmoid
+      choices: [sigmoid, clamp, minmax]
+      description: 'Method to normalize predictions to [0, 1] range (default: "sigmoid") - "sigmoid": Apply sigmoid activation (good for unbounded scores) - "clamp": Clamp to [0, 1] (good for scores already in reasonable range) - "minmax": Min-max normalization per batch (good for varying score ranges)'
 - class_name: cuvis_ai.node.losses.LossNode
   category: loss
   tags: [differentiable, torch, training]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#9A5DD4\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M10 14v40h44\"/>\n  <path d=\"M14 18c8 0 12 8 18 18s12 14 22 14\"/>\n  <path d=\"M48 44l6 6-6 6\" transform=\"translate(0 -6)\"/>\n</svg>\n"
   doc_summary: Base class for loss nodes that restricts execution to training stages.
+  hparams: {}
 - class_name: cuvis_ai.node.losses.MSEReconstructionLoss
   category: loss
   tags: [differentiable, onnx, reconstruction, torch, training]
@@ -1910,6 +2444,9 @@ capabilities:
       optional: false
       description: Scalar MSE loss value
   doc_summary: Mean squared error reconstruction loss.
+  hparams:
+    weight: {type: float, default: 1.0, description: 'Weight for this loss component (default: 1.0)'}
+    reduction: {type: str, default: mean, description: "Reduction method: 'mean', 'sum', or 'none' (default: 'mean')"}
 - class_name: cuvis_ai.node.losses.OrthogonalityLoss
   category: regularizer
   tags: [differentiable, onnx, torch, training]
@@ -1927,6 +2464,8 @@ capabilities:
       optional: false
       description: Weighted orthogonality loss
   doc_summary: Orthogonality regularization loss for TrainablePCA.
+  hparams:
+    weight: {type: float, default: 1.0, description: 'Weight for orthogonality loss (default: 1.0)'}
 - class_name: cuvis_ai.node.losses.SelectorDiversityRegularizer
   category: regularizer
   tags: [differentiable, onnx, torch, training]
@@ -1944,6 +2483,8 @@ capabilities:
       optional: false
       description: Weighted diversity loss
   doc_summary: Diversity regularization for SoftChannelSelector.
+  hparams:
+    weight: {type: float, default: 0.01, description: 'Weight for diversity regularization (default: 0.01)'}
 - class_name: cuvis_ai.node.losses.SelectorEntropyRegularizer
   category: regularizer
   tags: [differentiable, onnx, torch, training]
@@ -1961,6 +2502,10 @@ capabilities:
       optional: false
       description: Entropy regularization loss
   doc_summary: Entropy regularization for SoftChannelSelector.
+  hparams:
+    weight: {type: float, default: 0.01, description: 'Weight for entropy regularization (default: 0.01) Positive weight encourages exploration (maximizes entropy) Negative weight encourages exploitation (minimizes entropy)'}
+    target_entropy: {type: float, nullable: true, description: 'Target entropy for regularization (default: None, no target) If set, uses squared error: (entropy - target)^2'}
+    eps: {type: float, default: 1.0e-06, description: 'Small constant for numerical stability (default: 1e-6)'}
 - class_name: cuvis_ai.node.mask_ops.MaskRobustifier
   category: transform
   tags: [mask, numpy, postprocessing, segmentation]
@@ -1978,6 +2523,11 @@ capabilities:
       optional: false
       description: Cleaned mask [B, H, W]; preserves input label values.
   doc_summary: Clean a binary/labelled mask with morphology + largest-component filter.
+  hparams:
+    opening_kernel: {type: int, default: 0, description: 'Side length of the square structuring element used for ``cv2.MORPH_OPEN``. ``0`` or ``1`` disables opening. Default ``0`` (disabled); opening is aggressive enough to erase narrow real detections, so the default is off and callers enable it explicitly when needed.'}
+    closing_kernel: {type: int, default: 3, description: Side length for ``cv2.MORPH_CLOSE``. ``0``/``1`` disables closing. Default ``3``.}
+    min_area: {type: int, default: 10, description: Drop connected components with fewer than this many pixels. ``0`` disables the filter. Default ``10`` (kills singleton/doubleton speckle while preserving small compact detections).}
+    keep_largest: {type: bool, default: true, description: 'If True, keep only the single largest surviving component. Default ``True``.'}
 - class_name: cuvis_ai.node.mask_ops.ClassMapRobustifier
   category: transform
   tags: [classification, mask, numpy, postprocessing, segmentation]
@@ -2000,6 +2550,12 @@ capabilities:
       optional: false
       description: Verbatim passthrough of the input label map [B, H, W].
   doc_summary: Per-class morphological cleanup of an integer label map.
+  hparams:
+    opening_kernel: {type: int, default: 0, description: Morphological opening kernel for the internal ``MaskRobustifier``. ``0``/``1`` disables opening. Default ``0``.}
+    closing_kernel: {type: int, default: 3, description: Morphological closing kernel. ``0``/``1`` disables. Default ``3``.}
+    min_area: {type: int, default: 10, description: Drop per-class connected components smaller than this. ``0`` disables. Default ``10``.}
+    keep_largest: {type: bool, default: true, description: Keep only the largest surviving component of each class. Default ``True``.}
+    background_value: {type: int, default: -1, description: Label value for unassigned pixels in the output. Default ``-1``.}
 - class_name: cuvis_ai.node.mask_ops.NearestLabelFill
   category: transform
   tags: [classification, mask, postprocessing, segmentation]
@@ -2022,6 +2578,8 @@ capabilities:
       optional: false
       description: Gap-filled label map [B, H, W].
   doc_summary: Fill morphology-removed gaps in a label map with the nearest surviving label.
+  hparams:
+    background_value: {type: int, default: -1, description: Label value treated as "unassigned" in both inputs and the output. Default ``-1``.}
 - class_name: cuvis_ai.node.mask_ops.MaskToBBoxKalman
   category: transform
   tags: [bbox, mask, numpy, postprocessing, stateful, tracking]
@@ -2044,6 +2602,13 @@ capabilities:
       optional: false
       description: 'Track status per frame [B]: 0=none, 1=measured, 2=predicted.'
   doc_summary: Mask -> bounding box with constant-velocity Kalman smoothing.
+  hparams:
+    padding_fraction: {type: float, default: 0.2, description: Fractional padding applied to the measurement bbox before it is fed to the filter. ``0.2`` adds 10% on each side. Default ``0.2``.}
+    min_size_px: {type: int, default: 96, description: Lower bound on the output bbox edge length (post-Kalman). Small measurements are expanded around the centre. Default ``96``.}
+    min_hits: {type: int, default: 3, description: 'Number of consecutive measurement frames required to confirm a new track. Missed frames during warm-up reset the hit counter back to zero, so transient false positives never graduate. Default ``3``; ``1`` disables the warm-up.'}
+    max_predict_frames: {type: int, default: 20, description: After this many consecutive empty frames (on a confirmed track) the track is dropped and subsequent empty frames emit ``valid=0`` until a new measurement. Default ``20``.}
+    process_noise: {type: float, default: 0.01, description: Scalar multiplier for the Kalman process-noise covariance.}
+    measurement_noise: {type: float, default: 1.0, description: Scalar multiplier for the Kalman measurement-noise covariance.}
 - class_name: cuvis_ai.node.metrics.AnomalyDetectionMetrics
   category: metric
   tags: [anomaly, evaluation]
@@ -2071,6 +2636,9 @@ capabilities:
       optional: false
       description: List of Metric objects
   doc_summary: Compute anomaly detection metrics (precision, recall, F1, etc.).
+  hparams:
+    ap_thresholds: {type: int, default: 200}
+    pixel_stride: {type: int, default: 1}
 - class_name: cuvis_ai.node.metrics.AnomalyPixelStatisticsMetric
   category: metric
   tags: [anomaly, evaluation]
@@ -2088,6 +2656,7 @@ capabilities:
       optional: false
       description: List of Metric objects
   doc_summary: Compute anomaly pixel statistics from binary decisions.
+  hparams: {}
 - class_name: cuvis_ai.node.metrics.DistinctLabelCount
   category: metric
   tags: [evaluation, inference, mask, onnx]
@@ -2110,6 +2679,7 @@ capabilities:
       optional: false
       description: List of Metric objects
   doc_summary: Count the distinct non-zero labels per frame in an integer label map.
+  hparams: {}
 - class_name: cuvis_ai.node.metrics.ComponentOrthogonalityMetric
   category: metric
   tags: [dim_reduction, evaluation]
@@ -2127,6 +2697,7 @@ capabilities:
       optional: false
       description: List of Metric objects
   doc_summary: Track orthogonality of PCA components during training.
+  hparams: {}
 - class_name: cuvis_ai.node.metrics.ExplainedVarianceMetric
   category: metric
   tags: [dim_reduction, evaluation]
@@ -2144,6 +2715,7 @@ capabilities:
       optional: false
       description: List of Metric objects
   doc_summary: Track explained variance ratio for PCA components.
+  hparams: {}
 - class_name: cuvis_ai.node.metrics.ScoreStatisticsMetric
   category: metric
   tags: [anomaly, evaluation]
@@ -2161,6 +2733,7 @@ capabilities:
       optional: false
       description: List of Metric objects
   doc_summary: Compute statistical properties of score distributions.
+  hparams: {}
 - class_name: cuvis_ai.node.metrics.SelectorDiversityMetric
   category: metric
   tags: [dim_reduction, evaluation]
@@ -2178,6 +2751,7 @@ capabilities:
       optional: false
       description: List of Metric objects
   doc_summary: Track diversity of channel selection.
+  hparams: {}
 - class_name: cuvis_ai.node.metrics.SelectorEntropyMetric
   category: metric
   tags: [dim_reduction, evaluation]
@@ -2195,6 +2769,8 @@ capabilities:
       optional: false
       description: List of Metric objects
   doc_summary: Track entropy of channel selection distribution.
+  hparams:
+    eps: {type: float, default: 1.0e-06}
 - class_name: cuvis_ai.node.monitor.TensorBoardMonitorNode
   category: sink
   tags: [evaluation, metadata, training]
@@ -2213,6 +2789,11 @@ capabilities:
       description: Optional list of Metric objects to log
       variadic: true
   doc_summary: TensorBoard monitoring node for logging artifacts and metrics.
+  hparams:
+    output_dir: {type: str, default: ./runs, description: 'Directory for TensorBoard logs (default: "./runs")'}
+    run_name: {type: str, nullable: true}
+    comment: {type: str, default: '', description: 'Comment to append to log directory name (default: "")'}
+    flush_secs: {type: int, default: 120, description: 'How often to flush pending events to disk (default: 120)'}
 - class_name: cuvis_ai.node.normalization.DisplayNormalizer
   category: transform
   tags: [normalization, numpy, onnx, preprocessing]
@@ -2230,6 +2811,7 @@ capabilities:
       optional: false
       description: Normalized output tensor
   doc_summary: Apply sRGB gamma companding (IEC 61966-2-1) to a ``[0, 1]`` BHWC tensor.
+  hparams: {}
 - class_name: cuvis_ai.node.normalization.IdentityNormalizer
   category: transform
   tags: [normalization, numpy, onnx, preprocessing]
@@ -2247,6 +2829,7 @@ capabilities:
       optional: false
       description: Normalized output tensor
   doc_summary: No-op normalizer; preserves incoming scores.
+  hparams: {}
 - class_name: cuvis_ai.node.normalization.MinMaxNormalizer
   category: transform
   tags: [normalization, numpy, onnx, preprocessing]
@@ -2264,6 +2847,10 @@ capabilities:
       optional: false
       description: Normalized output tensor
   doc_summary: Min-max normalization per sample and channel (keeps gradients).
+  hparams:
+    eps: {type: float, default: 1.0e-06, description: 'Small constant for numerical stability, prevents division by zero (default: 1e-6)'}
+    use_running_stats: {type: bool, default: true, description: 'If True, use global min/max from statistical_initialization(). If False, compute min/max per batch during forward pass (default: True)'}
+    max_initialization_frames: {type: int, nullable: true, description: 'Cap on the number of frames (batch elements) consumed by statistical_initialization(): the final batch is sliced to the cap and the input stream is not iterated further. None uses the entire training stream (default: None)'}
 - class_name: cuvis_ai.node.normalization.PercentileNormalizer
   category: transform
   tags: [normalization, numpy, onnx, preprocessing]
@@ -2281,6 +2868,27 @@ capabilities:
       optional: false
       description: Normalized output tensor
   doc_summary: Per-channel normalization to ``[0, 1]`` for BHWC data of any channel count.
+  hparams:
+    n_channels: {type: int, required: true, description: Channel count ``C`` of the input. Sizes the per-channel bound buffers.}
+    norm_mode:
+      type: enum
+      default: running
+      choices: [per_frame, running, statistical]
+      description: Normalization mode. Default ``running``.
+    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, description: Stop updating ``running`` bounds after this many frames. Default ``20``; ``None`` keeps unbounded accumulation.}
+    running_warmup_frames: {type: int, default: 10, description: Frames to normalize per-frame while accumulating bounds. Default ``10``.}
+    quantile_low: {type: float, default: 0.005, description: Percentile bounds (fractions) for ``running`` / ``statistical`` modes. Default ``0.005`` / ``0.995``.}
+    quantile_high: {type: float, default: 0.995, description: Percentile bounds (fractions) for ``running`` / ``statistical`` modes. Default ``0.005`` / ``0.995``.}
+    eps: {type: float, default: 1.0e-08, description: Floor for the ``(max - min)`` denominator. Default ``1e-8``.}
+    per_frame_quantiles: {type: bool, default: false, description: "``per_frame`` only: bounds from the frame's ``quantile_low`` / ``quantile_high`` quantiles (linear interpolation, numpy's default method) instead of its min and max. Default ``False``."}
+    joint_channels: {type: bool, default: false, description: '``per_frame`` only: one pair of bounds per frame over all channels together instead of one pair per channel. Default ``False``.'}
+    quantize_levels: {type: int, nullable: true, description: 'Truncate the output to this many levels, ``floor(x * levels) / levels``, exactly as casting a ``[0, 1]`` image to ``uint8`` does for ``255``; any mode. Default ``None`` keeps the float values.'}
+    statistical_fit: {type: str, default: batch_bounds, description: '``statistical`` only: ``"batch_bounds"`` (default) takes the quantiles of every fit batch and keeps the lowest low and the highest high. ``"pooled"`` pools the values of all fit batches (every ``fit_subsample``-th pixel in both axes, at most ``max_fit_values`` rows by a seeded random cap) and takes the quantiles of the pool once, so one extreme batch does not set the range.'}
+    fit_subsample: {type: int, default: 4, description: "The pooled fit's spatial stride, row cap and cap seed. Defaults ``4``, ``4_000_000`` and ``0``; another value raises unless ``statistical_fit=\"pooled\"``."}
+    max_fit_values: {type: int, default: 4000000, description: "The pooled fit's spatial stride, row cap and cap seed. Defaults ``4``, ``4_000_000`` and ``0``; another value raises unless ``statistical_fit=\"pooled\"``."}
+    seed: {type: int, default: 0, description: "The pooled fit's spatial stride, row cap and cap seed. Defaults ``4``, ``4_000_000`` and ``0``; another value raises unless ``statistical_fit=\"pooled\"``."}
+    clamp: {type: str, default: both, description: '``statistical`` only: ``"both"`` (default) clamps the output to ``[0, 1]``, ``"floor"`` only at 0 and ``"none"`` not at all. Without the upper clamp a value far above the fitted range keeps its rank, so maps fitted on their normal range stay comparable across detectors.'}
+    invert: {type: bool, default: false, description: '``statistical`` only: fit and normalise ``-x`` instead of ``x``, for maps where higher means more normal (a log-likelihood), so the output rises with the anomaly. Default ``False``.'}
 - class_name: cuvis_ai.node.normalization.PerPixelUnitNorm
   category: transform
   tags: [normalization, numpy, onnx, preprocessing]
@@ -2298,6 +2906,9 @@ capabilities:
       optional: false
       description: Normalized output tensor
   doc_summary: Per-pixel L2 normalization across channels, with or without mean-centering.
+  hparams:
+    eps: {type: float, default: 1.0e-08, description: 'Floor for the L2 norm in the denominator. It keeps the division finite for a spectrum whose norm is zero: a constant spectrum with ``center=True``, an all-zero spectrum with ``center=False`` (default: 1e-8).'}
+    center: {type: bool, default: true, description: "Subtract each pixel's mean over the channels before the division (default: True)."}
 - class_name: cuvis_ai.node.normalization.SigmoidNormalizer
   category: transform
   tags: [normalization, numpy, preprocessing]
@@ -2315,6 +2926,8 @@ capabilities:
       optional: false
       description: Normalized output tensor
   doc_summary: Median-centered sigmoid squashing per sample and channel.
+  hparams:
+    std_floor: {type: float, default: 1.0e-06, description: 'Minimum standard deviation threshold to prevent division by zero (default: 1e-6)'}
 - class_name: cuvis_ai.node.normalization.SigmoidTransform
   category: transform
   tags: [onnx, postprocessing, torch]
@@ -2332,6 +2945,7 @@ capabilities:
       optional: false
       description: Sigmoid-transformed tensor
   doc_summary: Applies sigmoid transformation to convert logits to probabilities [0,1].
+  hparams: {}
 - class_name: cuvis_ai.node.numpy_file.NpyReader
   category: source
   tags: [metadata]
@@ -2349,6 +2963,8 @@ capabilities:
       optional: false
       description: Loaded tensor padded to 4D BHWC-compatible shape
   doc_summary: Load a `.npy` file once and return the same tensor every forward call.
+  hparams:
+    file_path: {type: str, required: true}
 - class_name: cuvis_ai.node.numpy_file.NumpyFeatureWriterNode
   category: sink
   tags: [embedding, metadata]
@@ -2365,6 +2981,9 @@ capabilities:
       optional: false
       description: Frame index for file naming.
   doc_summary: Save per-frame feature tensors to ``.npy`` files.
+  hparams:
+    output_dir: {type: str, required: true, description: Directory to write ``.npy`` files into.}
+    prefix: {type: str, default: features, description: Filename prefix (default ``"features"``).}
 - class_name: cuvis_ai.node.occlusion.OcclusionNodeBase
   category: transform
   tags: [augmentation, numpy, stochastic, training]
@@ -2387,6 +3006,11 @@ capabilities:
       optional: false
       description: Possibly occluded RGB frame [1, H, W, 3] in [0, 1].
   doc_summary: Base class for synthetic occlusion from tracking masks.
+  hparams:
+    tracking_json_path: {type: str, required: true}
+    track_ids: {type: int, list: true, required: true}
+    occlusion_start_frame: {type: int, required: true}
+    occlusion_end_frame: {type: int, required: true}
 - class_name: cuvis_ai.node.occlusion.PoissonCubeOcclusionNode
   category: transform
   tags: [augmentation, numpy, stochastic, training]
@@ -2409,6 +3033,20 @@ capabilities:
       optional: false
       description: Possibly occluded cube frame [1, H, W, C].
   doc_summary: Deprecated alias of PoissonOcclusionNode with cube-only ports.
+  hparams:
+    tracking_json_path: {type: str, required: true}
+    track_ids: {type: int, list: true, required: true}
+    occlusion_start_frame: {type: int, required: true}
+    occlusion_end_frame: {type: int, required: true}
+    fill_color: {type: json, default: poisson}
+    input_key: {type: str, nullable: true}
+    max_iter: {type: int, default: 1000}
+    tol: {type: float, default: 1.0e-06}
+    occlusion_shape: {type: str, default: bbox}
+    bbox_mode: {type: str, default: static}
+    static_bbox_scale: {type: float, default: 1.2}
+    static_bbox_padding_px: {type: int, default: 0}
+    static_full_width_x: {type: bool, default: false}
 - class_name: cuvis_ai.node.occlusion.PoissonOcclusionNode
   category: transform
   tags: [augmentation, numpy, stochastic, training]
@@ -2441,6 +3079,20 @@ capabilities:
       optional: true
       description: Possibly occluded cube frame [1, H, W, C].
   doc_summary: Pure-PyTorch occlusion node for either RGB frames or hyperspectral cubes.
+  hparams:
+    tracking_json_path: {type: str, required: true}
+    track_ids: {type: int, list: true, required: true}
+    occlusion_start_frame: {type: int, required: true}
+    occlusion_end_frame: {type: int, required: true}
+    fill_color: {type: json, default: poisson}
+    input_key: {type: str, nullable: true}
+    max_iter: {type: int, default: 1000}
+    tol: {type: float, default: 1.0e-06}
+    occlusion_shape: {type: str, default: bbox}
+    bbox_mode: {type: str, default: static}
+    static_bbox_scale: {type: float, default: 1.2}
+    static_bbox_padding_px: {type: int, default: 0}
+    static_full_width_x: {type: bool, default: false}
 - class_name: cuvis_ai.node.occlusion.SolidOcclusionNode
   category: transform
   tags: [augmentation, numpy, stochastic, training]
@@ -2473,6 +3125,20 @@ capabilities:
       optional: true
       description: Possibly occluded cube frame [1, H, W, C].
   doc_summary: Deprecated alias of PoissonOcclusionNode.
+  hparams:
+    tracking_json_path: {type: str, required: true}
+    track_ids: {type: int, list: true, required: true}
+    occlusion_start_frame: {type: int, required: true}
+    occlusion_end_frame: {type: int, required: true}
+    fill_color: {type: json, default: poisson}
+    input_key: {type: str, nullable: true}
+    max_iter: {type: int, default: 1000}
+    tol: {type: float, default: 1.0e-06}
+    occlusion_shape: {type: str, default: bbox}
+    bbox_mode: {type: str, default: static}
+    static_bbox_scale: {type: float, default: 1.2}
+    static_bbox_padding_px: {type: int, default: 0}
+    static_full_width_x: {type: bool, default: false}
 - class_name: cuvis_ai.node.pipeline_visualization.CubeRGBVisualizer
   category: visualizer
   tags: [evaluation, hyperspectral, rgb]
@@ -2500,6 +3166,8 @@ capabilities:
       optional: false
       description: List of Artifact objects with RGB visualizations
   doc_summary: Creates false-color RGB images from hyperspectral cube using channel weights.
+  hparams:
+    up_to: {type: int, default: 5}
 - class_name: cuvis_ai.node.pipeline_visualization.PCAVisualization
   category: visualizer
   tags: [evaluation, hyperspectral, rgb]
@@ -2517,6 +3185,8 @@ capabilities:
       optional: false
       description: List of Artifact objects with PCA visualizations
   doc_summary: Visualize PCA-projected data with scatter and image plots.
+  hparams:
+    up_to: {type: int, nullable: true, description: 'Maximum number of batch elements to visualize. If None, visualizes all (default: None)'}
 - class_name: cuvis_ai.node.pipeline_visualization.PipelineComparisonVisualizer
   category: visualizer
   tags: [evaluation, hyperspectral, rgb, training]
@@ -2549,6 +3219,10 @@ capabilities:
       optional: false
       description: List of Artifact objects for TensorBoard logging
   doc_summary: TensorBoard visualization node for comparing pipeline stages.
+  hparams:
+    hsi_channels: {type: int, list: true, nullable: true, description: 'Channel indices to use for false-color RGB visualization of HSI input (default: [0, 20, 40] for a simple false-color representation)'}
+    max_samples: {type: int, default: 4, description: 'Maximum number of samples to log per batch (default: 4)'}
+    log_every_n_batches: {type: int, default: 1, description: 'Log images every N batches to reduce TensorBoard size (default: 1, log every batch)'}
 - class_name: cuvis_ai.node.preprocessors.BBoxRoiCropNode
   category: transform
   tags: [bbox, numpy, preprocessing]
@@ -2571,6 +3245,13 @@ capabilities:
       optional: false
       description: RoI-aligned crops [N, C, crop_h, crop_w] in NCHW format. N = number of valid (non-padding) bboxes.
   doc_summary: Differentiable bbox cropping via torchvision roi_align.
+  hparams:
+    output_size:
+      type: int
+      list: true
+      default: [256, 128]
+      description: Target crop size ``(H, W)`` for roi_align. Exactly 2 values.
+    aligned: {type: bool, default: true, description: Use sub-pixel aligned roi_align (recommended).}
 - class_name: cuvis_ai.node.preprocessors.BandpassByWavelength
   category: transform
   tags: [hyperspectral, preprocessing]
@@ -2593,6 +3274,9 @@ capabilities:
       optional: false
       description: Filtered hyperspectral cube with selected channels [B, H, W, C_filtered]
   doc_summary: Select channels by wavelength interval from BHWC tensors.
+  hparams:
+    min_wavelength_nm: {type: float, required: true, description: 'Minimum wavelength (inclusive) to keep, in nanometers'}
+    max_wavelength_nm: {type: float, nullable: true, description: 'Maximum wavelength (inclusive) to keep. If None, selects all wavelengths >= min_wavelength_nm. Default: None'}
 - class_name: cuvis_ai.node.preprocessors.SpatialRotateNode
   category: transform
   tags: [image, numpy, onnx, preprocessing]
@@ -2630,6 +3314,8 @@ capabilities:
       optional: true
       description: Rotated RGB image [B, H', W', 3]
   doc_summary: Rotate spatial dimensions of cubes, masks, and RGB images.
+  hparams:
+    rotation: {type: int, nullable: true, description: 'Rotation in degrees. Supported: 90, -90, 180 (and aliases 270, -270, -180). None or 0 means passthrough.'}
 - class_name: cuvis_ai.node.prompts.BBoxPrompt
   category: source
   tags: [bbox, inference, metadata]
@@ -2657,6 +3343,9 @@ capabilities:
       optional: false
       description: Prompt object IDs [1,N] aligned with prompt_boxes_xyxy.
   doc_summary: Emit scheduled runtime bbox prompts plus overlay-friendly debug tensors.
+  hparams:
+    json_path: {type: str, required: true}
+    prompt_specs: {type: str, list: true, nullable: true, description: "Each entry selects one annotation from the detection JSON: '<object_id>:<detection_id>@<frame_id>', three non-negative integers. object_id is the ID carried in the emitted bbox prompt, detection_id is the track ID (or, lacking track IDs, the 1-based rank by score) of the annotation on that frame, and frame_id is the source frame it is read from."}
 - class_name: cuvis_ai.node.prompts.MaskPrompt
   category: source
   tags: [inference, mask, metadata]
@@ -2674,6 +3363,9 @@ capabilities:
       optional: false
       description: Prompt label map [1,H,W]. 0=background, positive values are object IDs.
   doc_summary: Emit a scheduled label-map prompt mask for the requested frame.
+  hparams:
+    json_path: {type: str, required: true}
+    prompt_specs: {type: str, list: true, nullable: true, description: "Each entry selects one annotation from the detection JSON: '<object_id>:<detection_id>@<frame_id>', three non-negative integers. object_id is the label value written into the output mask, detection_id is the track ID (or, lacking track IDs, the 1-based rank by score) of the annotation on that frame, and frame_id is the source frame it is read from."}
 - class_name: cuvis_ai.node.prompts.TextPrompt
   category: source
   tags: [inference, metadata, text]
@@ -2691,6 +3383,13 @@ capabilities:
       optional: false
       description: Resolved text prompt for the current frame or an empty string.
   doc_summary: Emit a runtime text prompt for the requested frame.
+  hparams:
+    prompt_specs: {type: str, list: true, nullable: true, description: "Each entry is a text prompt scheduled for one frame: '<text>@<frame_id>', where frame_id is a non-negative integer. A bare '<text>' with no '@<frame_id>' is a shorthand for frame 0. Two entries may not name different text on the same frame_id."}
+    prompt_mode:
+      type: enum
+      default: scheduled
+      choices: [repeat, scheduled]
+      description: "'scheduled' emits a prompt only on the exact frame it was scheduled for, an empty string on every other frame. 'repeat' keeps the latest scheduled prompt active (an empty string before the first one) until a later one replaces it."
 - class_name: cuvis_ai.node.prompts.PointPrompt
   category: source
   tags: [inference, keypoints, metadata]
@@ -2708,6 +3407,9 @@ capabilities:
       optional: false
       description: Per-frame list of point prompt dicts with keys element_id, x, y, type (type in {positive, negative, neutral}).
   doc_summary: Emit a scheduled list of point prompts for the requested frame.
+  hparams:
+    points: {type: json, required: true, description: 'Each entry is a point in pixel coordinates, either a ``{x, y, type, element_id}`` dict or an ``(x, y[, type])`` tuple/list. ``type`` is one of ``positive`` (object), ``negative`` (background), or ``neutral`` (ignored); it defaults to ``positive`` and, in dict form, is matched case-insensitively. ``element_id`` defaults to 0 and is settable only through the dict form; the tuple form always uses 0.'}
+    prompt_frame_id: {type: int, required: true, description: Source frame index on which to emit the points.}
 - class_name: cuvis_ai.node.spectral_angle_mapper.SpectralAngleMapper
   category: model
   tags: [classification, hyperspectral, numpy, stateful]
@@ -2740,6 +3442,9 @@ capabilities:
       optional: false
       description: 1-based best-matching identity [B, H, W]
   doc_summary: Compute per-pixel spectral angle against one or more reference spectra.
+  hparams:
+    num_channels: {type: int, nullable: true, description: Channel count ``C`` the cube must have; ``None`` (default) accepts any count.}
+    eps: {type: float, default: 1.0e-12, description: Guard against division by a zero mean or norm (default 1e-12).}
 - class_name: cuvis_ai.node.spectral_angle_mapper.SpectralObjectMask
   category: transform
   tags: [hyperspectral, mask, segmentation, torch]
@@ -2762,6 +3467,19 @@ capabilities:
       optional: false
       description: The angle in degrees on the stride grid [B, ceil(H / s), ceil(W / s), 1].
   doc_summary: Mark the pixels whose spectral angle to the frame's median spectrum exceeds a threshold.
+  hparams:
+    min_angle_deg: {type: float, default: 6.0, description: (default 6.0).}
+    stride: {type: int, default: 4}
+    median_stride: {type: int, default: 8, description: '(default 8: 16 875 pixels of a 1000 x 1080 frame, plenty for a median).'}
+    threshold:
+      type: enum
+      default: fixed
+      choices: [fixed, otsu]
+      description: of the angle map, clipped to ``[otsu_floor_deg, otsu_ceiling_deg]`` (defaults 3 / 12).
+    otsu_floor_deg: {type: float, default: 3.0}
+    otsu_ceiling_deg: {type: float, default: 12.0}
+    fill: {type: bool, default: false, description: (default False).}
+    dilate_px: {type: int, default: 0}
 - class_name: cuvis_ai.node.spectral_extractor.BBoxSpectralExtractor
   category: transform
   tags: [embedding, hyperspectral, numpy]
@@ -2794,6 +3512,12 @@ capabilities:
       optional: false
       description: Validity mask [B, N]. 1=valid, 0=invalid.
   doc_summary: Extract per-bbox spectral signatures with trimmed median/mean and std.
+  hparams:
+    center_crop_scale: {type: float, default: 0.65}
+    min_crop_pixels: {type: int, default: 4}
+    trim_fraction: {type: float, default: 0.1}
+    l2_normalize: {type: bool, default: true}
+    aggregation: {type: str, default: median}
 - class_name: cuvis_ai.node.spectral_extractor.MaskedMeanSpectrum
   category: transform
   tags: [embedding, hyperspectral, numpy, onnx]
@@ -2821,6 +3545,7 @@ capabilities:
       optional: false
       description: Per-frame validity [B]; 1 if mask had pixels.
   doc_summary: Per-frame mean spectrum of a hyperspectral cube over a binary mask.
+  hparams: {}
 - class_name: cuvis_ai.node.spectral_extractor.SpectralSignatureExtractor
   category: transform
   tags: [embedding, hyperspectral, numpy]
@@ -2858,6 +3583,10 @@ capabilities:
       optional: false
       description: Per-object spectral std vectors [1, N, C].
   doc_summary: Extract per-object spectral signatures from SAM-style label masks.
+  hparams:
+    trim_fraction: {type: float, default: 0.1}
+    min_mask_pixels: {type: int, default: 10}
+    zero_norm_threshold: {type: float, default: 1.0e-08}
 - class_name: cuvis_ai.node.spectrum_plot.SpectrumPlotNode
   category: visualizer
   tags: [hyperspectral]
@@ -2890,6 +3619,28 @@ capabilities:
       optional: false
       description: Rendered plot frames [B, plot_height, plot_width, 3] in [0, 1].
   doc_summary: Render a per-frame line plot of tracked vs reference spectrum.
+  hparams:
+    wavelengths: {type: json, required: true, description: 'Full wavelength grid in nm, shape ``[C_full]``. Used as the x-axis for the tracked line.'}
+    reference_wavelengths: {type: json, required: true, description: 'Wavelength grid for the reference line in nm, shape ``[C_ref]``.'}
+    plot_width: {type: int, default: 960, description: Pixel dimensions of the rendered frame. Default 960 x 720.}
+    plot_height: {type: int, default: 720, description: Pixel dimensions of the rendered frame. Default 960 x 720.}
+    dpi: {type: int, default: 150, description: Figure dpi. Default 150.}
+    xlabel: {type: str, default: 'wavelength in [nm]', description: Axis labels.}
+    ylabel: {type: str, default: 'spectral radiance in [W/m²/sr/µm]', description: Axis labels.}
+    tracked_label: {type: str, default: '', description: Legend labels.}
+    reference_label: {type: str, default: '', description: Legend labels.}
+    tracked_color: {type: str, default: red, description: Matplotlib colour specs for the two lines.}
+    reference_color: {type: str, default: lime, description: Matplotlib colour specs for the two lines.}
+    bg_color: {type: str, default: black, description: Background / foreground colours.}
+    fg_color: {type: str, default: white, description: Background / foreground colours.}
+    y_fixed_range:
+      type: float
+      list: true
+      default: [0.0, 12.0]
+      nullable: true
+      description: If set, fixes the y-axis range. Otherwise auto-scales per-frame on the union of tracked+reference values, with a small headroom. Exactly 2 values.
+    y_num_ticks: {type: int, default: 12, description: 'When ``y_fixed_range`` is set, draw exactly this many evenly-spaced y-axis ticks spanning ``(y_min, y_max]``. Default ``12``.'}
+    tracked_hold_frames: {type: int, default: 15, description: 'When ``valid=0`` for a frame, keep drawing the most recent tracked spectrum for up to this many frames before falling back to reference-only. Smooths out brief dropouts. ``0`` disables the hold. Default ``15``.'}
 - class_name: cuvis_ai.node.spectrum_plot.SpectraPlot
   category: visualizer
   tags: [hyperspectral, rgb]
@@ -2917,6 +3668,17 @@ capabilities:
       optional: false
       description: Rendered plot frames [B, plot_height, plot_width, 3] in [0, 1].
   doc_summary: Render a multi-series line plot of per-class mean spectra into an RGB frame.
+  hparams:
+    palette: {type: json, nullable: true, description: 'Per-row line colours in 0-255, indexed by row id and wrapped modulo its length. Share the same palette as a ``LegendStrip`` / ``ClassMapToRGB`` so colours agree. ``None`` uses a Tableau-20 palette.'}
+    title: {type: str, default: '', description: Axis title and labels.}
+    xlabel: {type: str, default: 'wavelength in [nm]', description: Axis title and labels.}
+    ylabel: {type: str, default: value, description: Axis title and labels.}
+    plot_width: {type: int, default: 720, description: Pixel dimensions of the rendered frame (default 720 x 540).}
+    plot_height: {type: int, default: 540, description: Pixel dimensions of the rendered frame (default 720 x 540).}
+    dpi: {type: int, default: 150, description: Figure dpi (default 150).}
+    linewidth: {type: float, default: 1.0, description: Line width for each spectrum (default 1.0).}
+    bg_color: {type: str, default: white, description: 'Background / foreground (axis, text) colours.'}
+    fg_color: {type: str, default: black, description: 'Background / foreground (axis, text) colours.'}
 - class_name: cuvis_ai.node.video.ToVideoNode
   category: sink
   tags: [video]
@@ -2933,6 +3695,18 @@ capabilities:
       optional: true
       description: Frame / measurement index [B] to render as text overlay.
   doc_summary: Write incoming RGB frames directly to a video file via ffmpeg.
+  hparams:
+    output_video_path: {type: str, required: true, description: Output path for the generated video file (for example ``.mp4``).}
+    frame_rate: {type: float, default: 10.0, description: Video frame rate in frames per second. Must be positive. Default is ``10.0``.}
+    frame_rotation: {type: int, nullable: true, description: 'Optional frame rotation in degrees. Supported values are ``-90``, ``90``, ``180`` (and aliases ``270``, ``-270``, ``-180``). Positive values rotate anticlockwise (counterclockwise), negative values rotate clockwise. Default is ``None`` (no rotation).'}
+    video_codec: {type: str, default: libx264, description: 'ffmpeg ``-c:v`` codec name (e.g. ``"libx264"``, ``"libx265"``). Default is ``"libx264"``.'}
+    bitrate: {type: str, default: 12M, description: 'ffmpeg ``-b:v`` target bitrate (e.g. ``"12M"``, ``"8000k"``). Default is ``"12M"``.'}
+    overlay_title: {type: str, nullable: true, description: Optional static title rendered at the top center with its own slim darkened background block. Default is ``None``.}
+    write_mode:
+      type: enum
+      default: full
+      choices: [full, partial]
+      description: How the mp4 is finalized. ``"full"`` (default) writes a standard file with ``-movflags +faststart`` (the ``moov`` atom is moved to the front on a clean ``close()``); best for a finished run whose driver calls ``close()``, but unreadable until then. ``"partial"`` writes a fragmented mp4 (``-movflags +frag_keyframe+empty_moov+default_base_moof``) that stays playable during recording and after an unclean stop; use it for a streaming / gRPC session with no guaranteed driver ``close()``.
 - class_name: cuvis_ai.node.video.ToImage
   category: sink
   tags: [image]
@@ -2949,6 +3723,11 @@ capabilities:
       optional: true
       description: Frame / measurement index [B] to render as text overlay.
   doc_summary: Write incoming RGB frames to individual image files, one file per frame.
+  hparams:
+    output_dir: {type: str, required: true, description: Directory the image files are written to. Created if missing.}
+    filename_pattern: {type: str, default: 'frame_{frame_id:06d}.png', description: "``str.format`` pattern for each file's name, receiving ``frame_id`` as a keyword field. The extension selects the image format. Default is ``\"frame_{frame_id:06d}.png\"``."}
+    frame_rotation: {type: int, nullable: true, description: Optional frame rotation in degrees; same semantics and accepted values as :class:`ToVideoNode`. Default is ``None`` (no rotation).}
+    overlay_title: {type: str, nullable: true, description: Optional static title rendered at the top center with its own darkened background block. Default is ``None``.}
 - class_name: cuvis_ai.node.video.VideoFrameNode
   category: source
   tags: [onnx, streaming, video]
@@ -2976,6 +3755,7 @@ capabilities:
       optional: false
       description: Frame index [B].
   doc_summary: Passthrough source node that receives RGB frames from the batch.
+  hparams: {}
 - class_name: cuvis_ai.node.pretreatments.savitzky_golay.SavitzkyGolay
   category: transform
   tags: [hyperspectral, preprocessing, torch]
@@ -2998,6 +3778,12 @@ capabilities:
       optional: false
       description: Filtered hyperspectral cube [B, H, W, C]
   doc_summary: Savitzky-Golay smoothing / derivative filter over the spectral axis.
+  hparams:
+    window_length: {type: int, default: 11, description: 'Length of the filter window in bands; must be odd (default: 11).'}
+    polyorder: {type: int, default: 2, description: 'Order of the fitted polynomial; must be less than ``window_length`` (default: 2).'}
+    deriv: {type: int, default: 0, description: 'Order of the derivative to compute; ``0`` smooths (default: 0).'}
+    delta: {type: float, default: 1.0, description: 'Fallback sample spacing in nm, used for ``deriv > 0`` when the ``wavelengths`` port is not connected (default: 1.0).'}
+    mode: {type: str, default: nearest, description: 'Boundary handling: ``"nearest"`` (replicate), ``"mirror"`` (reflect), or ``"constant"`` (zero pad) (default: ``"nearest"``).'}
 - class_name: cuvis_ai.node.pretreatments.continuum_removal.ContinuumRemoval
   category: transform
   tags: [hyperspectral, preprocessing, torch]
@@ -3020,6 +3806,8 @@ capabilities:
       optional: false
       description: Continuum-removed cube [B, H, W, C]
   doc_summary: Per-pixel continuum (upper convex hull) removal across the spectral axis.
+  hparams:
+    eps: {type: float, default: 1.0e-08, description: 'Lower clamp on the hull before division, guarding against division by zero (default: 1e-8).'}
 - class_name: cuvis_ai.node.pretreatments.spectral_derivative.SpectralDerivative
   category: transform
   tags: [hyperspectral, preprocessing, torch]
@@ -3042,6 +3830,8 @@ capabilities:
       optional: false
       description: Spectral derivative cube [B, H, W, C]
   doc_summary: First- or second-order spectral derivative along the band axis.
+  hparams:
+    order: {type: int, default: 1, description: Derivative order; ``1`` (default) or ``2`` (gradient applied twice).}
 - class_name: cuvis_ai.node.pretreatments.logarithm.Logarithm
   category: transform
   tags: [hyperspectral, preprocessing, torch]
@@ -3059,6 +3849,10 @@ capabilities:
       optional: false
       description: Log-transformed cube [B, H, W, C]
   doc_summary: Element-wise logarithm of the cube.
+  hparams:
+    mode: {type: str, default: log10, description: '``"log10"`` (default) for base-10, or ``"ln"`` for the natural log.'}
+    negate: {type: bool, default: false, description: 'Negate the result so reflectance maps to absorbance (default: False).'}
+    eps: {type: float, default: 1.0e-08, description: 'Lower clamp applied before the logarithm (default: 1e-8).'}
 - class_name: cuvis_ai.node.pretreatments.standardize.Standardize
   category: transform
   tags: [hyperspectral, normalization, onnx, preprocessing, torch]
@@ -3081,6 +3875,19 @@ capabilities:
       optional: false
       description: Standardized cube, same shape and layout as the input
   doc_summary: Subtract a mean and divide by a standard deviation along a chosen axis.
+  hparams:
+    axis: {type: json, default: channel, description: '``"channel"``, ``"spectrum"``, ``"global"``, ``"spatial"``, ``"location"`` or a list of dims in 1..3 (default ``"channel"``).'}
+    with_mean: {type: bool, default: true, description: Subtract the mean (default True).}
+    with_std: {type: bool, default: true, description: Divide by the standard deviation (default True).}
+    stats: {type: str, nullable: true, description: '``"fit"``, ``"sample"`` or ``"given"``; None picks the default for ``axis``.'}
+    mean: {type: float, list: true, nullable: true, description: 'The statistics for ``stats="given"``, one value per channel or one value in total.'}
+    std: {type: float, list: true, nullable: true, description: 'The statistics for ``stats="given"``, one value per channel or one value in total.'}
+    ddof: {type: int, default: 1, description: 'Delta degrees of freedom, 0 or 1 (default 1).'}
+    eps: {type: float, default: 1.0e-08, description: Keeps the division finite (default 1e-8); how it applies is set by ``eps_mode``.}
+    eps_mode: {type: str, default: floor, description: '``"floor"`` (default) divides by ``max(std, eps)``, ``"add"`` by ``std + eps``.'}
+    exclude_folds: {type: int, list: true, nullable: true, description: Fold ids left out of the fit (``stats="fit"`` only).}
+    max_initialization_frames: {type: int, nullable: true, description: Cap on the frames the fit consumes (``stats="fit"`` only); None uses the whole stream.}
+    layout: {type: str, default: bhwc, description: '``"bhwc"`` (default) or ``"nchw"``.'}
 - class_name: cuvis_ai.node.pretreatments.crosstalk.BandCrosstalkCorrector
   category: transform
   tags: [calibration, hyperspectral, learnable, onnx, preprocessing, torch]
@@ -3098,6 +3905,11 @@ capabilities:
       optional: false
       description: Crosstalk-corrected cube, same shape as the input
   doc_summary: Apply a learned square band-mixing matrix to every pixel spectrum.
+  hparams:
+    input_channels: {type: int, required: true, description: 'Number of spectral bands ``C``; ``weights`` is ``[C, C]``.'}
+    clip_negative: {type: bool, default: true, description: Apply ReLU to the output (default True).}
+    normalize_trace: {type: bool, default: false, description: Rescale the applied matrix to trace ``C`` on the fly (default False).}
+    eps: {type: float, default: 1.0e-08, description: Floor on the absolute trace magnitude before :meth:`forward` raises when ``normalize_trace`` is set (default 1e-8). Must be positive.}
 - class_name: cuvis_ai.node.channel_selector.EVISelector
   category: transform
   tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
@@ -3130,6 +3942,14 @@ capabilities:
       optional: false
       description: Raw vegetation index image [B, H, W, 1]
   doc_summary: Enhanced Vegetation Index renderer.
+  hparams:
+    blue_nm: {type: float, default: 460.0}
+    red_nm: {type: float, default: 660.0}
+    nir_nm: {type: float, default: 800.0}
+    colormap_min: {type: float, default: -1.0}
+    colormap_max: {type: float, default: 1.0}
+    eps: {type: float, default: 1.0e-06}
+    band_tolerance_nm: {type: float, default: 50.0}
 - class_name: cuvis_ai.node.channel_selector.EVI2Selector
   category: transform
   tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
@@ -3162,6 +3982,13 @@ capabilities:
       optional: false
       description: Raw vegetation index image [B, H, W, 1]
   doc_summary: Two-band Enhanced Vegetation Index renderer.
+  hparams:
+    red_nm: {type: float, default: 660.0}
+    nir_nm: {type: float, default: 800.0}
+    colormap_min: {type: float, default: -1.0}
+    colormap_max: {type: float, default: 1.0}
+    eps: {type: float, default: 1.0e-06}
+    band_tolerance_nm: {type: float, default: 50.0}
 - class_name: cuvis_ai.node.channel_selector.SAVISelector
   category: transform
   tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
@@ -3194,6 +4021,14 @@ capabilities:
       optional: false
       description: Raw vegetation index image [B, H, W, 1]
   doc_summary: Soil Adjusted Vegetation Index renderer.
+  hparams:
+    red_nm: {type: float, default: 660.0}
+    nir_nm: {type: float, default: 800.0}
+    soil_factor: {type: float, default: 0.5}
+    colormap_min: {type: float, default: -1.0}
+    colormap_max: {type: float, default: 1.0}
+    eps: {type: float, default: 1.0e-06}
+    band_tolerance_nm: {type: float, default: 50.0}
 - class_name: cuvis_ai.node.channel_selector.MSAVISelector
   category: transform
   tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
@@ -3226,6 +4061,13 @@ capabilities:
       optional: false
       description: Raw vegetation index image [B, H, W, 1]
   doc_summary: Modified Soil Adjusted Vegetation Index renderer.
+  hparams:
+    red_nm: {type: float, default: 660.0}
+    nir_nm: {type: float, default: 800.0}
+    colormap_min: {type: float, default: -1.0}
+    colormap_max: {type: float, default: 1.0}
+    eps: {type: float, default: 1.0e-06}
+    band_tolerance_nm: {type: float, default: 50.0}
 - class_name: cuvis_ai.node.channel_selector.NDWISelector
   category: transform
   tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
@@ -3258,6 +4100,13 @@ capabilities:
       optional: false
       description: Raw normalized-difference index image [B, H, W, 1]
   doc_summary: Normalized Difference Water Index renderer.
+  hparams:
+    green_nm: {type: float, default: 560.0}
+    nir_nm: {type: float, default: 860.0}
+    colormap_min: {type: float, default: -1.0}
+    colormap_max: {type: float, default: 1.0}
+    eps: {type: float, default: 1.0e-06}
+    band_tolerance_nm: {type: float, default: 50.0}
 - class_name: cuvis_ai.node.channel_selector.NBRSelector
   category: transform
   tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
@@ -3290,6 +4139,13 @@ capabilities:
       optional: false
       description: Raw normalized-difference index image [B, H, W, 1]
   doc_summary: Normalized Burn Ratio renderer.
+  hparams:
+    nir_nm: {type: float, default: 850.0}
+    swir_nm: {type: float, default: 2200.0}
+    colormap_min: {type: float, default: -1.0}
+    colormap_max: {type: float, default: 1.0}
+    eps: {type: float, default: 1.0e-06}
+    band_tolerance_nm: {type: float, default: 50.0}
 - class_name: cuvis_ai.node.channel_selector.GNDVISelector
   category: transform
   tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
@@ -3322,6 +4178,13 @@ capabilities:
       optional: false
       description: Raw normalized-difference index image [B, H, W, 1]
   doc_summary: Green Normalized Difference Vegetation Index renderer.
+  hparams:
+    nir_nm: {type: float, default: 800.0}
+    green_nm: {type: float, default: 550.0}
+    colormap_min: {type: float, default: -1.0}
+    colormap_max: {type: float, default: 1.0}
+    eps: {type: float, default: 1.0e-06}
+    band_tolerance_nm: {type: float, default: 50.0}
 - class_name: cuvis_ai.node.channel_selector.NDRESelector
   category: transform
   tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
@@ -3354,6 +4217,13 @@ capabilities:
       optional: false
       description: Raw normalized-difference index image [B, H, W, 1]
   doc_summary: Normalized Difference Red Edge index renderer.
+  hparams:
+    nir_nm: {type: float, default: 800.0}
+    red_edge_nm: {type: float, default: 720.0}
+    colormap_min: {type: float, default: -1.0}
+    colormap_max: {type: float, default: 1.0}
+    eps: {type: float, default: 1.0e-06}
+    band_tolerance_nm: {type: float, default: 50.0}
 - class_name: cuvis_ai.node.channel_selector.CIRedEdgeSelector
   category: transform
   tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
@@ -3386,6 +4256,13 @@ capabilities:
       optional: false
       description: Raw vegetation index image [B, H, W, 1]
   doc_summary: Chlorophyll Index Red Edge renderer.
+  hparams:
+    red_edge_nm: {type: float, default: 720.0}
+    nir_nm: {type: float, default: 800.0}
+    colormap_min: {type: float, default: -1.0}
+    colormap_max: {type: float, default: 1.0}
+    eps: {type: float, default: 1.0e-06}
+    band_tolerance_nm: {type: float, default: 50.0}
 - class_name: cuvis_ai.node.channel_selector.MCARISelector
   category: transform
   tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
@@ -3418,6 +4295,14 @@ capabilities:
       optional: false
       description: Raw vegetation index image [B, H, W, 1]
   doc_summary: Modified Chlorophyll Absorption in Reflectance Index renderer.
+  hparams:
+    green_nm: {type: float, default: 550.0}
+    red_nm: {type: float, default: 670.0}
+    red_edge_nm: {type: float, default: 700.0}
+    colormap_min: {type: float, default: -1.0}
+    colormap_max: {type: float, default: 1.0}
+    eps: {type: float, default: 1.0e-06}
+    band_tolerance_nm: {type: float, default: 50.0}
 - class_name: cuvis_ai.node.channel_selector.PRISelector
   category: transform
   tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
@@ -3450,6 +4335,13 @@ capabilities:
       optional: false
       description: Raw vegetation index image [B, H, W, 1]
   doc_summary: Photochemical Reflectance Index renderer.
+  hparams:
+    band1_nm: {type: float, default: 531.0}
+    band2_nm: {type: float, default: 570.0}
+    colormap_min: {type: float, default: -1.0}
+    colormap_max: {type: float, default: 1.0}
+    eps: {type: float, default: 1.0e-06}
+    band_tolerance_nm: {type: float, default: 50.0}
 - class_name: cuvis_ai.node.unmixing.nnls.NNLSUnmixing
   category: model
   tags: [hyperspectral, torch]
@@ -3482,6 +4374,10 @@ capabilities:
       optional: false
       description: 1-based argmax abundance per pixel, 0 below min_total [B, H, W]
   doc_summary: Unmix each pixel into non-negative abundances of known endmembers.
+  hparams:
+    max_iter: {type: int, default: 500, description: 'Maximum projected-gradient iterations per forward call (default: 500). Close or collinear endmembers may need more to converge.'}
+    tol: {type: float, default: 1.0e-06, description: 'Early-stop threshold on the per-iteration update norm (default: 1e-6).'}
+    min_total: {type: float, default: 0.0, description: 'Pixels whose summed abundance falls below this value are labelled background (class 0) in ``class_mask`` (default: 0.0).'}
 - class_name: cuvis_ai.node.unmixing.nmf.NMFUnmixing
   category: model
   tags: [hyperspectral, stateful, torch]
@@ -3514,6 +4410,14 @@ capabilities:
       optional: false
       description: 1-based argmax abundance per pixel [B, H, W]
   doc_summary: 'Blind unmixing: learn endmembers by NMF, then solve per-pixel abundances.'
+  hparams:
+    n_components: {type: int, default: 3, description: 'Number of endmembers ``K`` to learn (default: 3).'}
+    init: {type: str, default: nndsvda, description: 'sklearn NMF initialization scheme (default: ``"nndsvda"``).'}
+    beta_loss: {type: str, default: frobenius, description: 'sklearn NMF beta-divergence loss (default: ``"frobenius"``).'}
+    max_iter: {type: int, default: 300, description: 'Maximum sklearn NMF solver iterations at fit time (default: 300).'}
+    random_state: {type: int, default: 0, description: 'Seed for the sklearn NMF solver (default: 0).'}
+    max_fit_pixels: {type: int, default: 20000, description: 'Upper bound on training pixels gathered by ``_collect_pixels``; ``0`` disables subsampling. Bounds memory and keeps sklearn fits tractable on full hyperspectral frames (default: 20000).'}
+    fit_seed: {type: int, default: 0, description: 'Seed for the subsample permutation, for reproducible fits (default: 0).'}
 - class_name: cuvis_ai.node.morphology.ShapeMorphology
   category: transform
   tags: [mask, torch]
@@ -3541,6 +4445,11 @@ capabilities:
       optional: false
       description: Validity per slot [B, max_objects]; True for real objects.
   doc_summary: Per-object shape descriptors from a binary or labeled mask.
+  hparams:
+    properties: {type: str, list: true, nullable: true, description: 'Descriptor names to emit, in order along the ``P`` axis. Defaults to all supported descriptors.'}
+    max_objects: {type: int, default: 256, description: Number of object rows in the output; objects beyond this are dropped and fewer objects are zero-padded. Default ``256``.}
+    connectivity: {type: int, default: 8, description: Pixel connectivity (``4`` or ``8``) for connected-component labeling when ``binarize`` is True. Default ``8``.}
+    binarize: {type: bool, default: true, description: 'If True, treat any nonzero pixel as foreground and run connected- component labeling. If False, treat the input as an already-labeled mask and use its nonzero values as instance ids. Default ``True``.'}
 - class_name: cuvis_ai.node.clustering.kmeans.KMeansClusterer
   category: model
   tags: [classification, hyperspectral, stateful, torch]
@@ -3573,6 +4482,14 @@ capabilities:
       optional: false
       description: Fitted cluster centroids [K, 1, 1, C], in the reference layout SpectralAngleMapper.spectral_signature reads, so they can be wired in directly as spectral angle references.
   doc_summary: Partition pixel spectra into ``n_clusters`` groups by nearest centroid.
+  hparams:
+    n_clusters: {type: int, default: 8, description: 'Number of clusters to fit (default: 8).'}
+    init: {type: str, default: k-means++, description: 'scikit-learn ``KMeans`` initialization method (default: "k-means++").'}
+    n_init: {type: int, default: 10, description: 'Number of seeded re-initializations sklearn runs at fit (default: 10).'}
+    max_iter: {type: int, default: 300, description: 'Maximum Lloyd iterations per run (default: 300).'}
+    random_state: {type: int, default: 0, description: 'Seed for the sklearn fit, for reproducible centroids (default: 0).'}
+    max_fit_pixels: {type: int, default: 20000, description: 'Upper bound on training pixels gathered by ``_collect_pixels``; ``0`` disables subsampling. Bounds memory and keeps sklearn fits tractable on full hyperspectral frames (default: 20000).'}
+    fit_seed: {type: int, default: 0, description: 'Seed for the subsample permutation, for reproducible fits (default: 0).'}
 - class_name: cuvis_ai.node.clustering.gmm.GaussianMixtureClusterer
   category: model
   tags: [classification, hyperspectral, stateful, torch]
@@ -3605,6 +4522,15 @@ capabilities:
       optional: false
       description: Per-pixel mixture log-likelihood [B, H, W, 1]
   doc_summary: Cluster pixel spectra with a Gaussian mixture model.
+  hparams:
+    n_components: {type: int, default: 3, description: 'Number of mixture components (default: 3).'}
+    covariance_type: {type: str, default: full, description: 'scikit-learn covariance parametrization; only ``"full"`` is supported and any other value raises ``ValueError`` (default: "full").'}
+    reg_covar: {type: float, default: 1.0e-06, description: 'Non-negative regularization added to the covariance diagonals at fit for numerical stability (default: 1e-6).'}
+    max_iter: {type: int, default: 100, description: 'Maximum EM iterations at fit (default: 100).'}
+    n_init: {type: int, default: 1, description: 'Number of seeded EM re-initializations at fit (default: 1).'}
+    random_state: {type: int, default: 0, description: 'Seed for the sklearn fit, for reproducible parameters (default: 0).'}
+    max_fit_pixels: {type: int, default: 20000, description: 'Upper bound on training pixels gathered by ``_collect_pixels``; ``0`` disables subsampling. Bounds memory and keeps sklearn fits tractable on full hyperspectral frames (default: 20000).'}
+    fit_seed: {type: int, default: 0, description: 'Seed for the subsample permutation, for reproducible fits (default: 0).'}
 - class_name: cuvis_ai.node.svm.OneClassSVMDetector
   category: model
   tags: [anomaly, hyperspectral, stateful, torch]
@@ -3627,6 +4553,13 @@ capabilities:
       optional: false
       description: Outlier mask [B, H, W, 1]; True where decision function < 0
   doc_summary: One-class SVM novelty detector (sklearn fit, pure-torch RBF forward).
+  hparams:
+    kernel: {type: str, default: rbf, description: 'scikit-learn kernel; only ``"rbf"`` is supported at inference (default: ``"rbf"``).'}
+    nu: {type: float, default: 0.5, description: 'One-class SVM ``nu`` in ``(0, 1]`` (default: ``0.5``).'}
+    gamma: {type: json, default: scale, description: 'RBF kernel coefficient or a string preset (default: ``"scale"``).'}
+    chunk_size: {type: int, default: 65536, description: 'Pixels scored per chunk in ``forward`` (default: ``65536``).'}
+    max_fit_pixels: {type: int, default: 20000, description: 'Upper bound on training pixels gathered by ``_collect_pixels``; ``0`` disables subsampling. Bounds memory and keeps sklearn fits tractable on full hyperspectral frames (default: 20000).'}
+    fit_seed: {type: int, default: 0, description: 'Seed for the subsample permutation, for reproducible fits (default: 0).'}
 - class_name: cuvis_ai.node.preprocessors.SaturatedPixelDetector
   category: transform
   tags: [hyperspectral, onnx, preprocessing, torch]
@@ -3649,6 +4582,9 @@ capabilities:
       optional: false
       description: Per-pixel saturation mask where scores > mask_threshold [B, H, W, 1]
   doc_summary: Flag pixels whose channels reach the sensor saturation value.
+  hparams:
+    saturation_value: {type: float, default: 1.0, description: 'Reflectance/intensity level at which a band counts as saturated. Bands with ``cube >= saturation_value`` are saturated. Default: 1.0'}
+    mask_threshold: {type: float, default: 0.0, description: 'Threshold on the saturated-band fraction. Pixels with ``scores > mask_threshold`` are flagged in ``decisions``. Default: 0.0 (any saturated band flags the pixel).'}
 - class_name: cuvis_ai.node.preprocessors.SpectralValidity
   category: transform
   tags: [hyperspectral, mask, onnx, torch]
@@ -3686,6 +4622,15 @@ capabilities:
       optional: false
       description: Per-frame valid pixel fraction within the ROI [B].
   doc_summary: Flag non-finite, faint, saturated, and out-of-ROI pixels per frame.
+  hparams:
+    n_features: {type: int, nullable: true, description: Expected number of spectral channels; a cube with another count is flagged ``frame_status=2``. ``None`` (default) accepts any count.}
+    expected_wavelengths: {type: float, list: true, nullable: true, description: 'Expected wavelength grid in nm, same length as ``n_features``. When given and an incoming ``wavelengths`` input does not match within ``wavelength_tol_nm``, the frame is flagged ``frame_status=2``. ``None`` (default) skips the wavelength check.'}
+    wavelength_tol_nm: {type: float, default: 1.0, description: 'Per-band tolerance for the wavelength-grid check, in nm (default 1.0).'}
+    norm_floor: {type: float, default: 1.0, description: Minimum L2 norm (in the cube's own units) a pixel's spectrum must reach to be considered valid (default 1.0).}
+    saturation_value: {type: float, nullable: true, description: A pixel is flagged saturated when any band is at or above this value. ``None`` (default) disables the saturation check.}
+    roi_margin_px: {type: int, default: 0, description: 'Border margin, in pixels at the reference resolution ``roi_reference_hw``, excluded from the valid region (default 0).'}
+    roi_reference_hw: {type: int, list: true, nullable: true, description: '``[H, W]`` the margin is specified against; the margin scales with the ratio of the actual frame size to this reference (default ``[1000, 1080]``).'}
+    min_valid_fraction: {type: float, default: 0.5, description: Minimum fraction of per-pixel-valid pixels within the ROI for the frame to be considered ``frame_status=0`` (default 0.5).}
 - class_name: cuvis_ai.node.deciders.multi_range_decider.MultiRangeSlicer
   category: transform
   tags: [classification, postprocessing, torch]
@@ -3703,6 +4648,9 @@ capabilities:
       optional: false
       description: Per-pixel bucket index [B, H, W]; 0 = below the first edge
   doc_summary: Bucket a per-pixel score map into ordered class indices by edges.
+  hparams:
+    edges: {type: float, list: true, nullable: true, description: 'Monotonically increasing bucket boundaries. Default: ``[0.25, 0.5, 0.75]``.'}
+    right: {type: bool, default: false, description: 'Passed through to :func:`torch.bucketize`. Controls edge-equality behavior as described above. Default: ``False``.'}
 - class_name: cuvis_ai.node.segmentation.intensity.IntensityThresholdSegmenter
   category: transform
   tags: [hyperspectral, mask, postprocessing, torch]
@@ -3720,6 +4668,11 @@ capabilities:
       optional: false
       description: Foreground mask [B, H, W]; 1 = intensity in [low, high], else 0
   doc_summary: Segment foreground by thresholding a per-pixel reduced intensity.
+  hparams:
+    low: {type: float, default: 0.0, description: 'Inclusive lower bound of the foreground intensity interval. Default: 0.0.'}
+    high: {type: float, default: 1.0, description: 'Inclusive upper bound of the foreground intensity interval. Default: 1.0.'}
+    reduction: {type: str, default: mean, description: 'How to collapse the channel axis to a scalar intensity. One of ``"mean"`` (channel mean), ``"max"`` (channel max), or ``"band"`` (single band at ``band_index``). Default: ``"mean"``.'}
+    band_index: {type: int, default: 0, description: 'Channel index used when ``reduction == "band"``. Default: 0.'}
 - class_name: cuvis_ai.node.blob_detector.BlobDetector
   category: transform
   tags: [hyperspectral, mask, segmentation]
@@ -3757,6 +4710,17 @@ capabilities:
       optional: false
       description: Number of blobs per frame [B].
   doc_summary: Localize bright blobs (e.g. pills, granules, tray compartments) in a cube.
+  hparams:
+    brightness: {type: str, default: band_mean, description: 'How to reduce the cube ``[H, W, C]`` to a 2-D image: ``"band_mean"`` (mean over channels, default), ``"max"`` (per-pixel channel max), or ``"index"`` (normalized difference ``(a - b) / (a + b)`` of the two bands nearest ``index_wavelengths``; falls back to the band mean when wavelengths are unavailable).'}
+    threshold_method: {type: str, default: otsu, description: '``"otsu"`` (between-class variance, default), ``"quantile"`` (keep pixels above the ``threshold`` quantile), or ``"fixed"`` (keep pixels with min-max-scaled brightness ``>= threshold``).'}
+    threshold: {type: float, default: 0.5, description: 'Quantile in ``[0, 1]`` for ``"quantile"`` or scaled-brightness cutoff in ``[0, 1]`` for ``"fixed"``; ignored for ``"otsu"``. Default ``0.5``.'}
+    index_wavelengths: {type: float, list: true, nullable: true, description: Two wavelengths (nm) for ``brightness="index"``. Exactly 2 values.}
+    opening_kernel: {type: int, default: 3, description: Square structuring-element side for morphological opening (speckle removal); ``0`` or ``1`` disables. Default ``3``.}
+    closing_kernel: {type: int, default: 3, description: Square side for morphological closing (hole fill); ``0`` or ``1`` disables. Default ``3``.}
+    min_area: {type: int, default: 5, description: Drop connected components with fewer than this many pixels. Default ``5``.}
+    max_area: {type: int, nullable: true, description: Drop components larger than this many pixels (``None`` disables).}
+    keep_largest: {type: int, nullable: true, description: 'After area filtering, keep only the ``keep_largest`` biggest components (``None`` disables). Stabilizes the blob count across re-scans: a fixed tray of ``N`` compartments yields exactly ``N`` groups even when a scan sprouts a spurious bright fragment. No effect if fewer than ``keep_largest`` components survive the area filter.'}
+    connectivity: {type: int, default: 8, description: '``8`` (default) or ``4`` neighborhood for connected components.'}
 - class_name: cuvis_ai.node.mask_ops.MajorityVoteByBlob
   category: transform
   tags: [classification, mask, segmentation]
@@ -3779,6 +4743,7 @@ capabilities:
       optional: false
       description: Per-blob majority-label map [1, H, W]; 0 = background.
   doc_summary: Assign each blob the majority per-pixel label found inside it.
+  hparams: {}
 - class_name: cuvis_ai.node.mask_ops.LabelOffset
   category: transform
   tags: [classification, mask, onnx, segmentation]
@@ -3796,6 +4761,8 @@ capabilities:
       optional: false
       description: Label map [B, H, W] with `offset` added to every label.
   doc_summary: Add a constant offset to every label in an integer label map.
+  hparams:
+    offset: {type: int, default: 1, description: Value added to every label. Default ``1``.}
 - class_name: cuvis_ai.node.mask_ops.MaskMinArea
   category: transform
   tags: [mask, numpy, postprocessing]
@@ -3813,6 +4780,9 @@ capabilities:
       optional: false
       description: 'Same shape: the blobs of `decisions` with at least `min_area` pixels (8-connected).'
   doc_summary: Drop the 8-connected blobs of a boolean mask [B, H, W, C] below ``min_area`` pixels.
+  hparams:
+    min_area: {type: int, default: 250, description: keep every blob. Choose it below the smallest real object's blob (the object plus the score map's halo) and above the specks of the background.}
+    cell: {type: int, default: 4}
 - class_name: cuvis_ai.node.mask_ops.MaskBlobGate
   category: transform
   tags: [mask, numpy, postprocessing]
@@ -3835,6 +4805,10 @@ capabilities:
       optional: false
       description: 'Same shape as `decisions`: its 8-connected blobs that hold at least `min_px` pixels of `mask` (with `invert`: fewer than `min_px`).'
   doc_summary: Keep the blobs of a boolean mask that hold enough pixels of a second (gating) mask.
+  hparams:
+    min_px: {type: int, default: 16, description: 'blob). With a SpectralObjectMask as the gate, a blob on the empty background goes and a blob around an object (its halo included) stays.'}
+    cell: {type: int, default: 4}
+    invert: {type: bool, default: false, description: 'gating mask (default False). With ``min_px=1``, a mask before a cut as ``decisions`` and the mask after it as ``mask``, these are the marks the cut removed entirely; fused with the cut mask (``DecisionFusion("any")``) the cut trims marks but never deletes one.'}
 - class_name: cuvis_ai.node.mask_ops.MaskPeakGate
   category: transform
   tags: [mask, numpy, postprocessing]
@@ -3862,6 +4836,9 @@ capabilities:
       optional: false
       description: 'Same shape as `decisions`: the blobs whose highest score reaches `ratio` times the highest score of the reference blob they lie in; blobs outside every reference blob stay.'
   doc_summary: Keep the blobs of a mask whose peak score reaches a share of their reference blob's peak.
+  hparams:
+    ratio: {type: float, default: 0.8, description: "keeps every blob). After a cut of an anomaly mask to the objects, the piece holding the mark's peak stays and halo pieces on neighbouring objects, far below it, go."}
+    cell: {type: int, default: 4}
 - class_name: cuvis_ai.node.mask_ops.MaskBlobFilter
   category: transform
   tags: [hyperspectral, mask, numpy, postprocessing]
@@ -3884,6 +4861,12 @@ capabilities:
       optional: false
       description: 'Same shape: the blobs of `decisions` with at least `min_area` pixels that hold at least `min_object_px` pixels of non-background material.'
   doc_summary: Keep the blobs of a boolean mask that are large enough and lie on non-background material.
+  hparams:
+    min_area: {type: int, default: 250}
+    min_object_px: {type: int, default: 16}
+    min_angle_deg: {type: float, default: 6.0, description: object (default 6.0).}
+    cell: {type: int, default: 4, description: reads each cell's first pixel (the stride-``cell`` grid of SpectralObjectMask).}
+    median_stride: {type: int, default: 8, description: (default 8).}
 - class_name: cuvis_ai.node.mask_ops.MaskComposite
   category: transform
   tags: [mask, onnx, torch]
@@ -3907,6 +4890,9 @@ capabilities:
       optional: false
       description: 'Level map [B, H, W, 1]: 0 where no mask is set, else the largest `levels` entry among the masks set there.'
   doc_summary: Merge N boolean masks [B, H, W, C] into one label map and one level map for display.
+  hparams:
+    labels: {type: int, list: true, nullable: true, description: 'One positive integer label per inbound mask, in connection order (default ``[1, 2]``). Where masks overlap the largest label wins, so give the mask that should stay visible on top (e.g. a defect on an object) the largest one.'}
+    levels: {type: float, list: true, nullable: true, description: 'One non-negative level per inbound mask, in connection order (default ``[0.5, 1.0]``); where masks overlap the largest level wins.'}
 - class_name: cuvis_ai.node.mask_ops.ScoreMapSuppression
   category: transform
   tags: [anomaly, mask, onnx, torch]
@@ -3929,6 +4915,9 @@ capabilities:
       optional: false
       description: 'scores x (1 - weight x the eroded mask): unchanged outside the mask and within `erode_px` of its edge, scaled by 1 - weight inside.'
   doc_summary: Down-weight a score map [B, H, W, 1] inside a boolean mask shrunk by ``erode_px``.
+  hparams:
+    weight: {type: float, default: 1.0, description: '1.0: set to zero; 0.0 leaves the map unchanged).'}
+    erode_px: {type: int, default: 4, description: so that an object touching a masked one keeps its score near the shared edge. The image border does not shrink the mask.}
 - class_name: cuvis_ai.node.spectral_extractor.SignaturesToReferences
   category: transform
   tags: [classification, hyperspectral, onnx]
@@ -3946,6 +4935,8 @@ capabilities:
       optional: false
       description: Reference spectra [N, 1, 1, C] for SpectralAngleMapper.
   doc_summary: Treat each object's signature as its own Spectral Angle Mapper reference.
+  hparams:
+    normalize: {type: str, nullable: true, description: 'Optional reference normalization: ``"unit_mean"``, ``"l2"``, or ``None`` (default; the Spectral Angle Mapper mean-normalizes internally anyway).'}
 - class_name: cuvis_ai.node.compositing.ImageConcatenator
   category: transform
   tags: [image, onnx, rgb]
@@ -3964,6 +4955,15 @@ capabilities:
       optional: false
       description: Concatenated RGB strip [B, H', W', 3] in [0, 1].
   doc_summary: Concatenate several RGB frames into one side-by-side or stacked strip.
+  hparams:
+    axis: {type: str, default: horizontal, description: '``"horizontal"`` places frames left-to-right (pads heights); ``"vertical"`` stacks them top-to-bottom (pads widths). Default ``"horizontal"``.'}
+    gap: {type: int, default: 0, description: Width (horizontal) or height (vertical) in pixels of a ``bg_color`` separator inserted between adjacent frames. ``0`` disables it. Default ``0``.}
+    bg_color:
+      type: float
+      list: true
+      default: [1.0, 1.0, 1.0]
+      description: RGB in [0, 1] used for padding and gaps. Default white ``(1, 1, 1)``. Exactly 3 values.
+    align: {type: str, default: center, description: 'Cross-axis placement of a smaller frame: ``"start"`` (top / left), ``"center"``, or ``"end"`` (bottom / right). Default ``"center"``.'}
 - class_name: cuvis_ai.node.image_file.PngWriter
   category: sink
   tags: [image, rgb]
@@ -3980,6 +4980,9 @@ capabilities:
       optional: true
       description: Frame index for per-frame file naming.
   doc_summary: Write RGB frames to PNG files on disk.
+  hparams:
+    output_path: {type: str, required: true, description: Destination PNG path. Its parent directory is created on construction.}
+    compression_level: {type: int, default: 6, description: zlib compression level 0-9 forwarded to ``write_png`` (default 6).}
 - class_name: cuvis_ai.node.patch_inference.PatchSampler
   category: transform
   tags: [hyperspectral, preprocessing, stochastic]
@@ -4007,6 +5010,13 @@ capabilities:
       optional: false
       description: Center-pixel class labels [N]
   doc_summary: Extract labeled center-pixel patches from a cube and an integer target map.
+  hparams:
+    patch_size: {type: int, default: 7, description: Side of the square window; must be a positive odd integer. Default ``7``.}
+    samples_per_frame: {type: int, default: 256, description: Center pixels drawn per frame in ``mode="train"``. Default ``256``.}
+    class_balanced: {type: bool, default: true, description: 'In ``mode="train"``, draw an equal share per present class. Default ``True``.'}
+    ignore_index: {type: int, default: -100, description: Target value marking pixels to skip (never sampled). Default ``-100``.}
+    mode: {type: str, default: train, description: '``"train"`` (random per-frame sample) or ``"eval"`` (every labeled pixel). Default ``"train"``.'}
+    max_per_frame: {type: int, nullable: true, description: 'In ``mode="eval"``, strided cap on labeled pixels per frame (``None`` keeps all).'}
 - class_name: cuvis_ai.node.patch_inference.ClassMapAccumulator
   category: sink
   tags: [classification, mask, postprocessing]
@@ -4043,6 +5053,8 @@ capabilities:
       optional: false
       description: Source frame width per patch [N]
   doc_summary: Scatter chunked patch predictions back into per-frame ``[H, W]`` class maps (sink).
+  hparams:
+    background_value: {type: int, default: -1, description: Fill value for pixels no patch wrote to (default ``-1``).}
 - class_name: cuvis_ai.node.spatial.GridSubsample
   category: transform
   tags: [hyperspectral, onnx, preprocessing, torch]
@@ -4060,6 +5072,8 @@ capabilities:
       optional: false
       description: The grid [B, ceil(H / stride), ceil(W / stride), C], starting at pixel 0.
   doc_summary: 'Keep every ``stride``-th pixel of a cube in both spatial axes: ``cube[:, ::s, ::s, :]``.'
+  hparams:
+    stride: {type: int, default: 4}
 - class_name: cuvis_ai.node.spatial.ScoreUpsample
   category: transform
   tags: [anomaly, onnx, postprocessing, torch]
@@ -4082,6 +5096,8 @@ capabilities:
       optional: false
       description: The map resized to [B, H, W, C] (align_corners=False).
   doc_summary: Resize a score map [B, h, w, C] to the height and width of a reference tensor.
+  hparams:
+    mode: {type: str, default: bilinear}
 - class_name: cuvis_ai.node.spatial.ScoreMapSmoothing
   category: transform
   tags: [anomaly, onnx, postprocessing, torch]
@@ -4099,6 +5115,8 @@ capabilities:
       optional: false
       description: 'Same shape: each channel convolved with a normalised Gaussian of `sigma_px` (radius round(4 sigma), mirrored border).'
   doc_summary: Smooth a score map [B, H, W, C] with a Gaussian of ``sigma_px`` pixels.
+  hparams:
+    sigma_px: {type: float, default: 8.0, description: "through. The kernel spans round(4 sigma) pixels on each side and is applied separably; the border is mirrored (OpenCV's BORDER_REFLECT_101), or repeated when the map is narrower than the kernel."}
 - class_name: cuvis_ai.node.tiling.ImageTiler
   category: transform
   tags: [batched, differentiable, image, onnx, preprocessing, torch]
@@ -4116,6 +5134,8 @@ capabilities:
       optional: false
       description: Tiles [B * T * T, H / T, W / T, C]; tile (i, j) of image b sits at index b * T * T + i * T + j (image-major, then row-major), the order GridStitcher expects.
   doc_summary: Split every image of a batch into a T x T grid of equal tiles stacked along the batch.
+  hparams:
+    tiles: {type: int, default: 2}
 - class_name: cuvis_ai.node.tiling.GridStitcher
   category: transform
   tags: [batched, differentiable, embedding, postprocessing, torch]
@@ -4133,3 +5153,5 @@ capabilities:
       optional: false
       description: 'Stitched grid [B, T * g_h, T * g_w, D]: tile (i, j) fills rows i * g_h.. and columns j * g_w..'
   doc_summary: Reassemble per-tile grids produced in ImageTiler order into one grid per image.
+  hparams:
+    tiles: {type: int, default: 2}

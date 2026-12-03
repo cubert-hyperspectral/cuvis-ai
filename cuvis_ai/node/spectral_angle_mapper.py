@@ -168,6 +168,9 @@ class SpectralObjectMask(Node):
         ),
     }
 
+    # Enforced by `if threshold not in _THRESHOLDS: raise ValueError(...)` below.
+    HPARAM_SPECS = {"threshold": {"choices": list(_THRESHOLDS)}}
+
     def __init__(
         self,
         min_angle_deg: float = 6.0,

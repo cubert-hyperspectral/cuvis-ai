@@ -23,9 +23,12 @@ from pathlib import Path
 import pytest
 from cuvis_ai_schemas.plugin import load_plugin_manifest
 
+from cuvis_ai_core.utils.hparam_specs import derive_hparam_specs
+
 pytestmark = pytest.mark.unit
 
 BUILTIN_MANIFEST_PATH = Path("cuvis_ai/configs/plugins/cuvis_ai_builtin.yaml")
+ONNX_MANIFEST_PATH = Path("cuvis_ai/configs/plugins/cuvis_ai_onnx.yaml")
 
 
 def _manifest_capability(class_name: str):
@@ -179,4 +182,201 @@ def test_every_entry_port_names_match_the_live_class(class_name: str) -> None:
     )
     assert set(cap.output_specs) == set(cls.OUTPUT_SPECS), (
         f"{class_name}: manifest output ports out of sync with the live class"
+    )
+
+
+# ---------------------------------------------------------------------------
+# hparams: every node entry of both manifests equals derive_hparam_specs of
+# the live class, and the pipeline designer's defaults-only construction
+# actually builds the node.
+# ---------------------------------------------------------------------------
+def _manifest_entries(manifest_path: Path) -> list:
+    """Node capability entries of a manifest, parsed once per path."""
+    manifest = load_plugin_manifest(manifest_path)
+    return [cap for cap in manifest.capabilities if cap.kind == "node"]
+
+
+def _entry_ids(manifest_path: Path) -> list[str]:
+    """Short class names of a manifest's node entries, for readable parametrize ids."""
+    return [cap.class_name.rsplit(".", 1)[1] for cap in _manifest_entries(manifest_path)]
+
+
+@pytest.mark.parametrize(
+    "class_name",
+    [cap.class_name for cap in _manifest_entries(BUILTIN_MANIFEST_PATH)],
+    ids=_entry_ids(BUILTIN_MANIFEST_PATH),
+)
+def test_builtin_entry_hparams_match_derive_hparam_specs(class_name: str) -> None:
+    """A builtin manifest entry's ``hparams`` equal a fresh derivation of the live class.
+
+    Checks the spec for each parameter name, in the same signature order, and that
+    deriving the class leaves no parameter undescribed.
+    """
+    module_name, attr = class_name.rsplit(".", 1)
+    cls = getattr(importlib.import_module(module_name), attr)
+    cap = _manifest_capability(class_name)
+    derived = derive_hparam_specs(cls)
+
+    assert derived.not_described == (), (
+        f"{class_name}: derive_hparam_specs could not describe {derived.not_described}"
+    )
+    assert cap.hparams is not None, f"{class_name}: manifest entry has no 'hparams' key"
+    assert list(cap.hparams) == list(derived.specs), (
+        f"{class_name}: hparams out of order or out of sync with the live class"
+    )
+    for name, spec in derived.specs.items():
+        assert cap.hparams[name] == spec, f"{class_name}.{name}: manifest hparam spec differs"
+
+
+@pytest.mark.parametrize(
+    "class_name",
+    [cap.class_name for cap in _manifest_entries(ONNX_MANIFEST_PATH)],
+    ids=_entry_ids(ONNX_MANIFEST_PATH),
+)
+def test_onnx_entry_hparams_match_derive_hparam_specs(class_name: str) -> None:
+    """Same guard as the builtin manifest, for cuvis_ai_onnx.yaml's one entry."""
+    module_name, attr = class_name.rsplit(".", 1)
+    cls = getattr(importlib.import_module(module_name), attr)
+    manifest = load_plugin_manifest(ONNX_MANIFEST_PATH)
+    cap = next(c for c in manifest.capabilities if c.class_name == class_name)
+    derived = derive_hparam_specs(cls)
+
+    assert derived.not_described == (), (
+        f"{class_name}: derive_hparam_specs could not describe {derived.not_described}"
+    )
+    assert cap.hparams is not None, f"{class_name}: manifest entry has no 'hparams' key"
+    assert list(cap.hparams) == list(derived.specs), (
+        f"{class_name}: hparams out of order or out of sync with the live class"
+    )
+    for name, spec in derived.specs.items():
+        assert cap.hparams[name] == spec, f"{class_name}.{name}: manifest hparam spec differs"
+
+
+# Classes whose manifest entry has no required hparam but which still cannot be
+# constructed from their own spec defaults in a plain unit test: abstract bases
+# (never instantiated directly; every concrete subclass is checked on its own),
+# or a class that needs a file on disk, a downloaded model, or a GPU. Each row
+# names the class and the reason; a class that *does* construct here must not
+# appear in this table (checked below).
+UNBUILDABLE_FROM_DEFAULTS: dict[str, str] = {
+    "cuvis_ai.node.anomaly.rx_detector.RXBase": "abstract base class, never instantiated directly",
+    "cuvis_ai.node.anomaly_visualization.ImageArtifactVizBase": (
+        "abstract base class, never instantiated directly"
+    ),
+    "cuvis_ai.node.channel_selector.ChannelSelectorBase": (
+        "abstract base class, never instantiated directly"
+    ),
+    "cuvis_ai.node.losses.LossNode": "abstract base class, never instantiated directly",
+    # OcclusionNodeBase is NOT listed here: its manifest entry has four required hparams
+    # (tracking_json_path, track_ids, occlusion_start_frame, occlusion_end_frame), so
+    # _constructible_without_required_hparam never offers it to either test below and a row
+    # here would be unreachable dead weight, not a working safety net. It is still abstract
+    # (inspect.isabstract is True), so the second test's own isabstract() branch covers it.
+}
+
+
+def _defaults_only_kwargs(derived) -> dict:
+    """Keyword arguments a pipeline designer would pass: each optional hparam at its own
+    default, a nullable hparam without a default passed as ``None``."""
+    kwargs = {}
+    for name, spec in derived.specs.items():
+        if spec.required:
+            continue
+        kwargs[name] = spec.default
+    return kwargs
+
+
+def _constructible_without_required_hparam(manifest_path: Path) -> list[str]:
+    """Class names whose manifest entry has no required hparam (the construction test's scope)."""
+    names = []
+    for cap in _manifest_entries(manifest_path):
+        module_name, attr = cap.class_name.rsplit(".", 1)
+        cls = getattr(importlib.import_module(module_name), attr)
+        derived = derive_hparam_specs(cls)
+        if not any(spec.required for spec in derived.specs.values()):
+            names.append(cap.class_name)
+    return names
+
+
+@pytest.mark.parametrize(
+    "class_name",
+    _constructible_without_required_hparam(BUILTIN_MANIFEST_PATH),
+    ids=lambda name: name.rsplit(".", 1)[1],
+)
+def test_node_constructs_from_its_own_spec_defaults(class_name: str) -> None:
+    """A pipeline designer builds a node by passing each hparam's own default.
+
+    Every manifest parameter with a default is passed as that default; a nullable
+    parameter without a default is passed as ``None``. A class listed in
+    ``UNBUILDABLE_FROM_DEFAULTS`` is skipped here (its row says why); every other
+    class must construct without raising.
+    """
+    if class_name in UNBUILDABLE_FROM_DEFAULTS:
+        pytest.skip(UNBUILDABLE_FROM_DEFAULTS[class_name])
+
+    module_name, attr = class_name.rsplit(".", 1)
+    cls = getattr(importlib.import_module(module_name), attr)
+    derived = derive_hparam_specs(cls)
+    kwargs = _defaults_only_kwargs(derived)
+
+    cls(**kwargs)  # must not raise
+
+
+def _enum_choice_cases() -> list[tuple[str, str, object]]:
+    """Every (class, parameter, choice) of a builtin class that builds from its defaults."""
+    cases: list[tuple[str, str, object]] = []
+    for class_name in _constructible_without_required_hparam(BUILTIN_MANIFEST_PATH):
+        if class_name in UNBUILDABLE_FROM_DEFAULTS:
+            continue
+        module_name, attr = class_name.rsplit(".", 1)
+        cls = getattr(importlib.import_module(module_name), attr)
+        for name, spec in derive_hparam_specs(cls).specs.items():
+            if spec.type == "enum" and not spec.is_list:
+                cases.extend((class_name, name, choice) for choice in spec.choices)
+    return cases
+
+
+@pytest.mark.parametrize(
+    ("class_name", "param", "choice"),
+    _enum_choice_cases(),
+    ids=lambda value: str(value).rsplit(".", 1)[-1],
+)
+def test_node_constructs_with_every_choice_its_spec_offers(
+    class_name: str, param: str, choice: object
+) -> None:
+    """A choice in a spec is a value the constructor takes.
+
+    Choices come from a ``Literal``, an ``Enum`` or a list kept by hand in ``HPARAM_SPECS``;
+    the last kind can drift from the check in the constructor, and this test catches it.
+    """
+    module_name, attr = class_name.rsplit(".", 1)
+    cls = getattr(importlib.import_module(module_name), attr)
+    kwargs = _defaults_only_kwargs(derive_hparam_specs(cls))
+    kwargs[param] = choice
+
+    cls(**kwargs)  # must not raise
+
+
+def test_unbuildable_table_holds_no_class_that_actually_constructs() -> None:
+    """Every class in ``UNBUILDABLE_FROM_DEFAULTS`` really does fail to build this way.
+
+    A class that construction stops failing for (a dependency becomes available, a
+    bug gets fixed) must be dropped from the table, not left as a stale skip.
+    """
+    still_failing = set()
+    for class_name in UNBUILDABLE_FROM_DEFAULTS:
+        module_name, attr = class_name.rsplit(".", 1)
+        cls = getattr(importlib.import_module(module_name), attr)
+        if inspect.isabstract(cls):
+            still_failing.add(class_name)
+            continue
+        derived = derive_hparam_specs(cls)
+        kwargs = _defaults_only_kwargs(derived)
+        try:
+            cls(**kwargs)
+        except Exception:
+            still_failing.add(class_name)
+    assert still_failing == set(UNBUILDABLE_FROM_DEFAULTS), (
+        "UNBUILDABLE_FROM_DEFAULTS holds a class that now constructs fine: "
+        f"{set(UNBUILDABLE_FROM_DEFAULTS) - still_failing}"
     )

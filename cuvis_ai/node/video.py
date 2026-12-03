@@ -188,6 +188,9 @@ class ToVideoNode(_FrameRenderMixin, Node):
         "partial": "+frag_keyframe+empty_moov+default_base_moof",
     }
 
+    # Enforced by `if write_mode not in self._WRITE_MODE_MOVFLAGS: raise ValueError(...)` below.
+    HPARAM_SPECS = {"write_mode": {"choices": sorted(_WRITE_MODE_MOVFLAGS)}}
+
     INPUT_SPECS = {
         "rgb_image": PortSpec(
             dtype=torch.float32,

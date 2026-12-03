@@ -1,0 +1,123 @@
+"""Hparam derivation fixes scattered across a handful of unrelated node modules.
+
+Each test here pins one specific defect found while auditing the generated manifest
+against the live classes: a dead constructor switch wrongly offered as a working hparam,
+a str parameter with an enforced fixed choice set that was not typed as enum, an enforced
+bound missing from its spec, or a docstring whose description the numpy parser truncated.
+"""
+
+from __future__ import annotations
+
+import inspect
+
+import pytest
+
+from cuvis_ai.node.anomaly.deep_svdd import DeepSVDDCenterTracker, DeepSVDDProjection
+from cuvis_ai.node.dimensionality_reduction import FixedPCAProjection, TrainablePCA
+from cuvis_ai.node.losses import ForegroundContrastLoss, IoULoss
+from cuvis_ai.node.mask_ops import MaskComposite
+from cuvis_ai.node.spectral_angle_mapper import SpectralObjectMask
+from cuvis_ai.node.video import ToVideoNode
+from cuvis_ai_core.utils.hparam_specs import derive_hparam_specs
+
+pytestmark = pytest.mark.unit
+
+
+# ---------------------------------------------------------------------------
+# TrainablePCA.init_method: accepted and typed, but never read
+# ---------------------------------------------------------------------------
+def test_trainable_pca_does_not_use_init_method() -> None:
+    """``TrainablePCA`` stores ``init_method`` but never branches on it anywhere.
+
+    ``statistical_initialization`` always performs the same eigendecomposition
+    regardless of the value passed; there is no second code path for ``"random"``
+    to select. Setting it from a manifest hparam would document a choice with no
+    effect on the fit.
+    """
+    source = inspect.getsource(TrainablePCA)
+    assert "self.init_method" not in source
+    assert "init_method" not in inspect.getsource(TrainablePCA.statistical_initialization)
+
+
+@pytest.mark.parametrize("node_class", [TrainablePCA, FixedPCAProjection], ids=lambda c: c.__name__)
+def test_derived_specs_do_not_offer_init_method(node_class: type) -> None:
+    """Neither ``TrainablePCA`` nor its subclass ``FixedPCAProjection`` offers ``init_method``."""
+    derived = derive_hparam_specs(node_class)
+    assert "init_method" not in derived.specs
+    assert "init_method" not in derived.not_described
+
+
+# ---------------------------------------------------------------------------
+# str parameters with an enforced fixed choice set: must derive as enum
+# ---------------------------------------------------------------------------
+def test_deep_svdd_projection_kernel_is_enum() -> None:
+    """``DeepSVDDProjection.kernel`` only accepts ``"linear"``/``"rbf"`` (else ``ValueError``)."""
+    spec = derive_hparam_specs(DeepSVDDProjection).specs["kernel"]
+    assert spec.type == "enum"
+    assert set(spec.choices) == {"linear", "rbf"}
+    assert spec.default == "linear"
+    with pytest.raises(ValueError):
+        DeepSVDDProjection(in_channels=4, kernel="not-a-kernel")
+
+
+def test_iou_loss_normalize_method_is_enum() -> None:
+    """``IoULoss.normalize_method`` only accepts sigmoid/clamp/minmax (else ``ValueError``)."""
+    spec = derive_hparam_specs(IoULoss).specs["normalize_method"]
+    assert spec.type == "enum"
+    assert set(spec.choices) == {"sigmoid", "clamp", "minmax"}
+    assert spec.default == "sigmoid"
+    with pytest.raises(ValueError):
+        IoULoss(normalize_method="not-a-method")
+
+
+def test_foreground_contrast_loss_color_space_is_enum() -> None:
+    """``ForegroundContrastLoss.color_space`` only accepts rgb/oklab (else ``ValueError``)."""
+    spec = derive_hparam_specs(ForegroundContrastLoss).specs["color_space"]
+    assert spec.type == "enum"
+    assert set(spec.choices) == {"rgb", "oklab"}
+    assert spec.default == "rgb"
+    with pytest.raises(ValueError):
+        ForegroundContrastLoss(color_space="not-a-space")
+
+
+def test_spectral_object_mask_threshold_is_enum() -> None:
+    """``SpectralObjectMask.threshold`` only accepts fixed/otsu (else ``ValueError``)."""
+    spec = derive_hparam_specs(SpectralObjectMask).specs["threshold"]
+    assert spec.type == "enum"
+    assert set(spec.choices) == {"fixed", "otsu"}
+    assert spec.default == "fixed"
+    with pytest.raises(ValueError):
+        SpectralObjectMask(threshold="not-a-mode")
+
+
+def test_to_video_node_write_mode_is_enum() -> None:
+    """``ToVideoNode.write_mode`` only accepts full/partial (else ``ValueError``)."""
+    spec = derive_hparam_specs(ToVideoNode).specs["write_mode"]
+    assert spec.type == "enum"
+    assert set(spec.choices) == {"full", "partial"}
+    assert spec.default == "full"
+    with pytest.raises(ValueError):
+        ToVideoNode(output_video_path="unused.mp4", write_mode="not-a-mode")
+
+
+# ---------------------------------------------------------------------------
+# DeepSVDDCenterTracker.alpha: the constructor's inclusive upper bound was missing
+# ---------------------------------------------------------------------------
+def test_deep_svdd_center_tracker_alpha_upper_bound_matches_constructor_check() -> None:
+    """``alpha``'s ``max`` matches the constructor's own ``0.0 < alpha <= 1.0`` check."""
+    spec = derive_hparam_specs(DeepSVDDCenterTracker).specs["alpha"]
+    assert spec.max == 1.0
+    DeepSVDDCenterTracker(rep_dim=4, alpha=1.0)  # the inclusive bound itself is accepted
+    with pytest.raises(ValueError):
+        DeepSVDDCenterTracker(rep_dim=4, alpha=1.5)
+
+
+# ---------------------------------------------------------------------------
+# MaskComposite: numpy docstring entries written inline after the name, which the
+# section parser truncates to a dangling fragment
+# ---------------------------------------------------------------------------
+def test_mask_composite_descriptions_are_not_truncated() -> None:
+    """``labels``/``levels`` descriptions start with their own first word, not mid-sentence."""
+    derived = derive_hparam_specs(MaskComposite)
+    assert derived.specs["labels"].description.startswith("One positive integer label")
+    assert derived.specs["levels"].description.startswith("One non-negative level")

@@ -1117,10 +1117,12 @@ class MaskComposite(Node):
 
         Parameters
         ----------
-        labels : one positive integer label per inbound mask, in connection order (default
-            ``[1, 2]``). Where masks overlap the largest label wins, so give the mask that should
-            stay visible on top (e.g. a defect on an object) the largest one.
-        levels : one non-negative level per inbound mask, in connection order (default
+        labels : list[int], optional
+            One positive integer label per inbound mask, in connection order (default
+            ``[1, 2]``). Where masks overlap the largest label wins, so give the mask that
+            should stay visible on top (e.g. a defect on an object) the largest one.
+        levels : list[float], optional
+            One non-negative level per inbound mask, in connection order (default
             ``[0.5, 1.0]``); where masks overlap the largest level wins.
         """
         labels = [1, 2] if labels is None else list(labels)

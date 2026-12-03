@@ -159,6 +159,12 @@ class TrainablePCA(PCA):
 
     TRAINABLE_BUFFERS = ("_components",)
 
+    # init_method is accepted and forwarded to super().__init__ so a pipeline config can
+    # still name it, but statistical_initialization always runs the same eigendecomposition
+    # regardless of its value: there is no second code path to switch to. A manifest hparam
+    # for it would document a choice that has no effect on the fit, so it must not be offered.
+    HPARAM_EXCLUDE = ("init_method",)
+
     def __init__(
         self,
         num_channels: int,
