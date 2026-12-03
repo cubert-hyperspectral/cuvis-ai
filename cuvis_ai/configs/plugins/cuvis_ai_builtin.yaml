@@ -290,13 +290,13 @@ capabilities:
       description: 'Boolean mask, same shape as `scores`: the pixels of the display map above `core_ratio` x `mask_threshold` on passing frames (equal to `decisions` with the default ratio 1): the confident core of the mask.'
   doc_summary: Zero a display map unless its per-frame top-k score exceeds a threshold (heatmap or mask).
   hparams:
-    threshold: {type: float, required: true, description: "``topk_frac`` alarm-map pixels exceeds it. Set it on the running session's own clean frames (the operating point drifts)."}
-    topk_frac: {type: float, default: 0.001, description: '0.1 %; ``k = max(1, ceil(topk_frac * n))``, the rule of ``cuvis_ai_core.node.metric_utils.topk_count`` that ``TwoStageBinaryDecider`` uses too.'}
-    mode: {type: str, default: heatmap, description: the binary ``scores > mask_threshold`` map instead. Both blank a non-passing frame.}
-    mask_threshold: {type: float, nullable: true, description: "``scores``; defaults to ``threshold``. Set it on the display map's own scale, e.g. to the highest pixel of the session's clean frames."}
-    log_scores: {type: bool, default: false, description: highest pixel (``pmax``) at INFO (read the server log during a session to find the clean band of both thresholds). Off in production.}
-    smooth_k: {type: int, default: 1, description: smoothing). Runtime-only state (not serialized); needs one frame per forward (a batch of several frames raises); ``reset()`` forgets the history (e.g. a new recording).}
-    core_ratio: {type: float, default: 1.0, description: 'on passing frames (default 1.0: the pixels of ``decisions``; must be >= 1, and above 1 the cutoff must not be negative). E.g. 1.3 keeps the confident part of a mark through a cut of the mask to the objects.'}
+    threshold: {type: float, required: true, description: alarm-score cutoff; a frame passes when the (smoothed) mean of its top ``topk_frac`` alarm-map pixels exceeds it. Set it on the running session's own clean frames (the operating point drifts).}
+    topk_frac: {type: float, default: 0.001, description: 'fraction of map pixels averaged into the per-frame score, ``0.001`` = top 0.1 %; ``k = max(1, ceil(topk_frac * n))``, the rule of ``cuvis_ai_core.node.metric_utils.topk_count`` that ``TwoStageBinaryDecider`` uses too.'}
+    mode: {type: str, default: heatmap, description: '``"heatmap"`` passes the display map through on a passing frame; ``"mask"`` emits the binary ``scores > mask_threshold`` map instead. Both blank a non-passing frame.'}
+    mask_threshold: {type: float, nullable: true, description: "per-pixel cutoff of ``decisions`` and, in ``mode=\"mask\"``, of the binary ``scores``; defaults to ``threshold``. Set it on the display map's own scale, e.g. to the highest pixel of the session's clean frames."}
+    log_scores: {type: bool, default: false, description: "log each frame's raw score, threshold, gate decision and the display map's highest pixel (``pmax``) at INFO (read the server log during a session to find the clean band of both thresholds). Off in production."}
+    smooth_k: {type: int, default: 1, description: gate on a rolling median of the last ``smooth_k`` frame scores (default 1 = no smoothing). Runtime-only state (not serialized); needs one frame per forward (a batch of several frames raises); ``reset()`` forgets the history (e.g. a new recording).}
+    core_ratio: {type: float, default: 1.0, description: 'the ``core`` output marks the pixels above ``core_ratio`` x ``mask_threshold`` on passing frames (default 1.0: the pixels of ``decisions``; must be >= 1, and above 1 the cutoff must not be negative). E.g. 1.3 keeps the confident part of a mark through a cut of the mask to the objects.'}
 - class_name: cuvis_ai.node.deciders.two_stage_decider.TwoStageBinaryDecider
   category: transform
   tags: [calibration, classification, numpy, postprocessing]
@@ -1909,10 +1909,10 @@ capabilities:
       description: Fixed-PCA projection, scaled to [0, 1] [B, H, W, K].
   doc_summary: Project cubes with a fixed PCA loaded from an ``.npz`` file; the projection is never refit.
   hparams:
-    projection_path: {type: str, required: true}
-    scale_to_unit: {type: bool, default: true}
-    clamp01: {type: bool, default: true}
-    input_global_minmax: {type: bool, default: true, description: (default True).}
+    projection_path: {type: str, required: true, description: path of the ``.npz`` file with the keys listed in the class docstring.}
+    scale_to_unit: {type: bool, default: true, description: apply the fixed scaling ``(p - lo) / (hi - lo)`` (default True).}
+    clamp01: {type: bool, default: true, description: 'clamp the projection to [0, 1] (default True).'}
+    input_global_minmax: {type: bool, default: true, description: 'min-max each cube to [0, 1] over all its values before projecting (default True).'}
     whiten: {type: bool, default: false}
     eps: {type: float, default: 1.0e-06}
 - class_name: cuvis_ai.node.dimensionality_reduction.TrainablePCA
@@ -3468,18 +3468,18 @@ capabilities:
       description: The angle in degrees on the stride grid [B, ceil(H / s), ceil(W / s), 1].
   doc_summary: Mark the pixels whose spectral angle to the frame's median spectrum exceeds a threshold.
   hparams:
-    min_angle_deg: {type: float, default: 6.0, description: (default 6.0).}
-    stride: {type: int, default: 4}
-    median_stride: {type: int, default: 8, description: '(default 8: 16 875 pixels of a 1000 x 1080 frame, plenty for a median).'}
+    min_angle_deg: {type: float, default: 6.0, description: 'smallest angle to the median spectrum that counts as an object, in degrees (default 6.0).'}
+    stride: {type: int, default: 4, description: grid step in pixels on which the angle is computed (default 4); 1 computes it on every pixel.}
+    median_stride: {type: int, default: 8, description: 'grid step of the pixels whose per-band median is the background spectrum (default 8: 16 875 pixels of a 1000 x 1080 frame, plenty for a median).'}
     threshold:
       type: enum
       default: fixed
       choices: [fixed, otsu]
-      description: of the angle map, clipped to ``[otsu_floor_deg, otsu_ceiling_deg]`` (defaults 3 / 12).
+      description: "``\"fixed\"`` (``min_angle_deg``, default) or ``\"otsu\"``: each frame's Otsu level of the angle map, clipped to ``[otsu_floor_deg, otsu_ceiling_deg]`` (defaults 3 / 12)."
     otsu_floor_deg: {type: float, default: 3.0}
     otsu_ceiling_deg: {type: float, default: 12.0}
-    fill: {type: bool, default: false, description: (default False).}
-    dilate_px: {type: int, default: 0}
+    fill: {type: bool, default: false, description: close 1-cell gaps (3 x 3) and fill the holes of the objects on the stride grid (default False).}
+    dilate_px: {type: int, default: 0, description: 'grow the full-size object mask by this many pixels (square window, default 0).'}
 - class_name: cuvis_ai.node.spectral_extractor.BBoxSpectralExtractor
   category: transform
   tags: [embedding, hyperspectral, numpy]
@@ -4781,8 +4781,8 @@ capabilities:
       description: 'Same shape: the blobs of `decisions` with at least `min_area` pixels (8-connected).'
   doc_summary: Drop the 8-connected blobs of a boolean mask [B, H, W, C] below ``min_area`` pixels.
   hparams:
-    min_area: {type: int, default: 250, description: keep every blob. Choose it below the smallest real object's blob (the object plus the score map's halo) and above the specks of the background.}
-    cell: {type: int, default: 4}
+    min_area: {type: int, default: 250, description: "smallest blob that is kept, in pixels (8-connected, default 250); ``0`` or ``1`` keep every blob. Choose it below the smallest real object's blob (the object plus the score map's halo) and above the specks of the background."}
+    cell: {type: int, default: 4, description: side of the cells the blobs are labelled on (default 4; ``1`` labels every pixel).}
 - class_name: cuvis_ai.node.mask_ops.MaskBlobGate
   category: transform
   tags: [mask, numpy, postprocessing]
@@ -4806,9 +4806,9 @@ capabilities:
       description: 'Same shape as `decisions`: its 8-connected blobs that hold at least `min_px` pixels of `mask` (with `invert`: fewer than `min_px`).'
   doc_summary: Keep the blobs of a boolean mask that hold enough pixels of a second (gating) mask.
   hparams:
-    min_px: {type: int, default: 16, description: 'blob). With a SpectralObjectMask as the gate, a blob on the empty background goes and a blob around an object (its halo included) stays.'}
-    cell: {type: int, default: 4}
-    invert: {type: bool, default: false, description: 'gating mask (default False). With ``min_px=1``, a mask before a cut as ``decisions`` and the mask after it as ``mask``, these are the marks the cut removed entirely; fused with the cut mask (``DecisionFusion("any")``) the cut trims marks but never deletes one.'}
+    min_px: {type: int, default: 16, description: 'pixels of the gating mask a blob needs to stay (default 16; ``0`` keeps every blob). With a SpectralObjectMask as the gate, a blob on the empty background goes and a blob around an object (its halo included) stays.'}
+    cell: {type: int, default: 4, description: side of the cells the blobs are labelled on (default 4; ``1`` labels every pixel).}
+    invert: {type: bool, default: false, description: 'keep the other blobs instead, those with fewer than ``min_px`` pixels of the gating mask (default False). With ``min_px=1``, a mask before a cut as ``decisions`` and the mask after it as ``mask``, these are the marks the cut removed entirely; fused with the cut mask (``DecisionFusion("any")``) the cut trims marks but never deletes one.'}
 - class_name: cuvis_ai.node.mask_ops.MaskPeakGate
   category: transform
   tags: [mask, numpy, postprocessing]
@@ -4837,8 +4837,8 @@ capabilities:
       description: 'Same shape as `decisions`: the blobs whose highest score reaches `ratio` times the highest score of the reference blob they lie in; blobs outside every reference blob stay.'
   doc_summary: Keep the blobs of a mask whose peak score reaches a share of their reference blob's peak.
   hparams:
-    ratio: {type: float, default: 0.8, description: "keeps every blob). After a cut of an anomaly mask to the objects, the piece holding the mark's peak stays and halo pieces on neighbouring objects, far below it, go."}
-    cell: {type: int, default: 4}
+    ratio: {type: float, default: 0.8, description: "share of the reference blob's peak a blob must reach to stay (default 0.8; ``0`` keeps every blob). After a cut of an anomaly mask to the objects, the piece holding the mark's peak stays and halo pieces on neighbouring objects, far below it, go."}
+    cell: {type: int, default: 4, description: side of the cells the blobs are labelled on (default 4; ``1`` labels every pixel).}
 - class_name: cuvis_ai.node.mask_ops.MaskBlobFilter
   category: transform
   tags: [hyperspectral, mask, numpy, postprocessing]
@@ -4862,11 +4862,11 @@ capabilities:
       description: 'Same shape: the blobs of `decisions` with at least `min_area` pixels that hold at least `min_object_px` pixels of non-background material.'
   doc_summary: Keep the blobs of a boolean mask that are large enough and lie on non-background material.
   hparams:
-    min_area: {type: int, default: 250}
-    min_object_px: {type: int, default: 16}
-    min_angle_deg: {type: float, default: 6.0, description: object (default 6.0).}
-    cell: {type: int, default: 4, description: reads each cell's first pixel (the stride-``cell`` grid of SpectralObjectMask).}
-    median_stride: {type: int, default: 8, description: (default 8).}
+    min_area: {type: int, default: 250, description: 'smallest blob that is kept, in pixels (default 250; 0 or 1 keep every size).'}
+    min_object_px: {type: int, default: 16, description: pixels of the blob that must be objects (default 16; 0 skips the test).}
+    min_angle_deg: {type: float, default: 6.0, description: spectral angle to the frame's median spectrum above which a pixel is an object (default 6.0).}
+    cell: {type: int, default: 4, description: the blobs are labelled on cells of cell x cell pixels (default 4) and the object test reads each cell's first pixel (the stride-``cell`` grid of SpectralObjectMask).}
+    median_stride: {type: int, default: 8, description: grid step of the pixels whose per-band median is the background spectrum (default 8).}
 - class_name: cuvis_ai.node.mask_ops.MaskComposite
   category: transform
   tags: [mask, onnx, torch]
@@ -4916,8 +4916,8 @@ capabilities:
       description: 'scores x (1 - weight x the eroded mask): unchanged outside the mask and within `erode_px` of its edge, scaled by 1 - weight inside.'
   doc_summary: Down-weight a score map [B, H, W, 1] inside a boolean mask shrunk by ``erode_px``.
   hparams:
-    weight: {type: float, default: 1.0, description: '1.0: set to zero; 0.0 leaves the map unchanged).'}
-    erode_px: {type: int, default: 4, description: so that an object touching a masked one keeps its score near the shared edge. The image border does not shrink the mask.}
+    weight: {type: float, default: 1.0, description: 'how much of the score is removed inside the eroded mask, in ``[0, 1]`` (default 1.0: set to zero; 0.0 leaves the map unchanged).'}
+    erode_px: {type: int, default: 4, description: 'margin in pixels by which the mask is shrunk first (square erosion, default 4), so that an object touching a masked one keeps its score near the shared edge. The image border does not shrink the mask.'}
 - class_name: cuvis_ai.node.spectral_extractor.SignaturesToReferences
   category: transform
   tags: [classification, hyperspectral, onnx]
@@ -5073,7 +5073,7 @@ capabilities:
       description: The grid [B, ceil(H / stride), ceil(W / stride), C], starting at pixel 0.
   doc_summary: 'Keep every ``stride``-th pixel of a cube in both spatial axes: ``cube[:, ::s, ::s, :]``.'
   hparams:
-    stride: {type: int, default: 4}
+    stride: {type: int, default: 4, description: keep every ``stride``-th row and column (>= 1; 1 passes the cube through).}
 - class_name: cuvis_ai.node.spatial.ScoreUpsample
   category: transform
   tags: [anomaly, onnx, postprocessing, torch]
@@ -5097,7 +5097,7 @@ capabilities:
       description: The map resized to [B, H, W, C] (align_corners=False).
   doc_summary: Resize a score map [B, h, w, C] to the height and width of a reference tensor.
   hparams:
-    mode: {type: str, default: bilinear}
+    mode: {type: str, default: bilinear, description: '``"bilinear"`` (default), ``"bicubic"`` or ``"nearest"`` interpolation.'}
 - class_name: cuvis_ai.node.spatial.ScoreMapSmoothing
   category: transform
   tags: [anomaly, onnx, postprocessing, torch]
@@ -5116,7 +5116,7 @@ capabilities:
       description: 'Same shape: each channel convolved with a normalised Gaussian of `sigma_px` (radius round(4 sigma), mirrored border).'
   doc_summary: Smooth a score map [B, H, W, C] with a Gaussian of ``sigma_px`` pixels.
   hparams:
-    sigma_px: {type: float, default: 8.0, description: "through. The kernel spans round(4 sigma) pixels on each side and is applied separably; the border is mirrored (OpenCV's BORDER_REFLECT_101), or repeated when the map is narrower than the kernel."}
+    sigma_px: {type: float, default: 8.0, description: "the Gaussian's standard deviation in pixels (default 8.0); ``0`` passes the map through. The kernel spans round(4 sigma) pixels on each side and is applied separably; the border is mirrored (OpenCV's BORDER_REFLECT_101), or repeated when the map is narrower than the kernel."}
 - class_name: cuvis_ai.node.tiling.ImageTiler
   category: transform
   tags: [batched, differentiable, image, onnx, preprocessing, torch]
