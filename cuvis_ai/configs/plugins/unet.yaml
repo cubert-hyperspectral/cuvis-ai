@@ -13,7 +13,7 @@ package_name: "cuvis-ai-unet"
 capabilities:
 - class_name: cuvis_ai_unet.node.dynunet.DynUNet
   category: model
-  tags: [differentiable, hyperspectral, inference, learnable, segmentation, torch]
+  tags: [differentiable, hyperspectral, inference, learnable, onnx, segmentation, torch]
   icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#4E7BD4\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <circle cx=\"14\" cy=\"20\" r=\"3\"/>\n  <circle cx=\"14\" cy=\"32\" r=\"3\"/>\n  <circle cx=\"14\" cy=\"44\" r=\"3\"/>\n  <circle cx=\"32\" cy=\"16\" r=\"3\"/>\n  <circle cx=\"32\" cy=\"32\" r=\"3\"/>\n  <circle cx=\"32\" cy=\"48\" r=\"3\"/>\n  <circle cx=\"50\" cy=\"26\" r=\"3\"/>\n  <circle cx=\"50\" cy=\"38\" r=\"3\"/>\n  <path d=\"M17 20l12-4M17 32l12-16M17 44l12-28\"/>\n  <path d=\"M17 20l12 12M17 32l12 0M17 44l12-12\"/>\n  <path d=\"M17 20l12 28M17 32l12 16M17 44l12 4\"/>\n  <path d=\"M35 16l12 10M35 32l12-6M35 48l12-22\"/>\n  <path d=\"M35 16l12 22M35 32l12 6M35 48l12-10\"/>\n</svg>\n"
   input_specs:
     data:
@@ -28,6 +28,28 @@ capabilities:
       optional: false
       description: Per-pixel class logits [B, H, W, num_classes]
   doc_summary: Configurable U-Net for hyperspectral segmentation (2D / factorised 2.5D / 3D).
+  hparams:
+    mode:
+      type: enum
+      required: true
+      choices: [2d, 2p5d, 3d]
+    in_channels: {type: int, required: true}
+    num_classes: {type: int, required: true}
+    features:
+      type: int
+      list: true
+      default: [32, 64, 128, 256]
+    strides: {type: json, nullable: true}
+    kernel_size: {type: int, default: 3}
+    skip:
+      type: enum
+      default: project
+      choices: [none, identity, project]
+    spectral_downsample: {type: bool, default: false}
+    tile_size: {type: json, nullable: true}
+    tile_overlap: {type: float, default: 0.5}
+    tile_gaussian: {type: bool, default: true}
+    tile_batch: {type: int, default: 1}
 - class_name: cuvis_ai_unet.node.losses.DiceLoss
   category: loss
   tags: [differentiable, segmentation, torch, training]
@@ -50,6 +72,11 @@ capabilities:
       optional: false
       description: Scalar loss value
   doc_summary: Soft Dice loss over the DynUNet logits.
+  hparams:
+    weight: {type: float, default: 1.0}
+    ignore_index: {type: int, nullable: true}
+    include_background: {type: bool, default: true}
+    eps: {type: float, default: 1.0e-06}
 - class_name: cuvis_ai_unet.node.losses.CrossEntropyLoss
   category: loss
   tags: [differentiable, segmentation, torch, training]
@@ -72,6 +99,10 @@ capabilities:
       optional: false
       description: Scalar loss value
   doc_summary: Pixel-wise cross-entropy over the DynUNet logits (multiclass, ``K >= 2``).
+  hparams:
+    weight: {type: float, default: 1.0}
+    class_weights: {type: float, list: true, nullable: true}
+    ignore_index: {type: int, default: -100}
 - class_name: cuvis_ai_unet.node.losses.OHEMCrossEntropyLoss
   category: loss
   tags: [differentiable, segmentation, torch, training]
@@ -94,6 +125,11 @@ capabilities:
       optional: false
       description: Scalar loss value
   doc_summary: Cross-entropy with online hard-example mining (OHEM) on the background.
+  hparams:
+    weight: {type: float, default: 1.0}
+    ratio: {type: float, default: 3.0}
+    min_kept: {type: int, default: 4096}
+    ignore_index: {type: int, default: -100}
 - class_name: cuvis_ai_unet.node.seg_metrics.SegMetrics
   category: metric
   tags: [evaluation, segmentation]
@@ -116,6 +152,7 @@ capabilities:
       optional: false
       description: list[Metric]
   doc_summary: Foreground IoU / Dice / pixel-accuracy over per-pixel class logits.
+  hparams: {}
 - class_name: cuvis_ai_unet.node.scoring.SegmentationAnomalyScore
   category: transform
   tags: [evaluation, segmentation, torch]
@@ -148,3 +185,5 @@ capabilities:
       optional: true
       description: Boolean foreground mask [B, H, W, 1] (only when targets connected)
   doc_summary: Adapt segmentation logits to anomaly-detection score maps + a per-image score.
+  hparams:
+    top_frac: {type: float, default: 0.001}

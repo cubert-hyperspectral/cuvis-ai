@@ -35,3 +35,14 @@ capabilities:
       optional: false
       description: 'Image-level score [B]: mean of the top topk_frac pixels of `scores`.'
   doc_summary: EfficientAD student-teacher + autoencoder anomaly map and image score of an RGB frame.
+  hparams:
+    image_size: {type: json, default: 256, description: to it. anomalib's default is 256; the weights must have been trained at this size.}
+    teacher_out_channels: {type: int, default: 384}
+    model_size: {type: str, default: small}
+    padding: {type: bool, default: false}
+    pad_maps: {type: bool, default: true, description: default True).}
+    topk_frac: {type: float, default: 0.001}
+    autocast_dtype: {type: str, nullable: true, description: 'EfficientAD model under CUDA autocast (tensor cores). Applied on CUDA inputs only; the outputs stay float32. The numerics change slightly, so re-validate and re-calibrate a pipeline first.'}
+    tf32: {type: bool, default: false, description: "accumulation; the convolutions use TF32 by PyTorch's default already), set around the forward and restored afterwards. CUDA inputs only; ignored when ``autocast_dtype`` is set."}
+    backend: {type: str, default: torch, description: "engine compiled from the same model and weights instead (CUDA only). Its precision follows the options above: ``autocast_dtype=\"float16\"`` -> fp16 engine, ``tf32`` -> TF32 engine, neither -> IEEE float32 engine (TF32 off; PyTorch's float32 node runs its convolutions in TF32 by default). Engines are specific to one GPU, TensorRT version and set of weights; build them once per machine before the first run: ``python -m cuvis_ai_efficientad.trt_engine build-pipeline <pipeline.yaml>``. Needs the ``tensorrt`` package (the plugin's ``tensorrt`` extra); ``bfloat16`` is not offered."}
+    engine_dir: {type: str, nullable: true, description: ':func:`cuvis_ai_efficientad.trt_engine.default_engine_dir`). Engine file names carry the precision, a fingerprint of the weights, the input size, the GPU and the TensorRT version, so one directory can serve several machines and pipelines.'}

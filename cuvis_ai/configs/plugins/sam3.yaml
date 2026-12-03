@@ -57,6 +57,14 @@ capabilities:
       optional: false
       description: UTF-8 JSON bytes of the cumulative category-id-to-text mapping, for example {"1":"person","2":"car"}.
   doc_summary: SAM3 streaming propagation with a text/concept prompt.
+  hparams:
+    checkpoint_path: {type: str, nullable: true}
+    compile_model: {type: bool, default: false}
+    score_threshold_detection: {type: float, default: 0.5}
+    new_det_thresh: {type: float, default: 0.7}
+    det_nms_thresh: {type: float, default: 0.1}
+    overlap_suppress_thresh: {type: float, default: 0.7}
+    max_tracker_states: {type: int, default: 5}
 - class_name: cuvis_ai_sam3.node.SAM31TextPropagation
   category: model
   tags: [batched, inference, learnable, mask, rgb, segmentation, stateful, text, torch, tracking, video]
@@ -104,6 +112,14 @@ capabilities:
       optional: false
       description: UTF-8 JSON bytes of the cumulative category-id-to-text mapping, for example {"1":"person","2":"car"}.
   doc_summary: Track the objects a text prompt names across RGB frames with SAM 3.1 Object Multiplex.
+  hparams:
+    checkpoint_path: {type: str, nullable: true, description: Local ``sam3.1_multiplex.pt``. ``None`` takes the registered weights ``weight_name`` names.}
+    weight_name: {type: str, default: sam3.1, description: 'Registry name of the checkpoint. Set it in the pipeline: a host application provisions the row it names, and for a node that leaves it out the default row of the group, which is the SAM 3 checkpoint. ``checkpoint_path`` wins over it.'}
+    score_threshold_detection: {type: float, default: 0.4, description: Lowest detection score that counts as a detection of the prompt.}
+    new_det_thresh: {type: float, default: 0.65, description: Lowest detection score that opens a new track.}
+    det_nms_thresh: {type: float, default: 0.1, description: 'Overlap above which the weaker of two detections is dropped, measured as the intersection over the smaller of the two masks (not IoU): a mask nested in another overlaps it fully.'}
+    overlap_suppress_thresh: {type: float, default: 0.7, description: Overlap above which the more recently occluded of two tracks is hidden.}
+    max_num_objects: {type: int, default: 64, description: Most objects tracked in one stream. A bucket of sixteen costs the same whether it is full or not; each further bucket in use adds time and memory.}
 - class_name: cuvis_ai_sam3.node.SAM3BboxPropagation
   category: model
   tags: [batched, bbox, inference, learnable, mask, rgb, segmentation, stateful, torch, tracking, video]
@@ -141,6 +157,14 @@ capabilities:
       optional: false
       description: ''
   doc_summary: SAM3 streaming propagation with runtime bbox prompts.
+  hparams:
+    checkpoint_path: {type: str, nullable: true}
+    compile_model: {type: bool, default: false}
+    score_threshold_detection: {type: float, default: 0.5}
+    new_det_thresh: {type: float, default: 0.7}
+    det_nms_thresh: {type: float, default: 0.1}
+    overlap_suppress_thresh: {type: float, default: 0.7}
+    max_tracker_states: {type: int, default: 5}
 - class_name: cuvis_ai_sam3.node.SAM3PointPropagation
   category: model
   tags: [batched, inference, keypoints, learnable, mask, rgb, segmentation, stateful, torch, tracking, video]
@@ -173,6 +197,17 @@ capabilities:
       optional: false
       description: ''
   doc_summary: SAM3 streaming propagation with a point prompt.
+  hparams:
+    prompt_points: {type: json, required: true}
+    prompt_point_labels: {type: int, list: true, required: true}
+    prompt_obj_id: {type: int, required: true}
+    checkpoint_path: {type: str, nullable: true}
+    compile_model: {type: bool, default: false}
+    score_threshold_detection: {type: float, default: 0.5}
+    new_det_thresh: {type: float, default: 0.7}
+    det_nms_thresh: {type: float, default: 0.1}
+    overlap_suppress_thresh: {type: float, default: 0.7}
+    max_tracker_states: {type: int, default: 5}
 - class_name: cuvis_ai_sam3.node.SAM3MaskPropagation
   category: model
   tags: [batched, inference, learnable, mask, rgb, segmentation, stateful, torch, tracking, video]
@@ -215,6 +250,14 @@ capabilities:
       optional: false
       description: ''
   doc_summary: SAM3 streaming propagation with runtime label-map prompts.
+  hparams:
+    checkpoint_path: {type: str, nullable: true}
+    compile_model: {type: bool, default: false}
+    score_threshold_detection: {type: float, default: 0.5}
+    new_det_thresh: {type: float, default: 0.7}
+    det_nms_thresh: {type: float, default: 0.1}
+    overlap_suppress_thresh: {type: float, default: 0.7}
+    max_tracker_states: {type: int, default: 5}
 - class_name: cuvis_ai_sam3.node.SAM3SegmentEverything
   category: model
   tags: [batched, image, inference, learnable, mask, rgb, segmentation, torch]
@@ -247,6 +290,23 @@ capabilities:
       optional: false
       description: ''
   doc_summary: Segment everything on one RGB frame using SAM3 point-grid prompting.
+  hparams:
+    checkpoint_path: {type: str, nullable: true, description: Optional SAM3 image-model checkpoint path.}
+    device: {type: str, nullable: true, description: 'Torch device override; defaults to cuda when available, else cpu.'}
+    compile_model: {type: bool, default: false, description: Whether to ``torch.compile`` the image model.}
+    points_per_side: {type: int, default: 32}
+    points_per_batch: {type: int, default: 64}
+    pred_iou_thresh: {type: float, default: 0.8}
+    stability_score_thresh: {type: float, default: 0.95}
+    stability_score_offset: {type: float, default: 1.0}
+    mask_threshold: {type: float, default: 0.0}
+    box_nms_thresh: {type: float, default: 0.7}
+    crop_n_layers: {type: int, default: 0}
+    crop_nms_thresh: {type: float, default: 0.7}
+    crop_overlap_ratio: {type: float, default: 0.3413333333333333}
+    crop_n_points_downscale_factor: {type: int, default: 1}
+    min_mask_region_area: {type: int, default: 0}
+    multimask_output: {type: bool, default: true}
 - class_name: cuvis_ai_sam3.node.SAM3PointExpansion
   category: model
   tags: [batched, image, inference, keypoints, learnable, mask, rgb, segmentation, torch]
@@ -284,6 +344,13 @@ capabilities:
       optional: false
       description: ''
   doc_summary: Expand positive/negative click points into one object mask on a single frame.
+  hparams:
+    checkpoint_path: {type: str, nullable: true, description: Optional SAM3 image-model checkpoint path.}
+    device: {type: str, nullable: true, description: 'Torch device override; defaults to cuda when available, else cpu.'}
+    compile_model: {type: bool, default: false, description: Whether to ``torch.compile`` the image model.}
+    prompt_obj_id: {type: int, default: 1, description: Object id written into the output label map (> 0).}
+    multimask_output: {type: bool, default: true, description: Request up to 3 candidate masks on a single positive click and keep the highest-scoring one.}
+    mask_threshold: {type: float, default: 0.0, description: Logit threshold for binarizing the predicted mask.}
 weights:
 - name: sam3
   display_name: SAM3

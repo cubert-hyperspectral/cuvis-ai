@@ -37,6 +37,9 @@ capabilities:
       optional: false
       description: Original image [H, W] per sample before preprocessing
   doc_summary: Convert RGB images to stride-aligned channel-first tensors for YOLO.
+  hparams:
+    stride: {type: int, default: 32, description: Stride multiple used by the paired YOLO backbone (default 32). Pass ``YOLO26Detection(...).stride`` to keep the two nodes in sync.}
+    imgsz: {type: int, nullable: true, description: "Long side of the model input in pixels, the ``imgsz`` of an ultralytics predict call (640 by default there). The image is scaled so its long side equals ``imgsz`` and the short side is padded up to the next stride multiple, the rectangle ultralytics' LetterBox produces with ``auto=True``. A value that is not a multiple of ``stride`` is rounded up to the next multiple, as ultralytics' ``check_imgsz`` does, so the long side is never padded and ``YOLOPostprocess`` rebuilds the same gain the resize used. ``None`` (the default) keeps the image at its own resolution and only pads it to the stride multiple."}
 - class_name: cuvis_ai_ultralytics.node.YOLO26Detection
   category: model
   tags: [batched, bbox, detection, image, inference, learnable, rgb, torch]
@@ -54,6 +57,9 @@ capabilities:
       optional: false
       description: Raw YOLO prediction tensor
   doc_summary: Run YOLO26 raw tensor inference on a stride-aligned CHW RGB batch.
+  hparams:
+    model_path: {type: str, default: yolo26n.pt, description: YOLO weight file or model ID (e.g. ``"yolo26n.pt"``).}
+    half_precision: {type: bool, default: false, description: Cast model weights and input to FP16 before inference.}
 - class_name: cuvis_ai_ultralytics.node.YOLOPostprocess
   category: transform
   tags: [bbox, detection, postprocessing, torch]
@@ -91,3 +97,9 @@ capabilities:
       optional: false
       description: Scores [B, N]
   doc_summary: Ultralytics NMS + box scaling postprocess for YOLO raw tensors.
+  hparams:
+    confidence_threshold: {type: float, default: 0.5}
+    iou_threshold: {type: float, default: 0.7}
+    max_detections: {type: int, default: 300}
+    agnostic_nms: {type: bool, default: false}
+    classes: {type: int, list: true, nullable: true}

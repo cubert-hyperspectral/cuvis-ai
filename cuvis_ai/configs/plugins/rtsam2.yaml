@@ -50,6 +50,9 @@ capabilities:
       optional: false
       description: ''
   doc_summary: RTSAM2 propagation with runtime bbox prompts.
+  hparams:
+    model_type: {type: str, default: efficienttam}
+    model_dir: {type: str, nullable: true}
 - class_name: cuvis_ai_rtsam2.node.rtsam2_streaming_propagation.RTSAM2MaskPropagation
   category: model
   tags: [batched, inference, learnable, mask, rgb, segmentation, stateful, torch, tracking, video]
@@ -87,6 +90,9 @@ capabilities:
       optional: false
       description: ''
   doc_summary: RTSAM2 propagation with runtime label-map prompts.
+  hparams:
+    model_type: {type: str, default: efficienttam}
+    model_dir: {type: str, nullable: true}
 - class_name: cuvis_ai_rtsam2.node.rtsam2_point_expansion.RTSAM2PointExpansion
   category: model
   tags: [batched, image, inference, keypoints, learnable, mask, rgb, segmentation, torch]
@@ -124,6 +130,10 @@ capabilities:
       optional: false
       description: ''
   doc_summary: Expand positive/negative click points into one object mask on a single frame.
+  hparams:
+    model_type: {type: str, default: efficienttam, description: 'Model variant or family alias (``efficienttam`` resolves to ``efficienttam_s``, ``sam2`` to ``sam2.1_hiera_t``).'}
+    model_dir: {type: str, nullable: true, description: Optional directory holding the checkpoint file.}
+    prompt_obj_id: {type: int, default: 1, description: Object id written into the output label map (integer > 0).}
 weights:
 - name: efficienttam_s
   display_name: RTSAM (EfficientTAM small)

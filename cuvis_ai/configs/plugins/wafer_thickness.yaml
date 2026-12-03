@@ -31,6 +31,14 @@ capabilities:
       optional: false
       description: Wafer mask [B, H, W]; non-zero = wafer.
   doc_summary: Segment a wafer from a flat background by spectral contrast.
+  hparams:
+    wl_min: {type: float, default: 450.0}
+    wl_max: {type: float, default: 880.0}
+    open_px: {type: int, default: 3}
+    close_px: {type: int, default: 7}
+    erode_px: {type: int, default: 10}
+    min_area_frac: {type: float, default: 0.03}
+    backend: {type: str, default: torch}
 - class_name: cuvis_ai_wafer_thickness.node.wafer_thickness.WaferThickness
   category: transform
   tags: [hyperspectral, numpy, regression, torch]
@@ -63,3 +71,12 @@ capabilities:
       optional: false
       description: Std of per-order thickness estimates [B, H, W] in nm (lower is better; 0 for a single order); NaN outside mask.
   doc_summary: Per-pixel film thickness [nm] from interference-order peak positions.
+  hparams:
+    orders: {type: json, required: true}
+    refractive_model: {type: str, default: sellmeier}
+    n_constant: {type: float, default: 1.46}
+    theta_air_deg: {type: float, default: 5.0}
+    sg_window: {type: int, default: 7}
+    sg_polyorder: {type: int, default: 2}
+    median_size: {type: int, default: 5}
+    backend: {type: str, default: torch}
