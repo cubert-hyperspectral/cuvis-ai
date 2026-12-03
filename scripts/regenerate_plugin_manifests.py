@@ -66,10 +66,14 @@ def read_pin(manifest_path: Path) -> Pin | None:
     """Return the pinned release of a manifest, or None when no plugin environment applies.
 
     None for a manifest with a local ``path`` source, for one without a node entry, and for
-    this repository's own manifests.
+    this repository's own manifests. A git manifest may leave ``package_name`` out: the
+    package is then called like the plugin.
     """
     document = yaml.safe_load(manifest_path.read_text(encoding="utf-8")) or {}
-    package, repo, tag = (document.get(key) for key in ("package_name", "repo", "tag"))
+    if document.get("path"):
+        return None  # a local source, also while the release it stands in for is still named
+    repo, tag = document.get("repo"), document.get("tag")
+    package = document.get("package_name") or document.get("name")
     if not (package and repo and tag) or package == _OWN_PACKAGE:
         return None
     capabilities = document.get("capabilities") or []
@@ -112,10 +116,13 @@ def _environment_python(environment: Path) -> Path:
 
 
 def _regenerate(pin: Pin, *, core: str, envs_dir: Path, python: str, check: bool) -> bool:
-    """Build the plugin's environment and run emit_metadata in it; False when a step fails."""
-    environment = envs_dir / pin.name
-    if environment.exists():
-        shutil.rmtree(environment)
+    """Build the plugin's environment and run emit_metadata in it; False when a step fails.
+
+    The environment sits in a folder this call makes and removes again, so nothing that was
+    in ``envs_dir`` before is touched and two runs at once never share an environment.
+    """
+    workspace = Path(tempfile.mkdtemp(prefix=f"{pin.name}-", dir=envs_dir))
+    environment = workspace / "env"
     interpreter = _environment_python(environment)
     emit = [str(interpreter), "-m", "scripts.emit_metadata", "--strict"]
     if check:
@@ -137,10 +144,10 @@ def _regenerate(pin: Pin, *, core: str, envs_dir: Path, python: str, check: bool
     ]
     # CPU wheels of torch: the node classes are only imported and read, never run.
     env = {**os.environ, "UV_TORCH_BACKEND": "cpu"}
-    for step in steps:
-        if subprocess.run(step, env=env, check=False).returncode != 0:
-            return False
-    return True
+    try:
+        return all(subprocess.run(step, env=env, check=False).returncode == 0 for step in steps)
+    finally:
+        shutil.rmtree(workspace, ignore_errors=True)
 
 
 @click.command(name="regenerate-plugin-manifests")

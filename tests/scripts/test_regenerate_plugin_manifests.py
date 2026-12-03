@@ -58,6 +58,17 @@ def test_read_pin_of_a_git_sourced_node_manifest(tmp_path):
     [
         ("local", {"name": "local", "path": "../somewhere", "capabilities": [_NODE]}),
         (
+            "local_override",
+            {
+                "name": "local_override",
+                "path": "../somewhere",
+                "package_name": "cuvis-ai-local-override",
+                "repo": "https://example.invalid/x.git",
+                "tag": "v1.0.0",
+                "capabilities": [_NODE],
+            },
+        ),
+        (
             "data_only",
             {
                 "name": "data_only",
@@ -78,10 +89,18 @@ def test_read_pin_of_a_git_sourced_node_manifest(tmp_path):
             },
         ),
     ],
-    ids=["path source", "data modules only", "this repository"],
+    ids=["path source", "path next to a release", "data modules only", "this repository"],
 )
 def test_read_pin_leaves_out_what_no_plugin_environment_can_regenerate(tmp_path, stem, document):
     assert helper.read_pin(_write(tmp_path, stem, **document)) is None
+
+
+def test_read_pin_takes_the_logical_name_for_a_manifest_without_a_package_name(tmp_path):
+    """A git manifest may leave ``package_name`` out; the package is then called like the plugin."""
+    pin = helper.read_pin(_git_manifest(tmp_path, "sam3", package_name=None))
+    assert pin is not None
+    assert pin.package == "sam3"
+    assert pin.requirement.startswith("sam3 @ git+")
 
 
 def test_external_node_manifests_are_sorted_by_file_name(tmp_path):
@@ -177,7 +196,10 @@ def test_one_environment_per_plugin_with_the_plugin_at_its_tag(monkeypatch, tmp_
     commands = [command for command, _ in recorder.calls]
     assert len(commands) == 6  # per plugin: environment, install, emit_metadata
     venv, install, emit = commands[:3]
-    assert venv[:2] == ["uv", "venv"] and str(tmp_path / "envs" / "alpha") in venv
+    assert venv[:2] == ["uv", "venv"]
+    environment = Path(venv[-1])
+    assert environment.parent.parent == tmp_path / "envs"
+    assert environment.parent.name.startswith("alpha-")
     assert install[:3] == ["uv", "pip", "install"]
     assert (
         "cuvis-ai-alpha @ git+https://github.com/cubert-hyperspectral/cuvis-ai-alpha.git@v1.2.3"
@@ -225,3 +247,31 @@ def test_drift_fails_the_run(monkeypatch, tmp_path):
 
     assert result.exit_code == 1
     assert "0 of 2" in result.output
+
+
+def test_a_folder_that_was_there_before_is_left_alone(monkeypatch, tmp_path):
+    """The environments folder may hold anything, a checkout named like a plugin included."""
+    theirs = tmp_path / "envs" / "alpha"
+    theirs.mkdir(parents=True)
+    (theirs / "work.txt").write_text("not ours", encoding="utf-8")
+
+    result, _, _ = _run(monkeypatch, tmp_path, "--check")
+
+    assert result.exit_code == 0, result.output
+    assert (theirs / "work.txt").read_text(encoding="utf-8") == "not ours"
+    assert [path.name for path in (tmp_path / "envs").iterdir()] == ["alpha"]
+
+
+def test_every_run_builds_its_own_environment_and_removes_it(monkeypatch, tmp_path):
+    """Two runs at once must not share an environment, and none is left behind."""
+    result, recorder, _ = _run(monkeypatch, tmp_path, fail_when="cuvis-ai-zeta @")
+    first = [command[-1] for command, _ in recorder.calls if command[:2] == ["uv", "venv"]]
+
+    monkeypatch.undo()
+    (tmp_path / "second").mkdir()
+    again, second_recorder, _ = _run(monkeypatch, tmp_path / "second")
+    second = [command[-1] for command, _ in second_recorder.calls if command[:2] == ["uv", "venv"]]
+
+    assert result.exit_code == 1 and again.exit_code == 0
+    assert len(set(first)) == 2 and set(first).isdisjoint(second)
+    assert list((tmp_path / "envs").iterdir()) == []
