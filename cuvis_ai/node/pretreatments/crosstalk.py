@@ -90,6 +90,10 @@ class BandCrosstalkCorrector(Node):
         )
     }
 
+    # input_channels: enforced by `if int(input_channels) < 1: raise ValueError(...)`
+    # below.
+    HPARAM_SPECS = {"input_channels": {"min": 1}}
+
     def __init__(
         self,
         input_channels: int,

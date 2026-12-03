@@ -155,6 +155,21 @@ class LearnableChannelMixer(Node):
         ),
     }
 
+    # init_method: the chosen weight start, mirrored for the manifest form.
+    HPARAM_SPECS = {
+        "init_method": {
+            "description": "How the weights start: 'xavier' (Xavier/Glorot uniform), "
+            "'kaiming' (Kaiming/He uniform), 'pca' (from PCA components, needs the "
+            "statistical initialization) or 'zeros' (weights and bias at zero)."
+        },
+        "reduction_scheme": {
+            "description": "Channel counts of a gradual reduction, one layer per step: "
+            "[61, 16, 8, 3] builds three layers (61 to 16, 16 to 8, 8 to 3). It has to "
+            "start with input_channels and end with output_channels. None reduces in a "
+            "single layer."
+        },
+    }
+
     def __init__(
         self,
         input_channels: int,
@@ -530,6 +545,12 @@ class ConcreteChannelMixer(Node):
             description="Current selection weights [C_out, C_in].",
         ),
     }
+
+    # output_channels/input_channels: enforced by `if self.output_channels <= 0: raise
+    # ValueError(...)` and `if self.input_channels <= 0: raise ValueError(...)` below.
+    # tau_start/tau_end have an exclusive float lower bound (`<= 0.0` raises), not
+    # representable.
+    HPARAM_SPECS = {"output_channels": {"min": 1}, "input_channels": {"min": 1}}
 
     def __init__(
         self,

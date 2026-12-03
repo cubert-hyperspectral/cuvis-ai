@@ -131,6 +131,21 @@ class BlobDetector(Node):
         ),
     }
 
+    # brightness/threshold_method/connectivity: enforced by `if brightness not in (...)`,
+    # `if threshold_method not in (...)` and `if connectivity not in (4, 8)` below.
+    # threshold: enforced by `if not (0.0 <= threshold <= 1.0)` below.
+    # min_area: enforced by `if min_area < 1` below.
+    # keep_largest: enforced on the non-null value by `if keep_largest is not None and
+    # int(keep_largest) < 1` below.
+    HPARAM_SPECS = {
+        "brightness": {"choices": ["band_mean", "max", "index"]},
+        "threshold_method": {"choices": ["otsu", "quantile", "fixed"]},
+        "threshold": {"min": 0.0, "max": 1.0},
+        "connectivity": {"choices": [4, 8]},
+        "min_area": {"min": 1},
+        "keep_largest": {"min": 1},
+    }
+
     def __init__(
         self,
         brightness: str = "band_mean",

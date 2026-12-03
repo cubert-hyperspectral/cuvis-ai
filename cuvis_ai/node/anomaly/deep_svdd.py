@@ -118,7 +118,8 @@ class DeepSVDDProjection(Node):
     }
 
     # Enforced by the else branch of _build_network below, which raises on anything else.
-    HPARAM_SPECS = {"kernel": {"choices": ["linear", "rbf"]}}
+    # in_channels: enforced by `if in_channels <= 0: raise ValueError(...)` below.
+    HPARAM_SPECS = {"kernel": {"choices": ["linear", "rbf"]}, "in_channels": {"min": 1}}
 
     def __init__(
         self,
@@ -252,10 +253,11 @@ class DeepSVDDCenterTracker(Node):
 
     TRAINABLE_BUFFERS = ("_tracked_center",)
 
-    # Enforced by `if not (0.0 < alpha <= 1.0): raise ValueError(...)` below. The lower
-    # bound is open (0.0 itself is refused) and HparamSpec only carries inclusive bounds,
-    # so no `min` is set here; only the inclusive upper bound is representable.
-    HPARAM_SPECS = {"alpha": {"max": 1.0}}
+    # alpha: enforced by `if not (0.0 < alpha <= 1.0): raise ValueError(...)` below. The
+    # lower bound is open (0.0 itself is refused) and HparamSpec only carries inclusive
+    # bounds, so no `min` is set here; only the inclusive upper bound is representable.
+    # rep_dim: enforced by `if rep_dim <= 0: raise ValueError(...)` below.
+    HPARAM_SPECS = {"alpha": {"max": 1.0}, "rep_dim": {"min": 1}}
 
     INPUT_SPECS = {
         "embeddings": PortSpec(

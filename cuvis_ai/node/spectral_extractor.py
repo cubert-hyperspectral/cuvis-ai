@@ -99,6 +99,19 @@ class BBoxSpectralExtractor(Node):
         ),
     }
 
+    # center_crop_scale: enforced by `if not (0.0 < center_crop_scale <= 1.0)` below; the
+    # lower bound is exclusive and not representable, only the inclusive upper bound is.
+    # min_crop_pixels: enforced by `if min_crop_pixels < 1: raise ValueError(...)` below.
+    # trim_fraction: enforced by `if not (0.0 <= trim_fraction < 0.5)` below; the upper
+    # bound is exclusive and not representable, only the inclusive lower bound is.
+    # aggregation: enforced by `if aggregation not in ("median", "mean")` below.
+    HPARAM_SPECS = {
+        "center_crop_scale": {"max": 1.0},
+        "min_crop_pixels": {"min": 1},
+        "trim_fraction": {"min": 0.0},
+        "aggregation": {"choices": ["median", "mean"]},
+    }
+
     def __init__(
         self,
         center_crop_scale: float = 0.65,
@@ -290,6 +303,17 @@ class SpectralSignatureExtractor(Node):
         ),
     }
 
+    # trim_fraction: enforced by `if not (0.0 <= trim_fraction < 0.5)` below; the upper
+    # bound is exclusive and not representable, only the inclusive lower bound is.
+    # min_mask_pixels: enforced by `if min_mask_pixels < 1: raise ValueError(...)` below.
+    # zero_norm_threshold: enforced by `if zero_norm_threshold < 0.0: raise
+    # ValueError(...)` below.
+    HPARAM_SPECS = {
+        "trim_fraction": {"min": 0.0},
+        "min_mask_pixels": {"min": 1},
+        "zero_norm_threshold": {"min": 0.0},
+    }
+
     def __init__(
         self,
         trim_fraction: float = 0.1,
@@ -472,6 +496,10 @@ class SignaturesToReferences(Node):
             description="Reference spectra [N, 1, 1, C] for SpectralAngleMapper.",
         ),
     }
+
+    # normalize: enforced on the non-null value by `if normalize not in (None,
+    # "unit_mean", "l2")` below; None is the nullable sentinel, not a string choice.
+    HPARAM_SPECS = {"normalize": {"choices": ["unit_mean", "l2"]}}
 
     def __init__(self, normalize: str | None = None, **kwargs: Any) -> None:
         """Validate the optional normalization mode and store it."""

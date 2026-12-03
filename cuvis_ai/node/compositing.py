@@ -76,6 +76,10 @@ class ROIZoomNode(Node):
         ),
     }
 
+    # zoom_height/zoom_width: enforced by `if zoom_height < 8 or zoom_width < 8: raise
+    # ValueError(...)` below.
+    HPARAM_SPECS = {"zoom_height": {"min": 8}, "zoom_width": {"min": 8}}
+
     def __init__(
         self,
         zoom_height: int = 320,
@@ -189,6 +193,15 @@ class InsetComposer(Node):
             shape=(-1, -1, -1, 3),
             description="Base frames with inset pasted in [B, H, W, 3] in [0, 1].",
         ),
+    }
+
+    # corner: enforced by `if corner not in _CORNERS: raise ValueError(...)` below.
+    # margin_px/border_px: enforced by `if margin_px < 0: raise ValueError(...)` and
+    # `if border_px < 0: raise ValueError(...)` below.
+    HPARAM_SPECS = {
+        "corner": {"choices": list(_CORNERS)},
+        "margin_px": {"min": 0},
+        "border_px": {"min": 0},
     }
 
     def __init__(
@@ -329,6 +342,15 @@ class ImageConcatenator(Node):
         ),
     }
 
+    # axis/align: enforced by `if axis not in _AXES: raise ValueError(...)` and
+    # `if align not in _ALIGNS: raise ValueError(...)` below.
+    # gap: enforced by `if gap < 0: raise ValueError(...)` below.
+    HPARAM_SPECS = {
+        "axis": {"choices": list(_AXES)},
+        "gap": {"min": 0},
+        "align": {"choices": list(_ALIGNS)},
+    }
+
     def __init__(
         self,
         axis: str = "horizontal",
@@ -453,6 +475,9 @@ class LabelOverlay(Node):
         ),
     }
 
+    # alpha: enforced by `if not 0.0 <= alpha <= 1.0: raise ValueError(...)` below.
+    HPARAM_SPECS = {"alpha": {"min": 0.0, "max": 1.0}}
+
     def __init__(
         self,
         alpha: float = 0.55,
@@ -532,6 +557,9 @@ class TitleOverlay(Node):
             description="RGB frame with the caption drawn in, [B, H, W, 3] in [0, 1].",
         ),
     }
+
+    # box_alpha: enforced by `if not 0.0 <= box_alpha <= 1.0: raise ValueError(...)` below.
+    HPARAM_SPECS = {"box_alpha": {"min": 0.0, "max": 1.0}}
 
     def __init__(
         self,

@@ -165,6 +165,9 @@ class AnomalyDetectionMetrics(Node):
 
     EXECUTION_STAGES = {ExecutionStage.VAL, ExecutionStage.TEST}
 
+    # pixel_stride: enforced by `if pixel_stride < 1: raise ValueError(...)` below.
+    HPARAM_SPECS = {"pixel_stride": {"min": 1}}
+
     def __init__(self, ap_thresholds: int = 200, pixel_stride: int = 1, **kwargs) -> None:
         if isinstance(pixel_stride, bool) or not isinstance(pixel_stride, int):
             raise ValueError(f"pixel_stride must be an int >= 1, got {type(pixel_stride).__name__}")

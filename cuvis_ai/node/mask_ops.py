@@ -101,6 +101,14 @@ class MaskRobustifier(Node):
         ),
     }
 
+    # opening_kernel/closing_kernel/min_area: enforced by `opening_kernel < 0`,
+    # `closing_kernel < 0` and `min_area < 0` below.
+    HPARAM_SPECS = {
+        "opening_kernel": {"min": 0},
+        "closing_kernel": {"min": 0},
+        "min_area": {"min": 0},
+    }
+
     def __init__(
         self,
         opening_kernel: int = 0,
@@ -245,6 +253,16 @@ class MaskToBBoxKalman(Node):
             shape=(-1,),
             description="Track status per frame [B]: 0=none, 1=measured, 2=predicted.",
         ),
+    }
+
+    # padding_fraction/min_size_px/min_hits/max_predict_frames: enforced by
+    # `padding_fraction < 0`, `min_size_px < 1`, `min_hits < 1` and `max_predict_frames < 0`
+    # below.
+    HPARAM_SPECS = {
+        "padding_fraction": {"min": 0.0},
+        "min_size_px": {"min": 1},
+        "min_hits": {"min": 1},
+        "max_predict_frames": {"min": 0},
     }
 
     def __init__(
@@ -571,6 +589,15 @@ class ClassMapRobustifier(Node):
         ),
     }
 
+    # opening_kernel/closing_kernel/min_area: enforced indirectly, by the composed
+    # MaskRobustifier.__init__ below (`opening_kernel < 0`, `closing_kernel < 0`,
+    # `min_area < 0`), constructed after super().__init__.
+    HPARAM_SPECS = {
+        "opening_kernel": {"min": 0},
+        "closing_kernel": {"min": 0},
+        "min_area": {"min": 0},
+    }
+
     def __init__(
         self,
         opening_kernel: int = 0,
@@ -765,6 +792,9 @@ class MaskMinArea(Node):
         ),
     }
 
+    # min_area/cell: enforced by `min_area < 0` and `cell < 1` below.
+    HPARAM_SPECS = {"min_area": {"min": 0}, "cell": {"min": 1}}
+
     def __init__(self, min_area: int = 250, cell: int = 4, **kwargs: Any) -> None:
         """Create a minimum-area mask filter.
 
@@ -819,6 +849,9 @@ class MaskBlobGate(Node):
             "`min_px` pixels of `mask` (with `invert`: fewer than `min_px`).",
         ),
     }
+
+    # min_px/cell: enforced by `min_px < 0` and `cell < 1` below.
+    HPARAM_SPECS = {"min_px": {"min": 0}, "cell": {"min": 1}}
 
     def __init__(
         self, min_px: int = 16, cell: int = 4, invert: bool = False, **kwargs: Any
@@ -905,6 +938,9 @@ class MaskPeakGate(Node):
         ),
     }
 
+    # ratio/cell: enforced by `not 0.0 <= ratio <= 1.0` and `cell < 1` below.
+    HPARAM_SPECS = {"ratio": {"min": 0.0, "max": 1.0}, "cell": {"min": 1}}
+
     def __init__(self, ratio: float = 0.8, cell: int = 4, **kwargs: Any) -> None:
         """Create a peak gate.
 
@@ -987,6 +1023,17 @@ class MaskBlobFilter(Node):
             description="Same shape: the blobs of `decisions` with at least `min_area` pixels that "
             "hold at least `min_object_px` pixels of non-background material.",
         ),
+    }
+
+    # min_area/min_object_px/cell/median_stride: enforced by the per-name floor check
+    # below (`val < lo`). min_angle_deg: enforced by `not 0.0 <= float(min_angle_deg) <=
+    # 180.0` below.
+    HPARAM_SPECS = {
+        "min_area": {"min": 0},
+        "min_object_px": {"min": 0},
+        "cell": {"min": 1},
+        "median_stride": {"min": 1},
+        "min_angle_deg": {"min": 0.0, "max": 180.0},
     }
 
     def __init__(
@@ -1197,6 +1244,10 @@ class ScoreMapSuppression(Node):
             "within `erode_px` of its edge, scaled by 1 - weight inside.",
         ),
     }
+
+    # weight: enforced by `not 0.0 <= weight <= 1.0` below.
+    # erode_px: enforced by `erode_px < 0` below.
+    HPARAM_SPECS = {"weight": {"min": 0.0, "max": 1.0}, "erode_px": {"min": 0}}
 
     def __init__(self, weight: float = 1.0, erode_px: int = 4, **kwargs: Any) -> None:
         """Create a masked score suppression.

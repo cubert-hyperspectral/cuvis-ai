@@ -209,6 +209,23 @@ class PoissonOcclusionNode(OcclusionNodeBase):
     _VALID_SHAPES = ("bbox", "mask")
     _VALID_BBOX_MODES = ("static", "dynamic")
 
+    # occlusion_shape/bbox_mode: enforced by `if occlusion_shape not in self._VALID_SHAPES`
+    # and `if bbox_mode not in self._VALID_BBOX_MODES` below. Declared on this class so
+    # SolidOcclusionNode and PoissonCubeOcclusionNode (which do not override __init__)
+    # inherit the same specs.
+    # static_bbox_padding_px: enforced by `if static_bbox_padding_px < 0: raise
+    # ValueError(...)` below.
+    # max_iter: enforced by `if int(max_iter) <= 0: raise ValueError(...)` below; the
+    # exclusive `> 0` on an int is representable as inclusive `min: 1`.
+    # static_bbox_scale/tol have an exclusive float lower bound (`<= 0` raises), not
+    # representable.
+    HPARAM_SPECS = {
+        "occlusion_shape": {"choices": list(_VALID_SHAPES)},
+        "bbox_mode": {"choices": list(_VALID_BBOX_MODES)},
+        "static_bbox_padding_px": {"min": 0},
+        "max_iter": {"min": 1},
+    }
+
     def __init__(
         self,
         tracking_json_path: str,

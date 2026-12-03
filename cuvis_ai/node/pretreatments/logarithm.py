@@ -52,6 +52,9 @@ class Logarithm(Node):
 
     _MODES = ("log10", "ln")
 
+    # mode: enforced by `if self.mode not in self._MODES: raise ValueError(...)` below.
+    HPARAM_SPECS = {"mode": {"choices": list(_MODES)}}
+
     def __init__(
         self, mode: str = "log10", negate: bool = False, eps: float = 1e-8, **kwargs
     ) -> None:

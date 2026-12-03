@@ -411,8 +411,10 @@ class ScoreThreshold(Node):
         ),
     }
 
-    # Enforced by `if keep not in _KEEP: raise ValueError(...)` below.
-    HPARAM_SPECS = {"keep": {"choices": list(_KEEP)}}
+    # keep: enforced by `if keep not in _KEEP: raise ValueError(...)` below.
+    # threshold: enforced by `_valid_threshold` (`if not math.isfinite(value) or value < 0:
+    # raise ValueError(...)` above).
+    HPARAM_SPECS = {"keep": {"choices": list(_KEEP)}, "threshold": {"min": 0.0}}
 
     def __init__(self, threshold: float = 0.5, keep: str = "below", **kwargs: Any) -> None:
         if keep not in _KEEP:

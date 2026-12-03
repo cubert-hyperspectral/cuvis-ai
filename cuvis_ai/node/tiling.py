@@ -66,6 +66,10 @@ class ImageTiler(Node):
         ),
     }
 
+    # tiles: the `>= 1` half of `_check_tiles` below is representable; the integer-valued
+    # half (`t != tiles`) is not.
+    HPARAM_SPECS = {"tiles": {"min": 1}}
+
     def __init__(self, tiles: int = 2, **kwargs: Any) -> None:
         """Create a tiler; ``tiles`` = T, the number of tiles per image side (T x T tiles)."""
         tiles = _check_tiles(type(self).__name__, tiles)
@@ -115,6 +119,10 @@ class GridStitcher(Node):
             "and columns j * g_w..",
         ),
     }
+
+    # tiles: the `>= 1` half of `_check_tiles` below is representable; the integer-valued
+    # half (`t != tiles`) is not.
+    HPARAM_SPECS = {"tiles": {"min": 1}}
 
     def __init__(self, tiles: int = 2, **kwargs: Any) -> None:
         """Create a stitcher; ``tiles`` = T, as on the ImageTiler that produced the tiles."""

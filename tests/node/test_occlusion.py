@@ -347,6 +347,47 @@ def test_invalid_poisson_params_raises(tmp_path: Path) -> None:
         )
 
 
+def test_hparam_spec_declarations_match_the_constructor(tmp_path: Path) -> None:
+    """PoissonOcclusionNode cannot be built from its specs (it reads a file at
+    construction), so the mechanical bound/choice checks of
+    test_builtin_manifest_sync.py never run on it; this exercises the values just
+    outside its declared HPARAM_SPECS bounds and choices by hand."""
+    mask = _make_mask(100, 200, 0, 0, 10, 10)
+    json_path = _make_tracking_json(tmp_path, {5: [(1, mask, [0, 0, 10, 10])]})
+    with pytest.raises(ValueError, match="occlusion_shape"):
+        PoissonOcclusionNode(
+            tracking_json_path=str(json_path),
+            track_ids=[1],
+            occlusion_start_frame=5,
+            occlusion_end_frame=10,
+            occlusion_shape="not-a-shape",
+        )
+    with pytest.raises(ValueError, match="bbox_mode"):
+        PoissonOcclusionNode(
+            tracking_json_path=str(json_path),
+            track_ids=[1],
+            occlusion_start_frame=5,
+            occlusion_end_frame=10,
+            bbox_mode="not-a-mode",
+        )
+    with pytest.raises(ValueError, match="static_bbox_padding_px"):
+        PoissonOcclusionNode(
+            tracking_json_path=str(json_path),
+            track_ids=[1],
+            occlusion_start_frame=5,
+            occlusion_end_frame=10,
+            static_bbox_padding_px=-1,
+        )
+    with pytest.raises(ValueError, match="max_iter"):
+        PoissonOcclusionNode(
+            tracking_json_path=str(json_path),
+            track_ids=[1],
+            occlusion_start_frame=5,
+            occlusion_end_frame=10,
+            max_iter=0,
+        )
+
+
 def test_invalid_occlusion_config_raises(tmp_path: Path) -> None:
     mask = _make_mask(100, 200, 0, 0, 10, 10)
     json_path = _make_tracking_json(tmp_path, {5: [(1, mask, [0, 0, 10, 10])]})

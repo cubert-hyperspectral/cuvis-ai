@@ -224,6 +224,11 @@ class MinMaxNormalizer(_NormalizerBase):
 
     TRAINABLE_BUFFERS = ("running_min", "running_max")
 
+    # max_initialization_frames: enforced on the non-null value by `if
+    # max_initialization_frames is not None and max_initialization_frames <= 0: raise
+    # ValueError(...)` below.
+    HPARAM_SPECS = {"max_initialization_frames": {"min": 1}}
+
     def __init__(
         self,
         eps: float = 1e-6,
@@ -634,6 +639,28 @@ class PercentileNormalizer(_NormalizerBase):
 
     _category = NodeCategory.TRANSFORM
     _tags = frozenset({NodeTag.ONNX, NodeTag.NORMALIZATION, NodeTag.PREPROCESSING, NodeTag.NUMPY})
+
+    # n_channels: enforced by `n_channels < 1` below.
+    # statistical_fit, clamp: enforced by `if statistical_fit not in _STATISTICAL_FITS` and
+    # `if clamp not in _CLAMPS` below.
+    # fit_subsample, max_fit_values, seed: enforced by the per-name floor loop below.
+    # Which norm_mode and statistical_fit each of these applies to is a rule across
+    # parameters and has no entry.
+    # quantize_levels: enforced on the non-null value by `quantize_levels < 1` below.
+    # freeze_running_bounds_after_frames: enforced on the non-null value by
+    # `freeze_running_bounds_after_frames < 1` below.
+    # running_warmup_frames: enforced by `running_warmup_frames < 0` below.
+    HPARAM_SPECS = {
+        "n_channels": {"min": 1},
+        "statistical_fit": {"choices": list(_STATISTICAL_FITS)},
+        "clamp": {"choices": list(_CLAMPS)},
+        "fit_subsample": {"min": 1},
+        "max_fit_values": {"min": 2},
+        "seed": {"min": 0},
+        "quantize_levels": {"min": 1},
+        "freeze_running_bounds_after_frames": {"min": 1},
+        "running_warmup_frames": {"min": 0},
+    }
 
     def __init__(
         self,

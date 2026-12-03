@@ -46,6 +46,10 @@ class GridSubsample(Node):
         ),
     }
 
+    # stride: the numeric floor is enforced by `int(stride) < 1` below; declared alone
+    # since the integrality/type half of the check is not representable.
+    HPARAM_SPECS = {"stride": {"min": 1}}
+
     def __init__(self, stride: int = 4, **kwargs: Any) -> None:
         """Create a subsampler.
 
@@ -90,6 +94,9 @@ class ScoreUpsample(Node):
         ),
     }
 
+    # mode: enforced by `if mode not in _UPSAMPLE_MODES: raise ValueError(...)` below.
+    HPARAM_SPECS = {"mode": {"choices": list(_UPSAMPLE_MODES)}}
+
     def __init__(self, mode: str = "bilinear", **kwargs: Any) -> None:
         """Create a resizer.
 
@@ -133,6 +140,10 @@ class ScoreMapSmoothing(Node):
             "`sigma_px` (radius round(4 sigma), mirrored border).",
         ),
     }
+
+    # sigma_px: only the inclusive lower bound is representable, from `not 0.0 <=
+    # float(sigma_px) < float("inf")` below; the `< inf` half and the type check are not.
+    HPARAM_SPECS = {"sigma_px": {"min": 0.0}}
 
     def __init__(self, sigma_px: float = 8.0, **kwargs: Any) -> None:
         """Create a Gaussian smoothing of score maps.

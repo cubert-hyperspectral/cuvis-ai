@@ -1199,6 +1199,9 @@ class DecisionOutcomeOverlay(Node):
         ),
     }
 
+    # alpha: enforced by `if not 0.0 <= float(alpha) <= 1.0: raise ValueError(...)` below.
+    HPARAM_SPECS = {"alpha": {"min": 0.0, "max": 1.0}}
+
     def __init__(
         self,
         alpha: float = 1.0,
@@ -1730,6 +1733,10 @@ class ChannelWeightsViz(ImageArtifactVizBase):
             optional=True,
         ),
     }
+
+    # max_samples is forwarded to ImageArtifactVizBase but never read by this class: the
+    # weights are per model, not per sample, so there is nothing to subsample.
+    HPARAM_EXCLUDE = ("max_samples",)
 
     def __init__(
         self,

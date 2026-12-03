@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import importlib
 import inspect
+import math
 from functools import cache
 from pathlib import Path
 
@@ -190,6 +191,7 @@ def test_every_entry_port_names_match_the_live_class(class_name: str) -> None:
 # the live class, and the pipeline designer's defaults-only construction
 # actually builds the node.
 # ---------------------------------------------------------------------------
+@cache
 def _manifest_entries(manifest_path: Path) -> list:
     """Node capability entries of a manifest, parsed once per path."""
     manifest = load_plugin_manifest(manifest_path)
@@ -252,131 +254,215 @@ def test_onnx_entry_hparams_match_derive_hparam_specs(class_name: str) -> None:
         assert cap.hparams[name] == spec, f"{class_name}.{name}: manifest hparam spec differs"
 
 
-# Classes whose manifest entry has no required hparam but which still cannot be
-# constructed from their own spec defaults in a plain unit test: abstract bases
-# (never instantiated directly; every concrete subclass is checked on its own),
-# or a class that needs a file on disk, a downloaded model, or a GPU. Each row
-# names the class and the reason; a class that *does* construct here must not
-# appear in this table (checked below).
-UNBUILDABLE_FROM_DEFAULTS: dict[str, str] = {
-    "cuvis_ai.node.anomaly.rx_detector.RXBase": "abstract base class, never instantiated directly",
-    "cuvis_ai.node.anomaly_visualization.ImageArtifactVizBase": (
-        "abstract base class, never instantiated directly"
-    ),
-    "cuvis_ai.node.channel_selector.ChannelSelectorBase": (
-        "abstract base class, never instantiated directly"
-    ),
-    "cuvis_ai.node.losses.LossNode": "abstract base class, never instantiated directly",
-    # OcclusionNodeBase is NOT listed here: its manifest entry has four required hparams
-    # (tracking_json_path, track_ids, occlusion_start_frame, occlusion_end_frame), so
-    # _constructible_without_required_hparam never offers it to either test below and a row
-    # here would be unreachable dead weight, not a working safety net. It is still abstract
-    # (inspect.isabstract is True), so the second test's own isabstract() branch covers it.
+# Classes that cannot be constructed from their own spec in a plain unit test: abstract
+# bases (never instantiated directly; every concrete subclass is checked on its own) and
+# classes that read the file a required path names while they are constructed. Each row
+# states its reason; `test_unbuildable_table_holds_no_class_that_actually_constructs`
+# fails when a row no longer holds.
+_ABSTRACT = "abstract base class, never instantiated directly"
+_READS_A_FILE = "reads the file its required path names at construction"
+UNBUILDABLE_FROM_SPECS: dict[str, str] = {
+    "cuvis_ai.node.anomaly.rx_detector.RXBase": _ABSTRACT,
+    "cuvis_ai.node.anomaly_visualization.ImageArtifactVizBase": _ABSTRACT,
+    "cuvis_ai.node.channel_selector.ChannelSelectorBase": _ABSTRACT,
+    "cuvis_ai.node.losses.LossNode": _ABSTRACT,
+    "cuvis_ai.node.occlusion.OcclusionNodeBase": _ABSTRACT,
+    "cuvis_ai.node.dimensionality_reduction.FixedPCAProjection": _READS_A_FILE,
+    "cuvis_ai.node.json_file.DetectionJsonReader": _READS_A_FILE,
+    "cuvis_ai.node.json_file.TrackingResultsReader": _READS_A_FILE,
+    "cuvis_ai.node.numpy_file.NpyReader": _READS_A_FILE,
+    "cuvis_ai.node.occlusion.PoissonCubeOcclusionNode": _READS_A_FILE,
+    "cuvis_ai.node.occlusion.PoissonOcclusionNode": _READS_A_FILE,
+    "cuvis_ai.node.occlusion.SolidOcclusionNode": _READS_A_FILE,
+    "cuvis_ai.node.prompts.BBoxPrompt": _READS_A_FILE,
+    "cuvis_ai.node.prompts.MaskPrompt": _READS_A_FILE,
+}
+
+# A required hparam has no default to pass, so the tests below give it a value by its
+# type. Where a class checks more than the type, its value is written out here, in the
+# JSON form a pipeline YAML carries (lists, not tuples or arrays).
+REQUIRED_VALUES: dict[str, dict[str, object]] = {
+    "cuvis_ai.node.compositing.LegendStrip": {"entries": [["defect", [255, 0, 0]]]},
+    "cuvis_ai.node.spectrum_plot.SpectrumPlotNode": {
+        "wavelengths": [450.0, 550.0],
+        "reference_wavelengths": [450.0, 550.0],
+    },
 }
 
 
-def _defaults_only_kwargs(derived) -> dict:
-    """Keyword arguments a pipeline designer would pass: each optional hparam at its own
-    default, a nullable hparam without a default passed as ``None``."""
+# A declared choice or bound that the constructor takes only together with another
+# parameter, keyed by (class, parameter, the choice or "min" / "max"). The spec says which
+# values a parameter knows; which combinations make sense is a rule across parameters that
+# no spec carries, so the tests below pass the companion along.
+_FUSION = "cuvis_ai.node.fusion.ScoreMapFusion"
+_PERCENTILE = "cuvis_ai.node.normalization.PercentileNormalizer"
+_POOLED = {"norm_mode": "statistical", "statistical_fit": "pooled"}
+_OBJECT_MASK = "cuvis_ai.node.spectral_angle_mapper.SpectralObjectMask"
+COMPANION_VALUES: dict[tuple[str, str, object], dict[str, object]] = {
+    (_FUSION, "mode", "wmean"): {"weights": [0.5, 0.5]},
+    (_FUSION, "mode", "softmin"): {"beta": 1.0},
+    ("cuvis_ai.node.pretreatments.standardize.Standardize", "stats", "given"): {
+        "mean": [0.0],
+        "std": [1.0],
+    },
+    (_PERCENTILE, "statistical_fit", "pooled"): {"norm_mode": "statistical"},
+    (_PERCENTILE, "clamp", "floor"): {"norm_mode": "statistical"},
+    (_PERCENTILE, "clamp", "none"): {"norm_mode": "statistical"},
+    (_PERCENTILE, "fit_subsample", "min"): _POOLED,
+    (_PERCENTILE, "max_fit_values", "min"): _POOLED,
+    (_OBJECT_MASK, "otsu_floor_deg", "max"): {"otsu_ceiling_deg": 180.0},
+    (_OBJECT_MASK, "otsu_ceiling_deg", "min"): {"otsu_floor_deg": 0.0},
+}
+
+
+def _node_class(class_name: str) -> type:
+    """The live class behind a manifest entry."""
+    module_name, attr = class_name.rsplit(".", 1)
+    return getattr(importlib.import_module(module_name), attr)
+
+
+@cache
+def _derived(class_name: str):
+    """``derive_hparam_specs`` of a built-in class, once per test session."""
+    return derive_hparam_specs(_node_class(class_name))
+
+
+def _spec_kwargs(class_name: str, scratch: Path) -> dict:
+    """Keyword arguments a pipeline designer would pass.
+
+    Each optional hparam at its own default (a nullable one without a default as
+    ``None``), each required one with a small value of its type: a count of 4, a rate of
+    0.5, a path below ``scratch``.
+    """
+    written_out = REQUIRED_VALUES.get(class_name, {})
     kwargs = {}
-    for name, spec in derived.specs.items():
-        if spec.required:
-            continue
-        kwargs[name] = spec.default
+    for name, spec in _derived(class_name).specs.items():
+        if not spec.required:
+            kwargs[name] = spec.default
+        elif name in written_out:
+            kwargs[name] = written_out[name]
+        elif spec.type == "str":
+            kwargs[name] = str(scratch / f"{name}.out")
+        elif spec.type in ("int", "float"):
+            value = 4 if spec.type == "int" else 0.5
+            kwargs[name] = [value] if spec.is_list else value
+        else:
+            kwargs[name] = []
     return kwargs
 
 
-def _constructible_without_required_hparam(manifest_path: Path) -> list[str]:
-    """Class names whose manifest entry has no required hparam (the construction test's scope)."""
-    names = []
-    for cap in _manifest_entries(manifest_path):
-        module_name, attr = cap.class_name.rsplit(".", 1)
-        cls = getattr(importlib.import_module(module_name), attr)
-        derived = derive_hparam_specs(cls)
-        if not any(spec.required for spec in derived.specs.values()):
-            names.append(cap.class_name)
-    return names
+def _buildable_classes() -> list[str]:
+    """Every node entry of the built-in manifest that a unit test can construct."""
+    return [
+        cap.class_name
+        for cap in _manifest_entries(BUILTIN_MANIFEST_PATH)
+        if cap.class_name not in UNBUILDABLE_FROM_SPECS
+    ]
 
 
-@pytest.mark.parametrize(
-    "class_name",
-    _constructible_without_required_hparam(BUILTIN_MANIFEST_PATH),
-    ids=lambda name: name.rsplit(".", 1)[1],
-)
-def test_node_constructs_from_its_own_spec_defaults(class_name: str) -> None:
-    """A pipeline designer builds a node by passing each hparam's own default.
+def _short(value: object) -> str:
+    """A readable parametrize id: the class name without its module."""
+    return str(value).rsplit(".", 1)[-1]
 
-    Every manifest parameter with a default is passed as that default; a nullable
-    parameter without a default is passed as ``None``. A class listed in
-    ``UNBUILDABLE_FROM_DEFAULTS`` is skipped here (its row says why); every other
-    class must construct without raising.
+
+@pytest.mark.parametrize("class_name", _buildable_classes(), ids=_short)
+def test_node_constructs_from_its_own_specs(class_name: str, tmp_path: Path) -> None:
+    """A pipeline designer builds a node by passing what its specs say.
+
+    Every hparam with a default is passed as that default, a nullable one without a
+    default as ``None``, a required one with a value of its type. The class must construct
+    without raising.
     """
-    if class_name in UNBUILDABLE_FROM_DEFAULTS:
-        pytest.skip(UNBUILDABLE_FROM_DEFAULTS[class_name])
-
-    module_name, attr = class_name.rsplit(".", 1)
-    cls = getattr(importlib.import_module(module_name), attr)
-    derived = derive_hparam_specs(cls)
-    kwargs = _defaults_only_kwargs(derived)
-
-    cls(**kwargs)  # must not raise
+    _node_class(class_name)(**_spec_kwargs(class_name, tmp_path))
 
 
 def _enum_choice_cases() -> list[tuple[str, str, object]]:
-    """Every (class, parameter, choice) of a builtin class that builds from its defaults."""
-    cases: list[tuple[str, str, object]] = []
-    for class_name in _constructible_without_required_hparam(BUILTIN_MANIFEST_PATH):
-        if class_name in UNBUILDABLE_FROM_DEFAULTS:
-            continue
-        module_name, attr = class_name.rsplit(".", 1)
-        cls = getattr(importlib.import_module(module_name), attr)
-        for name, spec in derive_hparam_specs(cls).specs.items():
-            if spec.type == "enum" and not spec.is_list:
-                cases.extend((class_name, name, choice) for choice in spec.choices)
-    return cases
+    """Every (class, parameter, choice) of a buildable built-in class."""
+    return [
+        (class_name, name, choice)
+        for class_name in _buildable_classes()
+        for name, spec in _derived(class_name).specs.items()
+        if spec.type == "enum" and not spec.is_list
+        for choice in spec.choices
+    ]
 
 
-@pytest.mark.parametrize(
-    ("class_name", "param", "choice"),
-    _enum_choice_cases(),
-    ids=lambda value: str(value).rsplit(".", 1)[-1],
-)
+@pytest.mark.parametrize(("class_name", "param", "choice"), _enum_choice_cases(), ids=_short)
 def test_node_constructs_with_every_choice_its_spec_offers(
-    class_name: str, param: str, choice: object
+    class_name: str, param: str, choice: object, tmp_path: Path
 ) -> None:
     """A choice in a spec is a value the constructor takes.
 
     Choices come from a ``Literal``, an ``Enum`` or a list kept by hand in ``HPARAM_SPECS``;
     the last kind can drift from the check in the constructor, and this test catches it.
     """
-    module_name, attr = class_name.rsplit(".", 1)
-    cls = getattr(importlib.import_module(module_name), attr)
-    kwargs = _defaults_only_kwargs(derive_hparam_specs(cls))
+    kwargs = _spec_kwargs(class_name, tmp_path)
+    kwargs.update(COMPANION_VALUES.get((class_name, param, choice), {}))
     kwargs[param] = choice
 
-    cls(**kwargs)  # must not raise
+    _node_class(class_name)(**kwargs)  # must not raise
 
 
-def test_unbuildable_table_holds_no_class_that_actually_constructs() -> None:
-    """Every class in ``UNBUILDABLE_FROM_DEFAULTS`` really does fail to build this way.
+def _bound_cases() -> list[tuple[str, str, str]]:
+    """Every (class, parameter, ``"min"`` or ``"max"``) a buildable built-in class declares."""
+    return [
+        (class_name, name, side)
+        for class_name in _buildable_classes()
+        for name, spec in _derived(class_name).specs.items()
+        if not spec.is_list
+        for side in ("min", "max")
+        if getattr(spec, side) is not None
+    ]
+
+
+@pytest.mark.parametrize(("class_name", "param", "side"), _bound_cases(), ids=_short)
+def test_declared_bound_is_the_one_the_constructor_enforces(
+    class_name: str, param: str, side: str, tmp_path: Path
+) -> None:
+    """A bound in a spec is inclusive and enforced: the value on it builds, the next one out raises.
+
+    Bounds are kept by hand in ``HPARAM_SPECS``. One that is wider than the constructor's
+    check lets a form offer a value the node refuses; one the constructor does not check
+    at all hides valid values for no reason.
+    """
+    spec = _derived(class_name).specs[param]
+    bound = getattr(spec, side)
+    outward = -1 if side == "min" else 1
+    if spec.type == "int":
+        on_it, past_it = int(bound), int(bound) + outward
+    else:
+        on_it, past_it = float(bound), math.nextafter(float(bound), outward * math.inf)
+    cls = _node_class(class_name)
+    kwargs = _spec_kwargs(class_name, tmp_path)
+    kwargs.update(COMPANION_VALUES.get((class_name, param, side), {}))
+
+    cls(**{**kwargs, param: on_it})  # must not raise
+    with pytest.raises((ValueError, TypeError)):
+        cls(**{**kwargs, param: past_it})
+
+
+def test_unbuildable_table_holds_no_class_that_actually_constructs(tmp_path: Path) -> None:
+    """Every class in ``UNBUILDABLE_FROM_SPECS`` really does fail to build this way.
 
     A class that construction stops failing for (a dependency becomes available, a
     bug gets fixed) must be dropped from the table, not left as a stale skip.
     """
-    still_failing = set()
-    for class_name in UNBUILDABLE_FROM_DEFAULTS:
-        module_name, attr = class_name.rsplit(".", 1)
-        cls = getattr(importlib.import_module(module_name), attr)
+    builds = []
+    for class_name in UNBUILDABLE_FROM_SPECS:
+        cls = _node_class(class_name)
         if inspect.isabstract(cls):
-            still_failing.add(class_name)
             continue
-        derived = derive_hparam_specs(cls)
-        kwargs = _defaults_only_kwargs(derived)
         try:
-            cls(**kwargs)
+            cls(**_spec_kwargs(class_name, tmp_path))
         except Exception:
-            still_failing.add(class_name)
-    assert still_failing == set(UNBUILDABLE_FROM_DEFAULTS), (
-        "UNBUILDABLE_FROM_DEFAULTS holds a class that now constructs fine: "
-        f"{set(UNBUILDABLE_FROM_DEFAULTS) - still_failing}"
-    )
+            continue
+        builds.append(class_name)
+    assert builds == [], f"UNBUILDABLE_FROM_SPECS holds a class that now constructs: {builds}"
+    listed = {cap.class_name for cap in _manifest_entries(BUILTIN_MANIFEST_PATH)}
+    assert set(UNBUILDABLE_FROM_SPECS) <= listed and set(REQUIRED_VALUES) <= listed
+
+
+def test_companion_values_name_declarations_that_exist() -> None:
+    """A row of ``COMPANION_VALUES`` whose choice or bound is gone is a stale row."""
+    declared = {(*case[:2], case[2]) for case in _enum_choice_cases()} | set(_bound_cases())
+    assert set(COMPANION_VALUES) <= declared, set(COMPANION_VALUES) - declared

@@ -167,6 +167,19 @@ class Standardize(Node):
         )
     }
 
+    # layout: enforced by `if layout not in _LAYOUTS: raise ValueError(...)` below.
+    # stats: enforced by `if stats not in _STATS: raise ValueError(...)` below, on the value
+    # that is not None. That 'given' also needs `mean` and `std` is a rule across
+    # parameters and has no entry.
+    # ddof: enforced by `if ddof not in (0, 1): raise ValueError(...)` below.
+    # eps_mode: enforced by `if eps_mode not in _EPS_MODES: raise ValueError(...)` below.
+    HPARAM_SPECS = {
+        "layout": {"choices": list(_LAYOUTS)},
+        "stats": {"choices": list(_STATS)},
+        "ddof": {"choices": [0, 1]},
+        "eps_mode": {"choices": list(_EPS_MODES)},
+    }
+
     def __init__(
         self,
         axis: str | list[int] = "channel",

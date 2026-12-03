@@ -168,8 +168,23 @@ class SpectralObjectMask(Node):
         ),
     }
 
-    # Enforced by `if threshold not in _THRESHOLDS: raise ValueError(...)` below.
-    HPARAM_SPECS = {"threshold": {"choices": list(_THRESHOLDS)}}
+    # threshold: enforced by `if threshold not in _THRESHOLDS: raise ValueError(...)`
+    # below.
+    # min_angle_deg: enforced by the unconditional `0.0 <= val <= 180.0` check below.
+    # otsu_floor_deg, otsu_ceiling_deg: enforced by the same `0.0 <= val <= 180.0` check.
+    # That the floor must not exceed the ceiling is a rule across parameters and has no
+    # entry.
+    # stride/median_stride: enforced by the per-name `val < 1` check below.
+    # dilate_px: enforced by `dilate_px < 0` below.
+    HPARAM_SPECS = {
+        "threshold": {"choices": list(_THRESHOLDS)},
+        "min_angle_deg": {"min": 0.0, "max": 180.0},
+        "otsu_floor_deg": {"min": 0.0, "max": 180.0},
+        "otsu_ceiling_deg": {"min": 0.0, "max": 180.0},
+        "stride": {"min": 1},
+        "median_stride": {"min": 1},
+        "dilate_px": {"min": 0},
+    }
 
     def __init__(
         self,

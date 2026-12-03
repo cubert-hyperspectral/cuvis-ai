@@ -13,6 +13,7 @@ import inspect
 import pytest
 
 from cuvis_ai.node.anomaly.deep_svdd import DeepSVDDCenterTracker, DeepSVDDProjection
+from cuvis_ai.node.anomaly_visualization import ChannelWeightsViz
 from cuvis_ai.node.dimensionality_reduction import FixedPCAProjection, TrainablePCA
 from cuvis_ai.node.losses import ForegroundContrastLoss, IoULoss
 from cuvis_ai.node.mask_ops import MaskComposite
@@ -45,6 +46,22 @@ def test_derived_specs_do_not_offer_init_method(node_class: type) -> None:
     derived = derive_hparam_specs(node_class)
     assert "init_method" not in derived.specs
     assert "init_method" not in derived.not_described
+
+
+# ---------------------------------------------------------------------------
+# ChannelWeightsViz.max_samples: passed on to the base, never read by this class
+# ---------------------------------------------------------------------------
+def test_channel_weights_viz_does_not_offer_max_samples() -> None:
+    """The heatmap shows the weights of the model, so a sample count changes nothing.
+
+    ``log_every_n_batches``, the other parameter the class passes to its base, is read
+    there and stays on offer.
+    """
+    assert "max_samples" not in inspect.getsource(ChannelWeightsViz.forward)
+    derived = derive_hparam_specs(ChannelWeightsViz)
+    assert "max_samples" not in derived.specs
+    assert "max_samples" not in derived.not_described
+    assert "log_every_n_batches" in derived.specs
 
 
 # ---------------------------------------------------------------------------

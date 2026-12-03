@@ -88,8 +88,8 @@ capabilities:
 What the tool reads from the class:
 
 - The type comes from the annotation: `int`, `float`, `bool`, `str`, a `Literal[...]` or an `Enum` (type `enum` with its values as choices), a list, sequence or tuple of one of those (`list: true`). Anything else that JSON can carry is type `json`.
-- The default comes from the signature. A parameter without one is `required`; a default of `None` makes it `nullable`.
-- The description is the parameter's entry in the docstring of the class or of `__init__` (numpy `Parameters` or Google `Args:`).
+- The default comes from the signature. A parameter without one is `required`; a default of `None` makes it `nullable`, and such a spec carries no `default` key (`labels` above): its default is `None`.
+- The description is the first paragraph of the parameter's entry in the docstring of the class or of `__init__` (numpy `Parameters` or Google `Args:`).
 - Parameters of a base class are included while the subclass passes `**kwargs` on, except the ones the subclass sets itself in its `super().__init__(...)` call.
 
 Two class attributes steer the result where the signature cannot:
@@ -106,8 +106,11 @@ class CustomNode(Node):
     }
 ```
 
-State a range or a set of choices only where the constructor enforces it, and keep one text per
-parameter: an `HPARAM_SPECS` description wins over the docstring entry.
+State a range or a set of choices only where the constructor enforces it, and state every one it
+enforces: a test builds each built-in node on its declared bounds and choices and expects the
+next value out to be refused. Bounds are inclusive, so a check such as `0 < x` on a float has no
+entry. Keep one text per parameter: an `HPARAM_SPECS` description wins over the docstring entry.
+`HPARAM_EXCLUDE` cannot name a parameter without a default, since nobody could pass it then.
 
 Regenerate a manifest after the node classes changed:
 

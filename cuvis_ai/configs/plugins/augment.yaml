@@ -39,7 +39,7 @@ capabilities:
       description: Augmented mask [B, H, W]
   doc_summary: Apply stochastic augmentation transforms to a cube and its paired mask, during training only.
   hparams:
-    transforms: {type: json, nullable: true, description: "Ordered list of transform specs. Each spec has a ``type`` key naming a registered Transform plus that transform's kwargs:: transforms: - {type: RandomHorizontalFlip, prob: 0.5} - {type: RandomSpatialCrop, size: [256, 256]} Unknown ``type`` raises :class:`ValueError` listing all registered names."}
+    transforms: {type: json, nullable: true, description: "Ordered list of transform specs. Each spec has a ``type`` key naming a registered Transform plus that transform's kwargs::"}
     seed: {type: int, nullable: true, description: Seed for the internal :class:`torch.Generator`. ``None`` means non-deterministic.}
     extra_transform_modules: {type: str, list: true, nullable: true, description: Optional list of importable Python module paths to import before resolving ``transforms``. Lets external packages contribute transforms via the same ``@register`` decorator without modifying this plugin.}
     wavelengths: {type: float, list: true, nullable: true, description: "Optional per-band centre wavelengths in nanometres, length must equal ``C`` of the cube. Threaded through to every transform's ``__call__``. Wavelength-aware transforms (v0.3.0+) consume it; the v0.2.0 transforms ignore it. Set this once per pipeline — it's assumed constant across batches."}
