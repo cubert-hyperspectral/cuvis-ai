@@ -45,3 +45,116 @@ capabilities:
       optional: false
       description: Image-level anomaly score [B] (mean of the top topk_frac pixel scores).
   doc_summary: Nearest-coreset distance anomaly detector on spectra or dense feature grids (PatchCore).
+  hparams:
+    input_channels: {type: int, required: true, description: 'number of channels ``C`` of the input grid (spectral bands, or the feature dimension of a deep feature grid).'}
+    coreset_size: {type: int, default: 8000, description: rows kept in the memory bank after k-center greedy. Fixed buffer size — a smaller bank is cycled to fill it (duplicates never change a nearest distance).}
+    stride: {type: int, default: 4, description: sampling stride of the scoring grid (latency scales ~1/stride**2).}
+    bank_stride: {type: int, default: 10, description: sampling stride used while collecting normal features in Phase 1.}
+    pool_size: {type: int, default: 3, description: odd side of the local averaging window; ``1`` disables pooling.}
+    max_bank_size: {type: int, default: 80000, description: random (seeded) cap on the collected normal features before coreset selection; bounds Phase-1 memory and time.}
+    topk_frac: {type: float, default: 0.001, description: fraction of output pixels averaged into the image-level ``anomaly_score``.}
+    chunk_size: {type: int, default: 4096, description: query rows per ``torch.cdist`` call (memory / speed trade-off).}
+    autocast_dtype: {type: str, nullable: true, description: '``None`` (float32), ``"float16"`` or ``"bfloat16"`` — reduced-precision nearest-neighbour search, applied on CUDA inputs only (CPU always runs float32).'}
+    tf32: {type: bool, default: false, description: 'allow TF32 tensor-core matmuls in the float32 nearest-neighbour search (float32 storage and accumulation), set around the search and restored afterwards. CUDA inputs only; ignored when ``autocast_dtype`` is set.'}
+    standardize: {type: bool, default: true, description: 'z-score every channel with statistics fitted in Phase 1 (``True``, the spectral setting) or use the input features unchanged (``False``, for deep feature grids that are already on a common scale).'}
+    seed: {type: int, default: 0, description: 'RNG seed for the bank cap, the k-center-greedy start point and the projection.'}
+    eps: {type: float, default: 1.0e-06, description: floor for the per-channel standard deviation.}
+    coreset_projection: {type: str, nullable: true, description: "``None`` (default) selects the coreset on exact feature distances; ``\"sparse_random\"`` first maps the bank through anomalib's sparse random projection (Johnson-Lindenstrauss dimension for ``projection_eps``) and selects on the projected distances, i.e. anomalib's ``KCenterGreedy`` recipe. Scoring always uses the original features; only which rows enter the bank changes."}
+    projection_eps: {type: float, default: 0.9, description: JL distortion parameter of the projection (anomalib default ``0.9``).}
+weights:
+- name: walnut_best_refit
+  display_name: Walnut foreign objects, refit (stand pick)
+  summary: Walnut foreign objects, refit banks, robust mask
+  used_for: [Anomaly detection, Trained pipeline]
+  kind: trained_pipeline
+  repo_id: cubert-gmbh/Industrial_Foreign_Object_Detection_Walnuts
+  filename: walnut_best_refit/walnut_best_refit.pt
+  revision: f4b660aa1e2598ec4bc9354474c942bdbc485fe8
+  sha256: 8f1771038e729849fe9241bd76b23e32f4c84da341b592fd6a4027d02b60005c
+  size_bytes: 916907547
+  aux_files:
+  - {path: walnut_best_refit/walnut_best_refit.yaml, size_bytes: 8830, sha256: 9df82c67c688770ccb21258866b53ce38f780a7007e261ceb28b4e785788372f}
+  - {path: weights/rgb_v2_ema.pth, size_bytes: 143694121, sha256: 9e6dcf4d1ac6d86e8520935e217145b904a702d66f6b4c161890234544fdebf8}
+  - {path: weights/cir_v2_ema.pth, size_bytes: 143694121, sha256: 018d7714ef61219dc88bdf5507135cd8fc8034d55a0a84d38cece151005e0929}
+  license: Research use only
+  description: Walnut foreign-object pipeline with the 1 October refit banks and the robust mask, the first choice at the production stand.
+- name: walnut_best_original
+  display_name: Walnut foreign objects, original
+  summary: Walnut foreign objects, original banks, robust mask
+  used_for: [Anomaly detection, Trained pipeline]
+  kind: trained_pipeline
+  repo_id: cubert-gmbh/Industrial_Foreign_Object_Detection_Walnuts
+  filename: walnut_best_original/walnut_best_original.pt
+  revision: f4b660aa1e2598ec4bc9354474c942bdbc485fe8
+  sha256: 81a311b1aa1c598c6dff78f280dc93dc6596a0b0d2c898106ab8346734aea350
+  size_bytes: 916909009
+  aux_files:
+  - {path: walnut_best_original/walnut_best_original.yaml, size_bytes: 8834, sha256: 9c1c2c7de1738327d86f8893e70f579f3ae8e4f1d4f2c88e2187280c40fe2a54}
+  - {path: weights/rgb_v2_ema.pth, size_bytes: 143694121, sha256: 9e6dcf4d1ac6d86e8520935e217145b904a702d66f6b4c161890234544fdebf8}
+  - {path: weights/cir_v2_ema.pth, size_bytes: 143694121, sha256: 018d7714ef61219dc88bdf5507135cd8fc8034d55a0a84d38cece151005e0929}
+  license: Research use only
+  description: Walnut foreign-object pipeline with the original banks and the robust mask, for lighting other than the production stand.
+- name: walnut_best_refit_cut
+  display_name: Walnut foreign objects, refit, cut mask
+  summary: Refit banks, robust mask cut to the objects
+  used_for: [Anomaly detection, Trained pipeline]
+  kind: trained_pipeline
+  repo_id: cubert-gmbh/Industrial_Foreign_Object_Detection_Walnuts
+  filename: walnut_best_refit_cut/walnut_best_refit_cut.pt
+  revision: f4b660aa1e2598ec4bc9354474c942bdbc485fe8
+  sha256: 7110eb0f13011f2c6dca0a0197f75220ef27fe1a80dfababee95d040890055da
+  size_bytes: 916909347
+  aux_files:
+  - {path: walnut_best_refit_cut/walnut_best_refit_cut.yaml, size_bytes: 10654, sha256: a3239920f97b8caedcca4d2840ecfa70e2ee1372f7eefe41b3c8d6730417c94c}
+  - {path: weights/rgb_v2_ema.pth, size_bytes: 143694121, sha256: 9e6dcf4d1ac6d86e8520935e217145b904a702d66f6b4c161890234544fdebf8}
+  - {path: weights/cir_v2_ema.pth, size_bytes: 143694121, sha256: 018d7714ef61219dc88bdf5507135cd8fc8034d55a0a84d38cece151005e0929}
+  license: Research use only
+  description: The refit walnut pipeline with the mask cut to the objects of the frame, for a tighter display at a small cost per frame.
+- name: walnut_best_original_cut
+  display_name: Walnut foreign objects, original, cut mask
+  summary: Original banks, robust mask cut to the objects
+  used_for: [Anomaly detection, Trained pipeline]
+  kind: trained_pipeline
+  repo_id: cubert-gmbh/Industrial_Foreign_Object_Detection_Walnuts
+  filename: walnut_best_original_cut/walnut_best_original_cut.pt
+  revision: f4b660aa1e2598ec4bc9354474c942bdbc485fe8
+  sha256: 6460527319d97f3161e343cc70b19a880a8ec352cff7e9530dcc546c1880edf6
+  size_bytes: 916910873
+  aux_files:
+  - {path: walnut_best_original_cut/walnut_best_original_cut.yaml, size_bytes: 10656, sha256: ccb98a65ee406c65835ec419dd14e20ba42e97552f9cacce811f65545a8b74da}
+  - {path: weights/rgb_v2_ema.pth, size_bytes: 143694121, sha256: 9e6dcf4d1ac6d86e8520935e217145b904a702d66f6b4c161890234544fdebf8}
+  - {path: weights/cir_v2_ema.pth, size_bytes: 143694121, sha256: 018d7714ef61219dc88bdf5507135cd8fc8034d55a0a84d38cece151005e0929}
+  license: Research use only
+  description: The original walnut pipeline with the mask cut to the objects of the frame, for a tighter display at a small cost per frame.
+- name: walnut_best_refit_shellaware
+  display_name: Walnut foreign objects, refit, shell-aware
+  summary: Refit banks, FO map damped on segmented shells
+  used_for: [Anomaly detection, Trained pipeline]
+  kind: trained_pipeline
+  repo_id: cubert-gmbh/Industrial_Foreign_Object_Detection_Walnuts
+  filename: walnut_best_refit_shellaware/walnut_best_refit_shellaware.pt
+  revision: f4b660aa1e2598ec4bc9354474c942bdbc485fe8
+  sha256: 9cb66ec53adb1d2b0eb6b1606f611bf76c151086ca11b8a225a2b4111fee0d47
+  size_bytes: 916912673
+  aux_files:
+  - {path: walnut_best_refit_shellaware/walnut_best_refit_shellaware.yaml, size_bytes: 9037, sha256: 9fe7c9cb39d3afa152204f9978ff05c0cb94cf0efc2dee7db7330be2f4b8fb15}
+  - {path: weights/rgb_v2_ema.pth, size_bytes: 143694121, sha256: 9e6dcf4d1ac6d86e8520935e217145b904a702d66f6b4c161890234544fdebf8}
+  - {path: weights/cir_v2_ema.pth, size_bytes: 143694121, sha256: 018d7714ef61219dc88bdf5507135cd8fc8034d55a0a84d38cece151005e0929}
+  license: Research use only
+  description: The refit walnut pipeline with the foreign-object map damped on the segmented shells, for stands where real shells next to a foreign object light up.
+- name: walnut_best_original_shellaware
+  display_name: Walnut foreign objects, original, shell-aware
+  summary: Original banks, FO map damped on segmented shells
+  used_for: [Anomaly detection, Trained pipeline]
+  kind: trained_pipeline
+  repo_id: cubert-gmbh/Industrial_Foreign_Object_Detection_Walnuts
+  filename: walnut_best_original_shellaware/walnut_best_original_shellaware.pt
+  revision: f4b660aa1e2598ec4bc9354474c942bdbc485fe8
+  sha256: dd454509794914049275fc28da66b6a602f6a5a8e92a45dd471791154a0910f5
+  size_bytes: 916914135
+  aux_files:
+  - {path: walnut_best_original_shellaware/walnut_best_original_shellaware.yaml, size_bytes: 9013, sha256: d2224fe10f5988e12a7d4f696309a9925c7c96daf83db912b7b04010480e97fd}
+  - {path: weights/rgb_v2_ema.pth, size_bytes: 143694121, sha256: 9e6dcf4d1ac6d86e8520935e217145b904a702d66f6b4c161890234544fdebf8}
+  - {path: weights/cir_v2_ema.pth, size_bytes: 143694121, sha256: 018d7714ef61219dc88bdf5507135cd8fc8034d55a0a84d38cece151005e0929}
+  license: Research use only
+  description: The original walnut pipeline with the foreign-object map damped on the segmented shells, for stands where real shells next to a foreign object light up.
