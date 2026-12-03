@@ -1,0 +1,227 @@
+"""The helper that regenerates plugin manifests in one scratch environment per plugin.
+
+Nothing here touches the network or builds an environment: the commands the helper would
+run are captured and compared.
+"""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+import click
+import pytest
+import yaml
+from click.testing import CliRunner
+
+from scripts import regenerate_plugin_manifests as helper
+
+pytestmark = pytest.mark.unit
+
+_NODE = {"class_name": "pkg.node.Thing"}
+_DATA_MODULE = {"kind": "data_module", "class_name": "pkg.data.Module", "data_module_name": "m"}
+
+
+def _write(catalog: Path, stem: str, **document: object) -> Path:
+    path = catalog / f"{stem}.yaml"
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    return path
+
+
+def _git_manifest(catalog: Path, stem: str = "sam3", **overrides: object) -> Path:
+    document: dict[str, object] = {
+        "name": stem,
+        "package_name": f"cuvis-ai-{stem}",
+        "repo": f"https://github.com/cubert-hyperspectral/cuvis-ai-{stem}.git",
+        "tag": "v1.2.3",
+        "capabilities": [_NODE],
+    }
+    document.update(overrides)
+    return _write(catalog, stem, **document)
+
+
+def test_read_pin_of_a_git_sourced_node_manifest(tmp_path):
+    pin = helper.read_pin(_git_manifest(tmp_path))
+    assert pin == helper.Pin(
+        name="sam3",
+        package="cuvis-ai-sam3",
+        repo="https://github.com/cubert-hyperspectral/cuvis-ai-sam3.git",
+        tag="v1.2.3",
+    )
+    assert pin.requirement == (
+        "cuvis-ai-sam3 @ git+https://github.com/cubert-hyperspectral/cuvis-ai-sam3.git@v1.2.3"
+    )
+
+
+@pytest.mark.parametrize(
+    ("stem", "document"),
+    [
+        ("local", {"name": "local", "path": "../somewhere", "capabilities": [_NODE]}),
+        (
+            "data_only",
+            {
+                "name": "data_only",
+                "package_name": "cuvis-ai-dataloader",
+                "repo": "https://example.invalid/x.git",
+                "tag": "v1.0.0",
+                "capabilities": [_DATA_MODULE],
+            },
+        ),
+        (
+            "own",
+            {
+                "name": "own",
+                "package_name": "cuvis-ai",
+                "repo": "https://github.com/cubert-hyperspectral/cuvis-ai.git",
+                "tag": "v1.0.0",
+                "capabilities": [_NODE],
+            },
+        ),
+    ],
+    ids=["path source", "data modules only", "this repository"],
+)
+def test_read_pin_leaves_out_what_no_plugin_environment_can_regenerate(tmp_path, stem, document):
+    assert helper.read_pin(_write(tmp_path, stem, **document)) is None
+
+
+def test_external_node_manifests_are_sorted_by_file_name(tmp_path):
+    _git_manifest(tmp_path, "zeta")
+    _git_manifest(tmp_path, "alpha")
+    _write(tmp_path, "local", name="local", path="../x", capabilities=[_NODE])
+    assert [pin.name for pin in helper.external_node_manifests(tmp_path)] == ["alpha", "zeta"]
+
+
+# Manifests the drift workflow cannot check, each with its reason. A CI runner has no access
+# to a private repository; such a manifest is regenerated and checked on a developer machine.
+_NOT_CHECKED_IN_CI = {"wafer_thickness": "the plugin repository is private"}
+
+
+def test_ci_checks_every_external_node_manifest_of_the_catalog():
+    """The matrix of the drift workflow is kept by hand; it has to name every such manifest."""
+    workflow = yaml.safe_load(
+        Path(".github/workflows/weights_compat.yml").read_text(encoding="utf-8")
+    )
+    matrix = workflow["jobs"]["weights-compat"]["strategy"]["matrix"]["plugin"]
+    expected = [
+        pin.name for pin in helper.external_node_manifests() if pin.name not in _NOT_CHECKED_IN_CI
+    ]
+    assert sorted(matrix) == expected
+    assert set(_NOT_CHECKED_IN_CI) <= {pin.name for pin in helper.external_node_manifests()}
+
+
+def test_locked_core_version_is_read_from_the_lock_file(tmp_path):
+    lock = tmp_path / "uv.lock"
+    lock.write_text(
+        'version = 1\n\n[[package]]\nname = "click"\nversion = "8.1.0"\n\n'
+        '[[package]]\nname = "cuvis-ai-core"\nversion = "0.21.0"\n',
+        encoding="utf-8",
+    )
+    assert helper.locked_core_version(lock) == "0.21.0"
+
+
+def test_locked_core_version_needs_the_package_in_the_lock_file(tmp_path):
+    lock = tmp_path / "uv.lock"
+    lock.write_text('version = 1\n\n[[package]]\nname = "click"\nversion = "8.1.0"\n', "utf-8")
+    with pytest.raises(click.ClickException):
+        helper.locked_core_version(lock)
+
+
+def test_core_requirement_is_the_locked_version_a_given_version_or_a_checkout(tmp_path):
+    lock = tmp_path / "uv.lock"
+    lock.write_text('[[package]]\nname = "cuvis-ai-core"\nversion = "0.21.0"\n', encoding="utf-8")
+    checkout = tmp_path / "core"
+    checkout.mkdir()
+    (checkout / "pyproject.toml").write_text("[project]\nname = 'cuvis-ai-core'\n", "utf-8")
+
+    assert helper.core_requirement(None, lock) == "cuvis-ai-core==0.21.0"
+    assert helper.core_requirement("0.22.1", lock) == "cuvis-ai-core==0.22.1"
+    assert helper.core_requirement(str(checkout), lock) == f"cuvis-ai-core @ {checkout.as_uri()}"
+
+
+class _Recorder:
+    """Stands in for subprocess.run: records each command and fails the ones it is told to."""
+
+    def __init__(self, fail_when: str | None = None) -> None:
+        self.calls: list[tuple[list[str], dict[str, str]]] = []
+        self._fail_when = fail_when
+
+    def __call__(self, command, *, env=None, cwd=None, check=False):
+        command = [str(part) for part in command]
+        self.calls.append((command, dict(env or {})))
+        failed = self._fail_when is not None and any(self._fail_when in part for part in command)
+        return subprocess.CompletedProcess(command, 1 if failed else 0)
+
+
+def _run(monkeypatch, tmp_path, *arguments: str, fail_when: str | None = None):
+    catalog = tmp_path / "plugins"
+    catalog.mkdir()
+    _git_manifest(catalog, "alpha")
+    _git_manifest(catalog, "zeta")
+    lock = tmp_path / "uv.lock"
+    lock.write_text('[[package]]\nname = "cuvis-ai-core"\nversion = "0.21.0"\n', encoding="utf-8")
+    recorder = _Recorder(fail_when)
+    monkeypatch.setattr(helper.subprocess, "run", recorder)
+    monkeypatch.setattr(helper, "CATALOG", catalog)
+    monkeypatch.setattr(helper, "LOCK", lock)
+    result = CliRunner().invoke(
+        helper.main, ["--envs-dir", str(tmp_path / "envs"), *arguments], catch_exceptions=False
+    )
+    return result, recorder, catalog
+
+
+def test_one_environment_per_plugin_with_the_plugin_at_its_tag(monkeypatch, tmp_path):
+    result, recorder, catalog = _run(monkeypatch, tmp_path)
+
+    assert result.exit_code == 0, result.output
+    assert "2 of 2" in result.output
+    commands = [command for command, _ in recorder.calls]
+    assert len(commands) == 6  # per plugin: environment, install, emit_metadata
+    venv, install, emit = commands[:3]
+    assert venv[:2] == ["uv", "venv"] and str(tmp_path / "envs" / "alpha") in venv
+    assert install[:3] == ["uv", "pip", "install"]
+    assert (
+        "cuvis-ai-alpha @ git+https://github.com/cubert-hyperspectral/cuvis-ai-alpha.git@v1.2.3"
+        in install
+    )
+    assert "cuvis-ai-core==0.21.0" in install and "ruamel.yaml" in install
+    assert emit[1:4] == ["-m", "scripts.emit_metadata", "--strict"]
+    assert emit[-2:] == ["--manifest", str(catalog / "alpha.yaml")]
+    assert "--check" not in emit
+    assert all(env.get("UV_TORCH_BACKEND") == "cpu" for _, env in recorder.calls)
+
+
+def test_check_mode_and_a_single_plugin(monkeypatch, tmp_path):
+    result, recorder, _ = _run(monkeypatch, tmp_path, "--check", "--plugin", "zeta")
+
+    assert result.exit_code == 0, result.output
+    commands = [command for command, _ in recorder.calls]
+    assert len(commands) == 3
+    assert "--check" in commands[2]
+    assert "1 of 1" in result.output
+
+
+def test_an_unknown_plugin_is_an_error_not_a_skip(monkeypatch, tmp_path):
+    result, recorder, _ = _run(monkeypatch, tmp_path, "--plugin", "missing")
+
+    assert result.exit_code != 0
+    assert "missing" in result.output
+    assert recorder.calls == []
+
+
+def test_a_plugin_that_does_not_install_fails_the_run_and_the_others_still_run(
+    monkeypatch, tmp_path
+):
+    result, recorder, _ = _run(monkeypatch, tmp_path, fail_when="cuvis-ai-alpha @")
+
+    assert result.exit_code == 1
+    assert "1 of 2" in result.output
+    assert "alpha" in result.output
+    emitted = [command for command, _ in recorder.calls if "scripts.emit_metadata" in command]
+    assert len(emitted) == 1 and emitted[0][-1].endswith("zeta.yaml")
+
+
+def test_drift_fails_the_run(monkeypatch, tmp_path):
+    result, _, _ = _run(monkeypatch, tmp_path, "--check", fail_when="scripts.emit_metadata")
+
+    assert result.exit_code == 1
+    assert "0 of 2" in result.output

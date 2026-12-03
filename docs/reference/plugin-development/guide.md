@@ -67,8 +67,63 @@ capabilities:
 ```
 
 Each `capabilities` entry needs at least `class_name` (a fully-qualified path); it may also carry
-palette metadata (`category`, `tags`, `icon_svg`, `input_specs`, `output_specs`, `doc_summary`).
-See [Plugin System Overview](overview.md).
+palette metadata (`category`, `tags`, `icon_svg`, `input_specs`, `output_specs`, `doc_summary`,
+`hparams`). See [Plugin System Overview](overview.md).
+
+## Constructor parameters (`hparams`)
+
+The palette metadata of an entry is written by a tool, not by hand. cuvis-ai-core's
+`scripts.emit_metadata` imports each node class a manifest names and writes the entry from it,
+including `hparams`: one spec per constructor parameter, in signature order.
+
+```yaml
+capabilities:
+  - class_name: my_plugin.node.custom_node.CustomNode
+    hparams:
+      threshold: {type: float, default: 0.5, min: 0.0, max: 1.0, description: Score cutoff.}
+      mode: {type: enum, default: fast, choices: [fast, exact]}
+      labels: {type: int, list: true, nullable: true}
+```
+
+What the tool reads from the class:
+
+- The type comes from the annotation: `int`, `float`, `bool`, `str`, a `Literal[...]` or an `Enum` (type `enum` with its values as choices), a list, sequence or tuple of one of those (`list: true`). Anything else that JSON can carry is type `json`.
+- The default comes from the signature. A parameter without one is `required`; a default of `None` makes it `nullable`.
+- The description is the parameter's entry in the docstring of the class or of `__init__` (numpy `Parameters` or Google `Args:`).
+- Parameters of a base class are included while the subclass passes `**kwargs` on, except the ones the subclass sets itself in its `super().__init__(...)` call.
+
+Two class attributes steer the result where the signature cannot:
+
+```python
+class CustomNode(Node):
+    # Never offered: the constructor accepts it through **kwargs but this class ignores it.
+    HPARAM_EXCLUDE = ("legacy_scale",)
+    # Per parameter: description, min, max, choices. Choices turn a str, int or float
+    # parameter into an enum.
+    HPARAM_SPECS = {
+        "threshold": {"min": 0.0, "max": 1.0},
+        "kernel": {"choices": ["linear", "rbf"]},
+    }
+```
+
+State a range or a set of choices only where the constructor enforces it, and keep one text per
+parameter: an `HPARAM_SPECS` description wins over the docstring entry.
+
+Regenerate a manifest after the node classes changed:
+
+```bash
+# this repository's own manifests, from the checkout
+uv run python -m scripts.emit_metadata --strict --manifest cuvis_ai/configs/plugins/cuvis_ai_builtin.yaml
+
+# an external plugin: installs the plugin at its pinned tag in a scratch environment first
+uv run python -m scripts.regenerate_plugin_manifests --plugin sam3
+```
+
+`--strict` fails on a class that does not import and on a parameter that cannot be described.
+With `--check` nothing is written and a difference fails the run; CI does that for every plugin
+manifest whose repository is public (`.github/workflows/weights_compat.yml`). The specs of an
+external plugin are what its code at the pinned tag gives. A wrong description or range is
+corrected in the plugin and arrives with its next release, not by editing the manifest.
 
 ## Optional heavy dependencies
 

@@ -66,7 +66,8 @@ capabilities:
 - `repo` + `tag`: clone a released plugin. Git **tags** only (branches and commit hashes are not supported, for reproducibility).
 - `path`: load a local checkout directly. Relative paths resolve from the manifest directory.
 - `package_name`: optional. The PyPI-style `[project].name` from the plugin's `pyproject.toml`; set it when it differs from `name`.
-- `capabilities`: the plugin's **node catalog**. Each entry is one node: a fully-qualified `class_name` plus optional palette metadata (`category`, `tags`, `icon_svg`, `input_specs`, `output_specs`, `doc_summary`). The server reads this catalog to populate the node palette *without importing plugin code*. See [`cuvis_ai/configs/plugins/adaclip.yaml`](https://github.com/cubert-hyperspectral/cuvis-ai/blob/main/cuvis_ai/configs/plugins/adaclip.yaml) for a fully populated entry.
+- `capabilities`: the plugin's **node catalog**. Each entry is one node: a fully-qualified `class_name` plus optional palette metadata (`category`, `tags`, `icon_svg`, `input_specs`, `output_specs`, `doc_summary`, `hparams`). The server reads this catalog to populate the node palette *without importing plugin code*. See [`cuvis_ai/configs/plugins/adaclip.yaml`](https://github.com/cubert-hyperspectral/cuvis-ai/blob/main/cuvis_ai/configs/plugins/adaclip.yaml) for a fully populated entry.
+- `hparams` (inside a `capabilities` entry): the node's constructor parameters, one spec per parameter with its type (`int`, `float`, `bool`, `str`, `enum`, or `json`), default, range, choices and description. A client builds the parameter form of a node from it. `hparams: {}` says the node takes no parameters; an entry without the key publishes no specs. The block is generated, see [Constructor parameters](guide.md#constructor-parameters-hparams). A manifest with `hparams` needs cuvis-ai-schemas 0.15.0 or later to load.
 
 ## Loading Flow
 
