@@ -314,6 +314,44 @@ COMPANION_VALUES: dict[tuple[str, str, object], dict[str, object]] = {
     (_OBJECT_MASK, "otsu_ceiling_deg", "min"): {"otsu_floor_deg": 0.0},
 }
 
+# A value a spec admits that the constructor still refuses, because no bound and no choice
+# list can say the rule. Keyed by the class whose constructor holds the check and the
+# parameter; a subclass that inherits the check inherits the row.
+# `test_refused_within_spec_rows_still_hold` fails for a row no probe value is refused for.
+_OPEN = "an open bound: the limit itself is refused, and a bound in a spec is inclusive"
+_JOINT = "a rule across two parameters"
+REFUSED_WITHIN_SPEC: dict[tuple[str, str], str] = {
+    ("DeepSVDDCenterTracker", "alpha"): _OPEN,
+    ("DeepSVDDSoftBoundaryLoss", "nu"): _OPEN,
+    ("FrameScoreGate", "topk_frac"): _OPEN,
+    ("TwoStageBinaryDecider", "top_k_fraction"): _OPEN,
+    ("ConcreteChannelMixer", "tau_start"): _OPEN,
+    ("ConcreteChannelMixer", "tau_end"): _OPEN,
+    ("BBoxSpectralExtractor", "center_crop_scale"): _OPEN,
+    ("BBoxSpectralExtractor", "trim_fraction"): _OPEN,
+    ("SpectralSignatureExtractor", "trim_fraction"): _OPEN,
+    ("ToVideoNode", "frame_rate"): _OPEN,
+    ("BandCrosstalkCorrector", "eps"): _OPEN,
+    ("ScalarHSVColormapNode", "value_min"): _JOINT,
+    ("ScalarHSVColormapNode", "value_max"): _JOINT,
+    ("NDVISelector", "colormap_min"): _JOINT,
+    ("NDVISelector", "colormap_max"): _JOINT,
+    ("_ColormappedNormalizedDifferenceSelector", "colormap_min"): _JOINT,
+    ("_ColormappedNormalizedDifferenceSelector", "colormap_max"): _JOINT,
+    ("_VegetationIndexBase", "colormap_min"): _JOINT,
+    ("_VegetationIndexBase", "colormap_max"): _JOINT,
+    ("SoftChannelSelector", "input_channels"): _JOINT,
+    ("ScoreMapFusion", "beta"): _JOINT,
+    ("PercentileNormalizer", "quantile_low"): _JOINT,
+    ("PercentileNormalizer", "quantile_high"): _JOINT,
+    ("SpectralObjectMask", "otsu_ceiling_deg"): _JOINT,
+    ("IntensityThresholdSegmenter", "low"): _JOINT,
+    ("IntensityThresholdSegmenter", "high"): _JOINT,
+    ("BlobDetector", "max_area"): _JOINT,
+    ("SavitzkyGolay", "window_length"): "odd, and above polyorder",
+    ("ToImage", "filename_pattern"): "a format: the name needs an image extension",
+}
+
 
 def _node_class(class_name: str) -> type:
     """The live class behind a manifest entry."""
@@ -423,7 +461,8 @@ def test_declared_bound_is_the_one_the_constructor_enforces(
 
     Bounds are kept by hand in ``HPARAM_SPECS``. One that is wider than the constructor's
     check lets a form offer a value the node refuses; one the constructor does not check
-    at all hides valid values for no reason.
+    at all hides valid values for no reason. Any error counts as a refusal: a negative
+    size fails in torch, not in a check of the node's own.
     """
     spec = _derived(class_name).specs[param]
     bound = getattr(spec, side)
@@ -437,8 +476,82 @@ def test_declared_bound_is_the_one_the_constructor_enforces(
     kwargs.update(COMPANION_VALUES.get((class_name, param, side), {}))
 
     cls(**{**kwargs, param: on_it})  # must not raise
-    with pytest.raises((ValueError, TypeError)):
+    with pytest.raises(Exception):  # noqa: B017, PT011 - see the docstring
         cls(**{**kwargs, param: past_it})
+
+
+_UNKNOWN_WORD = "not-a-choice"
+
+
+def _admitted_probe_values(spec) -> list:
+    """A few values the spec admits that a constructor check typically refuses."""
+    if spec.type in ("int", "float") and not spec.is_list:
+        probes = [0, -1] if spec.type == "int" else [0.0, -1.0, 1.5]
+        return [
+            value
+            for value in probes
+            if (spec.min is None or value >= spec.min) and (spec.max is None or value <= spec.max)
+        ]
+    if spec.type == "str":
+        return [[_UNKNOWN_WORD]] if spec.is_list else [_UNKNOWN_WORD]
+    return []
+
+
+@pytest.fixture(scope="session")
+def refusals_of(tmp_path_factory):
+    """Per class, the admitted probe values its constructor refuses; probed once a session."""
+    scratch = tmp_path_factory.mktemp("admitted")
+
+    @cache
+    def refusals(class_name: str) -> dict[str, list[str]]:
+        cls = _node_class(class_name)
+        kwargs = _spec_kwargs(class_name, scratch)
+        refused: dict[str, list[str]] = {}
+        for name, spec in _derived(class_name).specs.items():
+            for value in _admitted_probe_values(spec):
+                try:
+                    cls(**{**kwargs, name: value})
+                except Exception as error:  # noqa: BLE001 - every refusal is reported
+                    refused.setdefault(name, []).append(f"{value!r}: {error}")
+        return refused
+
+    return refusals
+
+
+@pytest.mark.parametrize("class_name", _buildable_classes(), ids=_short)
+def test_constructor_takes_what_its_specs_admit(class_name: str, refusals_of) -> None:
+    """A node builds with any value its specs admit, as far as a few probes can tell.
+
+    Each parameter in turn is set to 0 and -1 (a number), 1.5 (a float) or an unknown word
+    (a string), where its spec admits the value, with every other parameter as the
+    construction test passes it. A refusal means a bound or a choice list is missing from
+    ``HPARAM_SPECS``, or, where no spec can say the rule, a row in ``REFUSED_WITHIN_SPEC``.
+    An upper bound on an int is not probed.
+    """
+    explained = {
+        param
+        for base in _node_class(class_name).__mro__
+        for owner, param in REFUSED_WITHIN_SPEC
+        if owner == base.__name__
+    }
+    unexplained = {
+        param: values for param, values in refusals_of(class_name).items() if param not in explained
+    }
+    assert unexplained == {}, (
+        f"{_short(class_name)} refuses values its specs admit. Declare the bound or the "
+        f"choices in HPARAM_SPECS, or add a row to REFUSED_WITHIN_SPEC: {unexplained}"
+    )
+
+
+def test_refused_within_spec_rows_still_hold(refusals_of) -> None:
+    """A row of ``REFUSED_WITHIN_SPEC`` that no probe value is refused for is a stale row."""
+    refused = {
+        (base.__name__, param)
+        for class_name in _buildable_classes()
+        for param in refusals_of(class_name)
+        for base in _node_class(class_name).__mro__
+    }
+    assert set(REFUSED_WITHIN_SPEC) <= refused, set(REFUSED_WITHIN_SPEC) - refused
 
 
 def test_unbuildable_table_holds_no_class_that_actually_constructs(tmp_path: Path) -> None:

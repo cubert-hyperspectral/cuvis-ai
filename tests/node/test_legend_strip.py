@@ -81,3 +81,29 @@ def test_missing_truetype_font_falls_back_to_default(monkeypatch: pytest.MonkeyP
 def test_empty_entries_rejected():
     with pytest.raises(ValueError, match="entries"):
         LegendStrip(entries=[])
+
+
+@pytest.mark.parametrize("n_columns", [0, -1])
+def test_n_columns_below_one_is_refused(n_columns: int):
+    """Zero columns divided by zero in the layout and a negative count gave a negative height."""
+    with pytest.raises(ValueError, match="n_columns"):
+        LegendStrip(entries=ENTRIES, n_columns=n_columns)
+
+
+def test_font_size_below_one_is_refused_whatever_fonts_are_installed(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """PIL's default font takes any size, so without arial.ttf only the node's own check refuses."""
+    from cuvis_ai.node import compositing
+
+    real_truetype = compositing.ImageFont.truetype
+
+    def fake_truetype(font=None, *args: object, **kwargs: object):
+        # Fail only the named-font lookup; load_default's internal call passes a buffer.
+        if isinstance(font, str):
+            raise OSError("no truetype font")
+        return real_truetype(font, *args, **kwargs)
+
+    monkeypatch.setattr(compositing.ImageFont, "truetype", fake_truetype)
+    with pytest.raises(ValueError, match="font_size"):
+        LegendStrip(entries=ENTRIES, font_size=0)

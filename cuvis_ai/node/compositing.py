@@ -559,7 +559,8 @@ class TitleOverlay(Node):
     }
 
     # box_alpha: enforced by `if not 0.0 <= box_alpha <= 1.0: raise ValueError(...)` below.
-    HPARAM_SPECS = {"box_alpha": {"min": 0.0, "max": 1.0}}
+    # font_size: enforced by `if int(font_size) < 1: raise ValueError(...)` below.
+    HPARAM_SPECS = {"box_alpha": {"min": 0.0, "max": 1.0}, "font_size": {"min": 1}}
 
     def __init__(
         self,
@@ -573,6 +574,9 @@ class TitleOverlay(Node):
     ) -> None:
         if not 0.0 <= box_alpha <= 1.0:
             raise ValueError(f"box_alpha must be in [0, 1]; got {box_alpha}")
+        # The named font refuses a size below 1; the fallback font takes any size.
+        if int(font_size) < 1:
+            raise ValueError(f"font_size must be >= 1; got {font_size}")
         self.text = str(text)
         self.pad_px = int(pad_px)
         self.text_color = tuple(int(c) for c in text_color)
@@ -704,6 +708,10 @@ class LegendStrip(Node):
         ),
     }
 
+    # n_columns, font_size: enforced by `if int(n_columns) < 1` and `if int(font_size) < 1`
+    # below.
+    HPARAM_SPECS = {"n_columns": {"min": 1}, "font_size": {"min": 1}}
+
     def __init__(
         self,
         entries: list[tuple[str, tuple[int, int, int]]],
@@ -719,6 +727,11 @@ class LegendStrip(Node):
     ) -> None:
         if not entries:
             raise ValueError("entries must be a non-empty list of (label, (r, g, b))")
+        if int(n_columns) < 1:
+            raise ValueError(f"n_columns must be >= 1; got {n_columns}")
+        # The named font refuses a size below 1; the fallback font takes any size.
+        if int(font_size) < 1:
+            raise ValueError(f"font_size must be >= 1; got {font_size}")
         self._entries = [(str(name), tuple(int(c) for c in rgb)) for name, rgb in entries]
         self.n_columns = int(n_columns)
         self.tile_height_px = int(tile_height_px)

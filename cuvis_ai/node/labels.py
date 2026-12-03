@@ -34,8 +34,8 @@ class BinaryAnomalyLabelMapper(Node):
 
     Parameters
     ----------
-    normal_class_ids : Iterable[int], optional
-        Class IDs that should be considered normal (default: (0, 2)).
+    normal_class_ids : Iterable[int]
+        Class IDs that should be considered normal, for example ``(0, 2)``.
     anomaly_class_ids : Iterable[int] | None, optional
         Explicit anomaly IDs. When ``None`` all IDs not in ``normal_class_ids`` are
         treated as anomalies. When provided, only these IDs are treated as anomalies

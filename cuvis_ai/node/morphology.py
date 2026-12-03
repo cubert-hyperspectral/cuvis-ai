@@ -109,7 +109,12 @@ class ShapeMorphology(Node):
     # max_objects: enforced by `if max_objects < 1: raise ValueError(...)` below.
     # connectivity: enforced by `if connectivity not in (4, 8): raise ValueError(...)`
     # below.
-    HPARAM_SPECS = {"max_objects": {"min": 1}, "connectivity": {"choices": [4, 8]}}
+    # properties: every name has to be one of _SUPPORTED_PROPERTIES, checked below.
+    HPARAM_SPECS = {
+        "properties": {"choices": list(_SUPPORTED_PROPERTIES)},
+        "max_objects": {"min": 1},
+        "connectivity": {"choices": [4, 8]},
+    }
 
     def __init__(
         self,

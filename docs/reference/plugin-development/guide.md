@@ -106,10 +106,15 @@ class CustomNode(Node):
     }
 ```
 
-State a range or a set of choices only where the constructor enforces it, and state every one it
-enforces: a test builds each built-in node on its declared bounds and choices and expects the
-next value out to be refused. Bounds are inclusive, so a check such as `0 < x` on a float has no
-entry. Keep one text per parameter: an `HPARAM_SPECS` description wins over the docstring entry.
+State a range or a set of choices only where building the node refuses a value outside it, and
+state every one. Two tests hold that for the built-in nodes
+(`tests/plugins/test_builtin_manifest_sync.py`). One builds each node on its declared bounds and
+choices and expects the next value out to be refused. The other sets each parameter to a few
+values its spec admits (0, -1, 1.5, an unknown word) and expects the node to build. Bounds are
+inclusive, so a check such as `0 < x` on a float has no entry; such a parameter, like one bound
+to another parameter or to a format, gets a row with the reason in that test's
+`REFUSED_WITHIN_SPEC` table. Keep one text per parameter: an `HPARAM_SPECS` description wins
+over the docstring entry.
 `HPARAM_EXCLUDE` cannot name a parameter without a default, since nobody could pass it then.
 
 Regenerate a manifest after the node classes changed:

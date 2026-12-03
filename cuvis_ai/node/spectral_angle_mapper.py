@@ -68,6 +68,10 @@ class SpectralAngleMapper(Node):
         ),
     }
 
+    # num_channels: enforced on the value that is not None by `int(num_channels) <= 0`
+    # below.
+    HPARAM_SPECS = {"num_channels": {"min": 1}}
+
     def __init__(self, num_channels: int | None = None, eps: float = 1e-12, **kwargs: Any) -> None:
         if num_channels is not None and int(num_channels) <= 0:
             raise ValueError(f"num_channels must be > 0, got {num_channels}")

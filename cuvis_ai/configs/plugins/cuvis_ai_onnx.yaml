@@ -17,5 +17,8 @@ capabilities:
   doc_summary: Run a span exported to ONNX in place of the nodes it was cut from.
   hparams:
     onnx_path: {type: str, required: true}
-    backend: {type: str, default: onnxruntime}
+    backend:
+      type: enum
+      default: onnxruntime
+      choices: [onnxruntime, tensorrt]
     device: {type: str, nullable: true}

@@ -95,6 +95,11 @@ class PatchSampler(Node):
         ),
     }
 
+    # patch_size: the lower limit of `patch_size < 1 or patch_size % 2 == 0` below. That
+    # the size has to be odd is not a bound and has no entry.
+    # mode: enforced by `if mode not in ("train", "eval")` below.
+    HPARAM_SPECS = {"patch_size": {"min": 1}, "mode": {"choices": ["train", "eval"]}}
+
     def __init__(
         self,
         patch_size: int = 7,

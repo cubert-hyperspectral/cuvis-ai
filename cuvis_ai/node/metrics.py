@@ -166,7 +166,9 @@ class AnomalyDetectionMetrics(Node):
     EXECUTION_STAGES = {ExecutionStage.VAL, ExecutionStage.TEST}
 
     # pixel_stride: enforced by `if pixel_stride < 1: raise ValueError(...)` below.
-    HPARAM_SPECS = {"pixel_stride": {"min": 1}}
+    # ap_thresholds: a negative count fails in torch when the metric lays out its
+    # thresholds; nothing checks for zero.
+    HPARAM_SPECS = {"pixel_stride": {"min": 1}, "ap_thresholds": {"min": 0}}
 
     def __init__(self, ap_thresholds: int = 200, pixel_stride: int = 1, **kwargs) -> None:
         if isinstance(pixel_stride, bool) or not isinstance(pixel_stride, int):

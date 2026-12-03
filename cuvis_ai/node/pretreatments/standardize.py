@@ -173,7 +173,10 @@ class Standardize(Node):
     # parameters and has no entry.
     # ddof: enforced by `if ddof not in (0, 1): raise ValueError(...)` below.
     # eps_mode: enforced by `if eps_mode not in _EPS_MODES: raise ValueError(...)` below.
+    # max_initialization_frames: the value that is not None has to be a positive integer,
+    # checked below.
     HPARAM_SPECS = {
+        "max_initialization_frames": {"min": 1},
         "layout": {"choices": list(_LAYOUTS)},
         "stats": {"choices": list(_STATS)},
         "ddof": {"choices": [0, 1]},

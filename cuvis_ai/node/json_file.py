@@ -989,6 +989,10 @@ class TrackingResultsReader(Node):
         ),
     }
 
+    # required_format: enforced on the value that is not None by
+    # `required_format not in {"coco_bbox", "video_coco"}` below.
+    HPARAM_SPECS = {"required_format": {"choices": ["coco_bbox", "video_coco"]}}
+
     def __init__(
         self,
         json_path: str,

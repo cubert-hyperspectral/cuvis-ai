@@ -15,6 +15,9 @@ import pytest
 from cuvis_ai.node.anomaly.deep_svdd import DeepSVDDCenterTracker, DeepSVDDProjection
 from cuvis_ai.node.anomaly_visualization import ChannelWeightsViz
 from cuvis_ai.node.dimensionality_reduction import FixedPCAProjection, TrainablePCA
+from cuvis_ai.node.exported_span import ExportedSpan
+from cuvis_ai.node.json_file import TrackingResultsReader
+from cuvis_ai.node.labels import BinaryAnomalyLabelMapper
 from cuvis_ai.node.losses import ForegroundContrastLoss, IoULoss
 from cuvis_ai.node.mask_ops import MaskComposite
 from cuvis_ai.node.spectral_angle_mapper import SpectralObjectMask
@@ -138,3 +141,31 @@ def test_mask_composite_descriptions_are_not_truncated() -> None:
     derived = derive_hparam_specs(MaskComposite)
     assert derived.specs["labels"].description.startswith("One positive integer label")
     assert derived.specs["levels"].description.startswith("One non-negative level")
+
+
+# ---------------------------------------------------------------------------
+# Choice lists of classes the generic manifest tests cannot build (they read a file at
+# construction): the spec names the values the constructor's own check takes
+# ---------------------------------------------------------------------------
+def test_tracking_results_reader_offers_the_formats_its_constructor_takes(tmp_path) -> None:
+    """``required_format`` is an enum of the two formats; any other word is refused."""
+    spec = derive_hparam_specs(TrackingResultsReader).specs["required_format"]
+    assert (spec.type, spec.choices, spec.nullable) == ("enum", ["coco_bbox", "video_coco"], True)
+
+    json_path = tmp_path / "tracks.json"
+    json_path.write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError, match="required_format"):
+        TrackingResultsReader(json_path=str(json_path), required_format="coco")
+
+
+def test_exported_span_offers_the_backends_its_constructor_takes() -> None:
+    """``backend`` is an enum of the two backends test_exported_span.py builds with."""
+    spec = derive_hparam_specs(ExportedSpan).specs["backend"]
+    assert (spec.type, spec.choices) == ("enum", ["onnxruntime", "tensorrt"])
+
+
+def test_binary_label_mapper_does_not_describe_a_default_it_lacks() -> None:
+    """``normal_class_ids`` is required, so its description names no default."""
+    spec = derive_hparam_specs(BinaryAnomalyLabelMapper).specs["normal_class_ids"]
+    assert spec.required
+    assert "default" not in spec.description.lower()

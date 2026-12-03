@@ -56,8 +56,8 @@ capabilities:
   doc_summary: Projection head that maps per-pixel features to Deep SVDD embeddings.
   hparams:
     in_channels: {type: int, required: true, min: 1.0}
-    rep_dim: {type: int, default: 32}
-    hidden: {type: int, default: 128}
+    rep_dim: {type: int, default: 32, min: 0.0}
+    hidden: {type: int, default: 128, min: 0.0}
     kernel:
       type: enum
       default: linear
@@ -106,7 +106,7 @@ capabilities:
       description: LAD anomaly scores per pixel (BHW1 format)
   doc_summary: Laplacian Anomaly Detector (global), variant 'C' (Cauchy), port-based.
   hparams:
-    num_channels: {type: int, required: true}
+    num_channels: {type: int, required: true, min: 0.0}
     eps: {type: float, default: 1.0e-08, description: Small epsilon value for numerical stability in Laplacian construction.}
     normalize_laplacian: {type: bool, default: true, description: 'If True, applies symmetric normalization: L = D^{-1/2} (D - A) D^{-1/2}. If False, uses unnormalized Laplacian: L = D - A.'}
     use_numpy_laplacian: {type: bool, default: true, description: 'If True, constructs the Laplacian matrix using NumPy (float64, 1e-12 eps) for parity with reference implementations. If False, uses pure PyTorch.'}
@@ -147,7 +147,7 @@ capabilities:
       description: Anomaly scores per pixel (BHW1 format)
   doc_summary: RX anomaly detector with global background statistics.
   hparams:
-    num_channels: {type: int, required: true, description: Number of spectral channels in input data}
+    num_channels: {type: int, required: true, min: 0.0, description: Number of spectral channels in input data}
     eps: {type: float, default: 1.0e-06, description: 'Small constant added to covariance diagonal for numerical stability (default: 1e-6)'}
     cache_inverse: {type: bool, default: true, description: 'If True, precompute and cache Σ⁻¹ for faster inference (default: True)'}
 - class_name: cuvis_ai.node.anomaly.rx_detector.RXPerBatch
@@ -763,8 +763,8 @@ capabilities:
       description: Last-layer mixing weights [output_channels, hidden_dim]
   doc_summary: Learnable channel mixer for hyperspectral data reduction (DRCNN-style).
   hparams:
-    input_channels: {type: int, required: true, description: 'Number of input spectral channels (e.g., 61 for hyperspectral cube)'}
-    output_channels: {type: int, required: true, description: 'Number of output channels (e.g., 3 for RGB compatibility)'}
+    input_channels: {type: int, required: true, min: 0.0, description: 'Number of input spectral channels (e.g., 61 for hyperspectral cube)'}
+    output_channels: {type: int, required: true, min: 0.0, description: 'Number of output channels (e.g., 3 for RGB compatibility)'}
     leaky_relu_negative_slope: {type: float, default: 0.01, description: 'Negative slope for Leaky ReLU activation (default: 0.01, as per DRCNN paper)'}
     use_bias: {type: bool, default: true, description: 'Whether to use bias parameters (default: True, as per DRCNN paper)'}
     use_activation: {type: bool, default: true, description: 'Whether to apply Leaky ReLU activation (default: True, as per DRCNN paper)'}
@@ -879,7 +879,7 @@ capabilities:
   doc_summary: Burn a text caption into the top-left of each RGB frame, over a translucent box.
   hparams:
     text: {type: str, default: '', description: Default caption drawn into every frame when no per-frame ``caption`` is wired.}
-    font_size: {type: int, default: 20, description: Caption font size in points (default 20).}
+    font_size: {type: int, default: 20, min: 1.0, description: Caption font size in points (default 20).}
     pad_px: {type: int, default: 8, description: Inset of the caption box from the top-left corner (default 8).}
     text_color:
       type: int
@@ -916,7 +916,7 @@ capabilities:
   doc_summary: Append a horizontal class-colour legend strip below the input frame.
   hparams:
     entries: {type: json, required: true, description: 'Ordered ``(label, (r, g, b))`` legend rows; colours in 0-255.'}
-    n_columns: {type: int, default: 6, description: Number of legend columns before wrapping to a new row (default 6).}
+    n_columns: {type: int, default: 6, min: 1.0, description: Number of legend columns before wrapping to a new row (default 6).}
     tile_height_px: {type: int, default: 22, description: Legend layout dimensions in pixels.}
     swatch_width_px: {type: int, default: 28, description: Legend layout dimensions in pixels.}
     text_padding_px: {type: int, default: 6, description: Legend layout dimensions in pixels.}
@@ -935,7 +935,7 @@ capabilities:
       list: true
       default: [110, 110, 110]
       description: Text colour for present / zero-count rows, in 0-255. Exactly 3 values.
-    font_size: {type: int, default: 12, description: Legend layout dimensions in pixels.}
+    font_size: {type: int, default: 12, min: 1.0, description: Legend layout dimensions in pixels.}
 - class_name: cuvis_ai.node.channel_selector.CIETristimulusRGBSelector
   category: transform
   tags: [dim_reduction, hyperspectral, numpy, onnx, preprocessing]
@@ -975,8 +975,8 @@ capabilities:
       choices: [per_frame, running, statistical]
       description: RGB normalization mode. Default ``NormMode.RUNNING``.
     apply_gamma: {type: bool, default: true, description: 'Apply sRGB gamma curve after normalization. Default ``True``. Lifts midtones so linear [0, 1] values appear natural on standard displays.'}
-    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
-    running_warmup_frames: {type: int, default: 10, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
+    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, min: 1.0, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
+    running_warmup_frames: {type: int, default: 10, min: 0.0, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
     normalize_output: {type: bool, default: true, description: "Apply the normalisation above to the composed bands. Default ``True``. With ``False`` the raw composed bands come back as ``rgb_image`` (in the cube's own range), the running bounds and the frame counter do not move, no gamma is applied and no fit pass is scheduled for the bounds (the supervised selectors still run their fit to pick the bands), so ``norm_mode``, ``apply_gamma``, ``running_warmup_frames`` and ``freeze_running_bounds_after_frames`` no longer change the output; the existing constructor validation still applies (``FixedWavelengthSelector`` still rejects ``running`` and ``statistical`` for n != 3). Use it when an upstream node (for example ``MinMaxNormalizer``) already scaled the cube and a second rescaling is unwanted; ``band_info[\"normalized_output\"]`` reports the value. Anything but a bool raises ``ValueError`` on the selectors that use this normalisation."}
 - class_name: cuvis_ai.node.channel_selector.CIRSelector
   category: transform
@@ -1015,8 +1015,8 @@ capabilities:
       choices: [per_frame, running, statistical]
       description: RGB normalization mode. Default ``NormMode.RUNNING``.
     apply_gamma: {type: bool, default: true, description: 'Apply sRGB gamma curve after normalization. Default ``True``. Lifts midtones so linear [0, 1] values appear natural on standard displays.'}
-    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
-    running_warmup_frames: {type: int, default: 10, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
+    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, min: 1.0, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
+    running_warmup_frames: {type: int, default: 10, min: 0.0, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
     normalize_output: {type: bool, default: true, description: "Apply the normalisation above to the composed bands. Default ``True``. With ``False`` the raw composed bands come back as ``rgb_image`` (in the cube's own range), the running bounds and the frame counter do not move, no gamma is applied and no fit pass is scheduled for the bounds (the supervised selectors still run their fit to pick the bands), so ``norm_mode``, ``apply_gamma``, ``running_warmup_frames`` and ``freeze_running_bounds_after_frames`` no longer change the output; the existing constructor validation still applies (``FixedWavelengthSelector`` still rejects ``running`` and ``statistical`` for n != 3). Use it when an upstream node (for example ``MinMaxNormalizer``) already scaled the cube and a second rescaling is unwanted; ``band_info[\"normalized_output\"]`` reports the value. Anything but a bool raises ``ValueError`` on the selectors that use this normalisation."}
 - class_name: cuvis_ai.node.channel_selector.CameraEmulationFalseRGBSelector
   category: transform
@@ -1058,8 +1058,8 @@ capabilities:
       choices: [per_frame, running, statistical]
       description: RGB normalization mode. Default ``NormMode.RUNNING``.
     apply_gamma: {type: bool, default: true, description: 'Apply sRGB gamma curve after normalization. Default ``True``. Lifts midtones so linear [0, 1] values appear natural on standard displays.'}
-    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
-    running_warmup_frames: {type: int, default: 10, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
+    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, min: 1.0, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
+    running_warmup_frames: {type: int, default: 10, min: 0.0, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
     normalize_output: {type: bool, default: true, description: "Apply the normalisation above to the composed bands. Default ``True``. With ``False`` the raw composed bands come back as ``rgb_image`` (in the cube's own range), the running bounds and the frame counter do not move, no gamma is applied and no fit pass is scheduled for the bounds (the supervised selectors still run their fit to pick the bands), so ``norm_mode``, ``apply_gamma``, ``running_warmup_frames`` and ``freeze_running_bounds_after_frames`` no longer change the output; the existing constructor validation still applies (``FixedWavelengthSelector`` still rejects ``running`` and ``statistical`` for n != 3). Use it when an upstream node (for example ``MinMaxNormalizer``) already scaled the cube and a second rescaling is unwanted; ``band_info[\"normalized_output\"]`` reports the value. Anything but a bool raises ``ValueError`` on the selectors that use this normalisation."}
 - class_name: cuvis_ai.node.channel_selector.ChannelSelectorBase
   category: transform
@@ -1095,8 +1095,8 @@ capabilities:
       choices: [per_frame, running, statistical]
       description: RGB normalization mode. Default ``NormMode.RUNNING``.
     apply_gamma: {type: bool, default: true, description: 'Apply sRGB gamma curve after normalization. Default ``True``. Lifts midtones so linear [0, 1] values appear natural on standard displays.'}
-    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
-    running_warmup_frames: {type: int, default: 10, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
+    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, min: 1.0, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
+    running_warmup_frames: {type: int, default: 10, min: 0.0, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
     normalize_output: {type: bool, default: true, description: "Apply the normalisation above to the composed bands. Default ``True``. With ``False`` the raw composed bands come back as ``rgb_image`` (in the cube's own range), the running bounds and the frame counter do not move, no gamma is applied and no fit pass is scheduled for the bounds (the supervised selectors still run their fit to pick the bands), so ``norm_mode``, ``apply_gamma``, ``running_warmup_frames`` and ``freeze_running_bounds_after_frames`` no longer change the output; the existing constructor validation still applies (``FixedWavelengthSelector`` still rejects ``running`` and ``statistical`` for n != 3). Use it when an upstream node (for example ``MinMaxNormalizer``) already scaled the cube and a second rescaling is unwanted; ``band_info[\"normalized_output\"]`` reports the value. Anything but a bool raises ``ValueError`` on the selectors that use this normalisation."}
 - class_name: cuvis_ai.node.channel_selector.FastRGBSelector
   category: transform
@@ -1182,8 +1182,8 @@ capabilities:
       choices: [per_frame, running, statistical]
       description: RGB normalization mode. Default ``NormMode.RUNNING``.
     apply_gamma: {type: bool, default: true, description: 'Apply sRGB gamma curve after normalization. Default ``True``. Lifts midtones so linear [0, 1] values appear natural on standard displays.'}
-    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
-    running_warmup_frames: {type: int, default: 10, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
+    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, min: 1.0, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
+    running_warmup_frames: {type: int, default: 10, min: 0.0, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
 - class_name: cuvis_ai.node.channel_selector.HighContrastSelector
   category: transform
   tags: [dim_reduction, hyperspectral, numpy, preprocessing]
@@ -1226,8 +1226,8 @@ capabilities:
       choices: [per_frame, running, statistical]
       description: RGB normalization mode. Default ``NormMode.RUNNING``.
     apply_gamma: {type: bool, default: true, description: 'Apply sRGB gamma curve after normalization. Default ``True``. Lifts midtones so linear [0, 1] values appear natural on standard displays.'}
-    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
-    running_warmup_frames: {type: int, default: 10, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
+    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, min: 1.0, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
+    running_warmup_frames: {type: int, default: 10, min: 0.0, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
     normalize_output: {type: bool, default: true, description: "Apply the normalisation above to the composed bands. Default ``True``. With ``False`` the raw composed bands come back as ``rgb_image`` (in the cube's own range), the running bounds and the frame counter do not move, no gamma is applied and no fit pass is scheduled for the bounds (the supervised selectors still run their fit to pick the bands), so ``norm_mode``, ``apply_gamma``, ``running_warmup_frames`` and ``freeze_running_bounds_after_frames`` no longer change the output; the existing constructor validation still applies (``FixedWavelengthSelector`` still rejects ``running`` and ``statistical`` for n != 3). Use it when an upstream node (for example ``MinMaxNormalizer``) already scaled the cube and a second rescaling is unwanted; ``band_info[\"normalized_output\"]`` reports the value. Anything but a bool raises ``ValueError`` on the selectors that use this normalisation."}
 - class_name: cuvis_ai.node.channel_selector.NDVISelector
   category: transform
@@ -1266,7 +1266,7 @@ capabilities:
     red_nm: {type: float, default: 668.0}
     colormap_min: {type: float, default: -0.7}
     colormap_max: {type: float, default: 0.5}
-    eps: {type: float, default: 1.0e-06}
+    eps: {type: float, default: 1.0e-06, min: 0.0}
     band_tolerance_nm: {type: float, default: 50.0}
 - class_name: cuvis_ai.node.channel_selector.RangeAverageFalseRGBSelector
   category: transform
@@ -1317,8 +1317,8 @@ capabilities:
       choices: [per_frame, running, statistical]
       description: RGB normalization mode. Default ``NormMode.RUNNING``.
     apply_gamma: {type: bool, default: true, description: 'Apply sRGB gamma curve after normalization. Default ``True``. Lifts midtones so linear [0, 1] values appear natural on standard displays.'}
-    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
-    running_warmup_frames: {type: int, default: 10, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
+    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, min: 1.0, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
+    running_warmup_frames: {type: int, default: 10, min: 0.0, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
     normalize_output: {type: bool, default: true, description: "Apply the normalisation above to the composed bands. Default ``True``. With ``False`` the raw composed bands come back as ``rgb_image`` (in the cube's own range), the running bounds and the frame counter do not move, no gamma is applied and no fit pass is scheduled for the bounds (the supervised selectors still run their fit to pick the bands), so ``norm_mode``, ``apply_gamma``, ``running_warmup_frames`` and ``freeze_running_bounds_after_frames`` no longer change the output; the existing constructor validation still applies (``FixedWavelengthSelector`` still rejects ``running`` and ``statistical`` for n != 3). Use it when an upstream node (for example ``MinMaxNormalizer``) already scaled the cube and a second rescaling is unwanted; ``band_info[\"normalized_output\"]`` reports the value. Anything but a bool raises ``ValueError`` on the selectors that use this normalisation."}
 - class_name: cuvis_ai.node.channel_selector.SoftChannelSelector
   category: model
@@ -1400,15 +1400,15 @@ capabilities:
       default: [1.0, 1.0, 1.0]
       description: Exactly 3 values.
     lambda_penalty: {type: float, default: 0.5}
-    num_spectral_bands: {type: int, required: true}
+    num_spectral_bands: {type: int, required: true, min: 0.0}
     norm_mode:
       type: enum
       default: running
       choices: [per_frame, running, statistical]
       description: RGB normalization mode. Default ``NormMode.RUNNING``.
     apply_gamma: {type: bool, default: true, description: 'Apply sRGB gamma curve after normalization. Default ``True``. Lifts midtones so linear [0, 1] values appear natural on standard displays.'}
-    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
-    running_warmup_frames: {type: int, default: 10, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
+    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, min: 1.0, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
+    running_warmup_frames: {type: int, default: 10, min: 0.0, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
     normalize_output: {type: bool, default: true, description: "Apply the normalisation above to the composed bands. Default ``True``. With ``False`` the raw composed bands come back as ``rgb_image`` (in the cube's own range), the running bounds and the frame counter do not move, no gamma is applied and no fit pass is scheduled for the bounds (the supervised selectors still run their fit to pick the bands), so ``norm_mode``, ``apply_gamma``, ``running_warmup_frames`` and ``freeze_running_bounds_after_frames`` no longer change the output; the existing constructor validation still applies (``FixedWavelengthSelector`` still rejects ``running`` and ``statistical`` for n != 3). Use it when an upstream node (for example ``MinMaxNormalizer``) already scaled the cube and a second rescaling is unwanted; ``band_info[\"normalized_output\"]`` reports the value. Anything but a bool raises ``ValueError`` on the selectors that use this normalisation."}
 - class_name: cuvis_ai.node.channel_selector.SupervisedFullSpectrumSelector
   category: model
@@ -1449,15 +1449,15 @@ capabilities:
       default: [1.0, 1.0, 1.0]
       description: Exactly 3 values.
     lambda_penalty: {type: float, default: 0.5}
-    num_spectral_bands: {type: int, required: true}
+    num_spectral_bands: {type: int, required: true, min: 0.0}
     norm_mode:
       type: enum
       default: running
       choices: [per_frame, running, statistical]
       description: RGB normalization mode. Default ``NormMode.RUNNING``.
     apply_gamma: {type: bool, default: true, description: 'Apply sRGB gamma curve after normalization. Default ``True``. Lifts midtones so linear [0, 1] values appear natural on standard displays.'}
-    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
-    running_warmup_frames: {type: int, default: 10, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
+    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, min: 1.0, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
+    running_warmup_frames: {type: int, default: 10, min: 0.0, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
     normalize_output: {type: bool, default: true, description: "Apply the normalisation above to the composed bands. Default ``True``. With ``False`` the raw composed bands come back as ``rgb_image`` (in the cube's own range), the running bounds and the frame counter do not move, no gamma is applied and no fit pass is scheduled for the bounds (the supervised selectors still run their fit to pick the bands), so ``norm_mode``, ``apply_gamma``, ``running_warmup_frames`` and ``freeze_running_bounds_after_frames`` no longer change the output; the existing constructor validation still applies (``FixedWavelengthSelector`` still rejects ``running`` and ``statistical`` for n != 3). Use it when an upstream node (for example ``MinMaxNormalizer``) already scaled the cube and a second rescaling is unwanted; ``band_info[\"normalized_output\"]`` reports the value. Anything but a bool raises ``ValueError`` on the selectors that use this normalisation."}
 - class_name: cuvis_ai.node.channel_selector.SupervisedSelectorBase
   category: model
@@ -1492,7 +1492,7 @@ capabilities:
       description: Selected band metadata
   doc_summary: Base class for supervised band selection strategies.
   hparams:
-    num_spectral_bands: {type: int, required: true}
+    num_spectral_bands: {type: int, required: true, min: 0.0}
     score_weights:
       type: float
       list: true
@@ -1505,8 +1505,8 @@ capabilities:
       choices: [per_frame, running, statistical]
       description: RGB normalization mode. Default ``NormMode.RUNNING``.
     apply_gamma: {type: bool, default: true, description: 'Apply sRGB gamma curve after normalization. Default ``True``. Lifts midtones so linear [0, 1] values appear natural on standard displays.'}
-    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
-    running_warmup_frames: {type: int, default: 10, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
+    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, min: 1.0, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
+    running_warmup_frames: {type: int, default: 10, min: 0.0, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
     normalize_output: {type: bool, default: true, description: "Apply the normalisation above to the composed bands. Default ``True``. With ``False`` the raw composed bands come back as ``rgb_image`` (in the cube's own range), the running bounds and the frame counter do not move, no gamma is applied and no fit pass is scheduled for the bounds (the supervised selectors still run their fit to pick the bands), so ``norm_mode``, ``apply_gamma``, ``running_warmup_frames`` and ``freeze_running_bounds_after_frames`` no longer change the output; the existing constructor validation still applies (``FixedWavelengthSelector`` still rejects ``running`` and ``statistical`` for n != 3). Use it when an upstream node (for example ``MinMaxNormalizer``) already scaled the cube and a second rescaling is unwanted; ``band_info[\"normalized_output\"]`` reports the value. Anything but a bool raises ``ValueError`` on the selectors that use this normalisation."}
 - class_name: cuvis_ai.node.channel_selector.SupervisedWindowedSelector
   category: model
@@ -1553,15 +1553,15 @@ capabilities:
       default: [1.0, 1.0, 1.0]
       description: Exactly 3 values.
     lambda_penalty: {type: float, default: 0.5}
-    num_spectral_bands: {type: int, required: true}
+    num_spectral_bands: {type: int, required: true, min: 0.0}
     norm_mode:
       type: enum
       default: running
       choices: [per_frame, running, statistical]
       description: RGB normalization mode. Default ``NormMode.RUNNING``.
     apply_gamma: {type: bool, default: true, description: 'Apply sRGB gamma curve after normalization. Default ``True``. Lifts midtones so linear [0, 1] values appear natural on standard displays.'}
-    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
-    running_warmup_frames: {type: int, default: 10, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
+    freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, min: 1.0, description: "When ``norm_mode='running'``, stop updating ``running_min/running_max`` after this many frames. ``None`` keeps legacy behavior (never freeze). Default ``20``."}
+    running_warmup_frames: {type: int, default: 10, min: 0.0, description: "Number of initial ``running`` frames to normalize per-frame while collecting bounds. Set to ``0`` for fully stable live rendering from the first frame. Default ``10``. The frame counter is saved with the node's weights, so a checkpoint restored for inference does not warm up again or move its bounds; checkpoints written before the counter was saved are treated as warm and frozen on load."}
     normalize_output: {type: bool, default: true, description: "Apply the normalisation above to the composed bands. Default ``True``. With ``False`` the raw composed bands come back as ``rgb_image`` (in the cube's own range), the running bounds and the frame counter do not move, no gamma is applied and no fit pass is scheduled for the bounds (the supervised selectors still run their fit to pick the bands), so ``norm_mode``, ``apply_gamma``, ``running_warmup_frames`` and ``freeze_running_bounds_after_frames`` no longer change the output; the existing constructor validation still applies (``FixedWavelengthSelector`` still rejects ``running`` and ``statistical`` for n != 3). Use it when an upstream node (for example ``MinMaxNormalizer``) already scaled the cube and a second rescaling is unwanted; ``band_info[\"normalized_output\"]`` reports the value. Anything but a bool raises ``ValueError`` on the selectors that use this normalisation."}
 - class_name: cuvis_ai.node.channel_selector.TopKIndices
   category: transform
@@ -1950,8 +1950,8 @@ capabilities:
       description: Principal components matrix
   doc_summary: Trainable PCA node with orthogonality regularization.
   hparams:
-    num_channels: {type: int, required: true}
-    n_components: {type: int, required: true}
+    num_channels: {type: int, required: true, min: 0.0}
+    n_components: {type: int, required: true, min: 0.0}
     whiten: {type: bool, default: false}
     eps: {type: float, default: 1.0e-06}
 - class_name: cuvis_ai.node.fusion.ScoreMapFusion
@@ -2091,7 +2091,10 @@ capabilities:
   doc_summary: Read tracking results JSON (bbox or mask format) and emit per-frame tensors.
   hparams:
     json_path: {type: str, required: true}
-    required_format: {type: str, nullable: true}
+    required_format:
+      type: enum
+      nullable: true
+      choices: [coco_bbox, video_coco]
 - class_name: cuvis_ai.node.json_file.CocoTrackBBoxWriter
   category: sink
   tags: [bbox, metadata, tracking]
@@ -2245,7 +2248,7 @@ capabilities:
       description: Binary anomaly labels (0=normal, 1=anomaly) [B, H, W, 1]
   doc_summary: Convert multi-class segmentation masks to binary anomaly targets.
   hparams:
-    normal_class_ids: {type: int, list: true, required: true, description: 'Class IDs that should be considered normal (default: (0, 2)).'}
+    normal_class_ids: {type: int, list: true, required: true, description: 'Class IDs that should be considered normal, for example ``(0, 2)``.'}
     anomaly_class_ids: {type: int, list: true, nullable: true, description: 'Explicit anomaly IDs. When ``None`` all IDs not in ``normal_class_ids`` are treated as anomalies. When provided, only these IDs are treated as anomalies and all others (including those not in normal_class_ids) are treated as normal.'}
 - class_name: cuvis_ai.node.losses.AnomalyBCEWithLogits
   category: loss
@@ -2655,7 +2658,7 @@ capabilities:
       description: List of Metric objects
   doc_summary: Compute anomaly detection metrics (precision, recall, F1, etc.).
   hparams:
-    ap_thresholds: {type: int, default: 200}
+    ap_thresholds: {type: int, default: 200, min: 0.0}
     pixel_stride: {type: int, default: 1, min: 1.0}
 - class_name: cuvis_ai.node.metrics.AnomalyPixelStatisticsMetric
   category: metric
@@ -2895,8 +2898,8 @@ capabilities:
       description: Normalization mode. Default ``running``.
     freeze_running_bounds_after_frames: {type: int, default: 20, nullable: true, min: 1.0, description: Stop updating ``running`` bounds after this many frames. Default ``20``; ``None`` keeps unbounded accumulation.}
     running_warmup_frames: {type: int, default: 10, min: 0.0, description: Frames to normalize per-frame while accumulating bounds. Default ``10``.}
-    quantile_low: {type: float, default: 0.005, description: Percentile bounds (fractions) for ``running`` / ``statistical`` modes. Default ``0.005`` / ``0.995``.}
-    quantile_high: {type: float, default: 0.995, description: Percentile bounds (fractions) for ``running`` / ``statistical`` modes. Default ``0.005`` / ``0.995``.}
+    quantile_low: {type: float, default: 0.005, min: 0.0, description: Percentile bounds (fractions) for ``running`` / ``statistical`` modes. Default ``0.005`` / ``0.995``.}
+    quantile_high: {type: float, default: 0.995, max: 1.0, description: Percentile bounds (fractions) for ``running`` / ``statistical`` modes. Default ``0.005`` / ``0.995``.}
     eps: {type: float, default: 1.0e-08, description: Floor for the ``(max - min)`` denominator. Default ``1e-8``.}
     per_frame_quantiles: {type: bool, default: false, description: "``per_frame`` only: bounds from the frame's ``quantile_low`` / ``quantile_high`` quantiles (linear interpolation, numpy's default method) instead of its min and max. Default ``False``."}
     joint_channels: {type: bool, default: false, description: '``per_frame`` only: one pair of bounds per frame over all channels together instead of one pair per channel. Default ``False``.'}
@@ -3065,7 +3068,10 @@ capabilities:
     occlusion_start_frame: {type: int, required: true}
     occlusion_end_frame: {type: int, required: true}
     fill_color: {type: json, default: poisson}
-    input_key: {type: str, nullable: true}
+    input_key:
+      type: enum
+      nullable: true
+      choices: [rgb_image, cube]
     max_iter: {type: int, default: 1000, min: 1.0}
     tol: {type: float, default: 1.0e-06}
     occlusion_shape:
@@ -3117,7 +3123,10 @@ capabilities:
     occlusion_start_frame: {type: int, required: true}
     occlusion_end_frame: {type: int, required: true}
     fill_color: {type: json, default: poisson}
-    input_key: {type: str, nullable: true}
+    input_key:
+      type: enum
+      nullable: true
+      choices: [rgb_image, cube]
     max_iter: {type: int, default: 1000, min: 1.0}
     tol: {type: float, default: 1.0e-06}
     occlusion_shape:
@@ -3169,7 +3178,10 @@ capabilities:
     occlusion_start_frame: {type: int, required: true}
     occlusion_end_frame: {type: int, required: true}
     fill_color: {type: json, default: poisson}
-    input_key: {type: str, nullable: true}
+    input_key:
+      type: enum
+      nullable: true
+      choices: [rgb_image, cube]
     max_iter: {type: int, default: 1000, min: 1.0}
     tol: {type: float, default: 1.0e-06}
     occlusion_shape:
@@ -3491,7 +3503,7 @@ capabilities:
       description: 1-based best-matching identity [B, H, W]
   doc_summary: Compute per-pixel spectral angle against one or more reference spectra.
   hparams:
-    num_channels: {type: int, nullable: true, description: Channel count ``C`` the cube must have; ``None`` (default) accepts any count.}
+    num_channels: {type: int, nullable: true, min: 1.0, description: Channel count ``C`` the cube must have; ``None`` (default) accepts any count.}
     eps: {type: float, default: 1.0e-12, description: Guard against division by a zero mean or norm (default 1e-12).}
 - class_name: cuvis_ai.node.spectral_angle_mapper.SpectralObjectMask
   category: transform
@@ -3840,9 +3852,13 @@ capabilities:
   hparams:
     window_length: {type: int, default: 11, description: 'Length of the filter window in bands; must be odd (default: 11).'}
     polyorder: {type: int, default: 2, description: 'Order of the fitted polynomial; must be less than ``window_length`` (default: 2).'}
-    deriv: {type: int, default: 0, description: 'Order of the derivative to compute; ``0`` smooths (default: 0).'}
+    deriv: {type: int, default: 0, min: 0.0, description: 'Order of the derivative to compute; ``0`` smooths (default: 0).'}
     delta: {type: float, default: 1.0, description: 'Fallback sample spacing in nm, used for ``deriv > 0`` when the ``wavelengths`` port is not connected (default: 1.0).'}
-    mode: {type: str, default: nearest, description: 'Boundary handling: ``"nearest"`` (replicate), ``"mirror"`` (reflect), or ``"constant"`` (zero pad) (default: ``"nearest"``).'}
+    mode:
+      type: enum
+      default: nearest
+      choices: [constant, mirror, nearest]
+      description: 'Boundary handling: ``"nearest"`` (replicate), ``"mirror"`` (reflect), or ``"constant"`` (zero pad) (default: ``"nearest"``).'
 - class_name: cuvis_ai.node.pretreatments.continuum_removal.ContinuumRemoval
   category: transform
   tags: [hyperspectral, preprocessing, torch]
@@ -3961,7 +3977,7 @@ capabilities:
       choices: [floor, add]
       description: '``"floor"`` (default) divides by ``max(std, eps)``, ``"add"`` by ``std + eps``.'
     exclude_folds: {type: int, list: true, nullable: true, description: Fold ids left out of the fit (``stats="fit"`` only).}
-    max_initialization_frames: {type: int, nullable: true, description: Cap on the frames the fit consumes (``stats="fit"`` only); None uses the whole stream.}
+    max_initialization_frames: {type: int, nullable: true, min: 1.0, description: Cap on the frames the fit consumes (``stats="fit"`` only); None uses the whole stream.}
     layout:
       type: enum
       default: bhwc
@@ -4027,7 +4043,7 @@ capabilities:
     nir_nm: {type: float, default: 800.0}
     colormap_min: {type: float, default: -1.0}
     colormap_max: {type: float, default: 1.0}
-    eps: {type: float, default: 1.0e-06}
+    eps: {type: float, default: 1.0e-06, min: 0.0}
     band_tolerance_nm: {type: float, default: 50.0}
 - class_name: cuvis_ai.node.channel_selector.EVI2Selector
   category: transform
@@ -4066,7 +4082,7 @@ capabilities:
     nir_nm: {type: float, default: 800.0}
     colormap_min: {type: float, default: -1.0}
     colormap_max: {type: float, default: 1.0}
-    eps: {type: float, default: 1.0e-06}
+    eps: {type: float, default: 1.0e-06, min: 0.0}
     band_tolerance_nm: {type: float, default: 50.0}
 - class_name: cuvis_ai.node.channel_selector.SAVISelector
   category: transform
@@ -4106,7 +4122,7 @@ capabilities:
     soil_factor: {type: float, default: 0.5}
     colormap_min: {type: float, default: -1.0}
     colormap_max: {type: float, default: 1.0}
-    eps: {type: float, default: 1.0e-06}
+    eps: {type: float, default: 1.0e-06, min: 0.0}
     band_tolerance_nm: {type: float, default: 50.0}
 - class_name: cuvis_ai.node.channel_selector.MSAVISelector
   category: transform
@@ -4145,7 +4161,7 @@ capabilities:
     nir_nm: {type: float, default: 800.0}
     colormap_min: {type: float, default: -1.0}
     colormap_max: {type: float, default: 1.0}
-    eps: {type: float, default: 1.0e-06}
+    eps: {type: float, default: 1.0e-06, min: 0.0}
     band_tolerance_nm: {type: float, default: 50.0}
 - class_name: cuvis_ai.node.channel_selector.NDWISelector
   category: transform
@@ -4184,7 +4200,7 @@ capabilities:
     nir_nm: {type: float, default: 860.0}
     colormap_min: {type: float, default: -1.0}
     colormap_max: {type: float, default: 1.0}
-    eps: {type: float, default: 1.0e-06}
+    eps: {type: float, default: 1.0e-06, min: 0.0}
     band_tolerance_nm: {type: float, default: 50.0}
 - class_name: cuvis_ai.node.channel_selector.NBRSelector
   category: transform
@@ -4223,7 +4239,7 @@ capabilities:
     swir_nm: {type: float, default: 2200.0}
     colormap_min: {type: float, default: -1.0}
     colormap_max: {type: float, default: 1.0}
-    eps: {type: float, default: 1.0e-06}
+    eps: {type: float, default: 1.0e-06, min: 0.0}
     band_tolerance_nm: {type: float, default: 50.0}
 - class_name: cuvis_ai.node.channel_selector.GNDVISelector
   category: transform
@@ -4262,7 +4278,7 @@ capabilities:
     green_nm: {type: float, default: 550.0}
     colormap_min: {type: float, default: -1.0}
     colormap_max: {type: float, default: 1.0}
-    eps: {type: float, default: 1.0e-06}
+    eps: {type: float, default: 1.0e-06, min: 0.0}
     band_tolerance_nm: {type: float, default: 50.0}
 - class_name: cuvis_ai.node.channel_selector.NDRESelector
   category: transform
@@ -4301,7 +4317,7 @@ capabilities:
     red_edge_nm: {type: float, default: 720.0}
     colormap_min: {type: float, default: -1.0}
     colormap_max: {type: float, default: 1.0}
-    eps: {type: float, default: 1.0e-06}
+    eps: {type: float, default: 1.0e-06, min: 0.0}
     band_tolerance_nm: {type: float, default: 50.0}
 - class_name: cuvis_ai.node.channel_selector.CIRedEdgeSelector
   category: transform
@@ -4340,7 +4356,7 @@ capabilities:
     nir_nm: {type: float, default: 800.0}
     colormap_min: {type: float, default: -1.0}
     colormap_max: {type: float, default: 1.0}
-    eps: {type: float, default: 1.0e-06}
+    eps: {type: float, default: 1.0e-06, min: 0.0}
     band_tolerance_nm: {type: float, default: 50.0}
 - class_name: cuvis_ai.node.channel_selector.MCARISelector
   category: transform
@@ -4380,7 +4396,7 @@ capabilities:
     red_edge_nm: {type: float, default: 700.0}
     colormap_min: {type: float, default: -1.0}
     colormap_max: {type: float, default: 1.0}
-    eps: {type: float, default: 1.0e-06}
+    eps: {type: float, default: 1.0e-06, min: 0.0}
     band_tolerance_nm: {type: float, default: 50.0}
 - class_name: cuvis_ai.node.channel_selector.PRISelector
   category: transform
@@ -4419,7 +4435,7 @@ capabilities:
     band2_nm: {type: float, default: 570.0}
     colormap_min: {type: float, default: -1.0}
     colormap_max: {type: float, default: 1.0}
-    eps: {type: float, default: 1.0e-06}
+    eps: {type: float, default: 1.0e-06, min: 0.0}
     band_tolerance_nm: {type: float, default: 50.0}
 - class_name: cuvis_ai.node.unmixing.nnls.NNLSUnmixing
   category: model
@@ -4525,7 +4541,12 @@ capabilities:
       description: Validity per slot [B, max_objects]; True for real objects.
   doc_summary: Per-object shape descriptors from a binary or labeled mask.
   hparams:
-    properties: {type: str, list: true, nullable: true, description: 'Descriptor names to emit, in order along the ``P`` axis. Defaults to all supported descriptors.'}
+    properties:
+      type: enum
+      list: true
+      nullable: true
+      choices: [area, centroid_y, centroid_x, major_axis, minor_axis, eccentricity, orientation, bbox_area]
+      description: Descriptor names to emit, in order along the ``P`` axis. Defaults to all supported descriptors.
     max_objects: {type: int, default: 256, min: 1.0, description: Number of object rows in the output; objects beyond this are dropped and fewer objects are zero-padded. Default ``256``.}
     connectivity:
       type: enum
@@ -4710,7 +4731,7 @@ capabilities:
       description: Per-frame valid pixel fraction within the ROI [B].
   doc_summary: Flag non-finite, faint, saturated, and out-of-ROI pixels per frame.
   hparams:
-    n_features: {type: int, nullable: true, description: Expected number of spectral channels; a cube with another count is flagged ``frame_status=2``. ``None`` (default) accepts any count.}
+    n_features: {type: int, nullable: true, min: 1.0, description: Expected number of spectral channels; a cube with another count is flagged ``frame_status=2``. ``None`` (default) accepts any count.}
     expected_wavelengths: {type: float, list: true, nullable: true, description: 'Expected wavelength grid in nm, same length as ``n_features``. When given and an incoming ``wavelengths`` input does not match within ``wavelength_tol_nm``, the frame is flagged ``frame_status=2``. ``None`` (default) skips the wavelength check.'}
     wavelength_tol_nm: {type: float, default: 1.0, description: 'Per-band tolerance for the wavelength-grid check, in nm (default 1.0).'}
     norm_floor: {type: float, default: 1.0, description: Minimum L2 norm (in the cube's own units) a pixel's spectrum must reach to be considered valid (default 1.0).}
@@ -5126,11 +5147,15 @@ capabilities:
       description: Center-pixel class labels [N]
   doc_summary: Extract labeled center-pixel patches from a cube and an integer target map.
   hparams:
-    patch_size: {type: int, default: 7, description: Side of the square window; must be a positive odd integer. Default ``7``.}
+    patch_size: {type: int, default: 7, min: 1.0, description: Side of the square window; must be a positive odd integer. Default ``7``.}
     samples_per_frame: {type: int, default: 256, description: Center pixels drawn per frame in ``mode="train"``. Default ``256``.}
     class_balanced: {type: bool, default: true, description: 'In ``mode="train"``, draw an equal share per present class. Default ``True``.'}
     ignore_index: {type: int, default: -100, description: Target value marking pixels to skip (never sampled). Default ``-100``.}
-    mode: {type: str, default: train, description: '``"train"`` (random per-frame sample) or ``"eval"`` (every labeled pixel). Default ``"train"``.'}
+    mode:
+      type: enum
+      default: train
+      choices: [train, eval]
+      description: '``"train"`` (random per-frame sample) or ``"eval"`` (every labeled pixel). Default ``"train"``.'
     max_per_frame: {type: int, nullable: true, description: 'In ``mode="eval"``, strided cap on labeled pixels per frame (``None`` keeps all).'}
 - class_name: cuvis_ai.node.patch_inference.ClassMapAccumulator
   category: sink

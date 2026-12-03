@@ -164,6 +164,9 @@ class TrainablePCA(PCA):
     # regardless of its value: there is no second code path to switch to. A manifest hparam
     # for it would document a choice that has no effect on the fit, so it must not be offered.
     HPARAM_EXCLUDE = ("init_method",)
+    # num_channels, n_components: a negative size fails in torch when the buffers are made;
+    # nothing checks for zero.
+    HPARAM_SPECS = {"num_channels": {"min": 0}, "n_components": {"min": 0}}
 
     def __init__(
         self,

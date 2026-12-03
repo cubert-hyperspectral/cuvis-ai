@@ -207,6 +207,9 @@ class ExportedSpan(Node):
     _category = NodeCategory.MODEL
     _tags = frozenset({NodeTag.INFERENCE})
 
+    # backend: enforced by `if backend not in ("onnxruntime", "tensorrt")` below.
+    HPARAM_SPECS = {"backend": {"choices": ["onnxruntime", "tensorrt"]}}
+
     def __init__(
         self,
         onnx_path: str,

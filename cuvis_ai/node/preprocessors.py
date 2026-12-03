@@ -525,6 +525,9 @@ class SpectralValidity(Node):
         ),
     }
 
+    # n_features: enforced on the value that is not None by `int(n_features) <= 0` below.
+    HPARAM_SPECS = {"n_features": {"min": 1}}
+
     def __init__(
         self,
         n_features: int | None = None,

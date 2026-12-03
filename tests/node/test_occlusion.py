@@ -386,6 +386,22 @@ def test_hparam_spec_declarations_match_the_constructor(tmp_path: Path) -> None:
             occlusion_end_frame=10,
             max_iter=0,
         )
+    with pytest.raises(ValueError, match="input_key"):
+        PoissonOcclusionNode(
+            tracking_json_path=str(json_path),
+            track_ids=[1],
+            occlusion_start_frame=5,
+            occlusion_end_frame=10,
+            input_key="not-a-key",
+        )
+    for input_key in ("rgb_image", "cube"):  # the two choices the spec offers
+        PoissonOcclusionNode(
+            tracking_json_path=str(json_path),
+            track_ids=[1],
+            occlusion_start_frame=5,
+            occlusion_end_frame=10,
+            input_key=input_key,
+        )
 
 
 def test_invalid_occlusion_config_raises(tmp_path: Path) -> None:

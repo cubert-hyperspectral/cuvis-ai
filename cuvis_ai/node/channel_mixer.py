@@ -156,7 +156,11 @@ class LearnableChannelMixer(Node):
     }
 
     # init_method: the chosen weight start, mirrored for the manifest form.
+    # input_channels, output_channels: a negative size fails in torch when the layers are
+    # built below; nothing checks for zero.
     HPARAM_SPECS = {
+        "input_channels": {"min": 0},
+        "output_channels": {"min": 0},
         "init_method": {
             "description": "How the weights start: 'xavier' (Xavier/Glorot uniform), "
             "'kaiming' (Kaiming/He uniform), 'pca' (from PCA components, needs the "

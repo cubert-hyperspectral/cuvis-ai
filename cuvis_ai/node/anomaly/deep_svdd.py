@@ -119,7 +119,14 @@ class DeepSVDDProjection(Node):
 
     # Enforced by the else branch of _build_network below, which raises on anything else.
     # in_channels: enforced by `if in_channels <= 0: raise ValueError(...)` below.
-    HPARAM_SPECS = {"kernel": {"choices": ["linear", "rbf"]}, "in_channels": {"min": 1}}
+    # rep_dim, hidden: a negative size fails in torch when the layers are built; nothing
+    # checks for zero.
+    HPARAM_SPECS = {
+        "kernel": {"choices": ["linear", "rbf"]},
+        "in_channels": {"min": 1},
+        "rep_dim": {"min": 0},
+        "hidden": {"min": 0},
+    }
 
     def __init__(
         self,

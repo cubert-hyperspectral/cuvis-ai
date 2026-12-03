@@ -650,8 +650,13 @@ class PercentileNormalizer(_NormalizerBase):
     # freeze_running_bounds_after_frames: enforced on the non-null value by
     # `freeze_running_bounds_after_frames < 1` below.
     # running_warmup_frames: enforced by `running_warmup_frames < 0` below.
+    # quantile_low, quantile_high: the outer limits of
+    # `0 <= quantile_low < quantile_high <= 1` below. That the low one has to lie under the
+    # high one is a rule across parameters and has no entry.
     HPARAM_SPECS = {
         "n_channels": {"min": 1},
+        "quantile_low": {"min": 0.0},
+        "quantile_high": {"max": 1.0},
         "statistical_fit": {"choices": list(_STATISTICAL_FITS)},
         "clamp": {"choices": list(_CLAMPS)},
         "fit_subsample": {"min": 1},
