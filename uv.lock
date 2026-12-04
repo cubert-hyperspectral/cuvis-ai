@@ -944,8 +944,8 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "bandit", extras = ["toml"], marker = "extra == 'dev'", specifier = ">=1.7.0" },
-    { name = "cuvis-ai-core", specifier = ">=0.20.2" },
-    { name = "cuvis-ai-schemas", extras = ["full"], specifier = ">=0.14.4,<0.15" },
+    { name = "cuvis-ai-core", specifier = ">=0.21.0" },
+    { name = "cuvis-ai-schemas", extras = ["full"], specifier = ">=0.15.0,<0.16" },
     { name = "cyclonedx-bom", marker = "extra == 'dev'", specifier = ">=4.0.0" },
     { name = "defusedxml", specifier = ">=0.7.1" },
     { name = "detect-secrets", marker = "extra == 'dev'", specifier = ">=1.4.0" },
@@ -1024,7 +1024,7 @@ dev = [
 
 [[package]]
 name = "cuvis-ai-core"
-version = "0.20.2"
+version = "0.21.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp", marker = "python_full_version >= '3.11.5'" },
@@ -1060,22 +1060,22 @@ dependencies = [
     { name = "typing-extensions", marker = "python_full_version >= '3.11.5'" },
     { name = "urllib3", marker = "python_full_version >= '3.11.5'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/66/05/d39b423ce9cfcea646677528379be1de3d0595c6c91e58687e77e09fd9e8/cuvis_ai_core-0.20.2.tar.gz", hash = "sha256:f46f3ae4799fb167f4c5afef58e8af5a39350611e1115a711b744ab0b103c477", size = 1134067, upload-time = "2026-11-06T14:28:42.016Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/99/12/37c786cccb4607ceeae3e531b037c3f582e33a10575d3012e1d95e679bf5/cuvis_ai_core-0.21.0.tar.gz", hash = "sha256:01954d304a804b1329bcbd5568d1b7e201079e787b53e0fa4dd096e056f90779", size = 1268785, upload-time = "2026-12-04T10:22:58.044Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8c/54/155b9989de2dbcde78cd8cb60529986fff970bfcb805b970c621a0f8abc2/cuvis_ai_core-0.20.2-py3-none-any.whl", hash = "sha256:acfcf27f8fc4f6e9ddf8ed19d19772bc3d785fb6e6b077f1176a2bc8baba26f6", size = 410434, upload-time = "2026-11-06T14:28:40.182Z" },
+    { url = "https://files.pythonhosted.org/packages/2d/4a/022958f7ef749ebc260ccb1ff1a7b7e4fafca6feb7f075ec919d19f65b7b/cuvis_ai_core-0.21.0-py3-none-any.whl", hash = "sha256:b68c1bcf9fb5b39fe40122ec4a2e5e403fb1ead74b7fcce650606aa6ad1f604d", size = 457992, upload-time = "2026-12-04T10:22:56.262Z" },
 ]
 
 [[package]]
 name = "cuvis-ai-schemas"
-version = "0.14.4"
+version = "0.15.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic", marker = "python_full_version >= '3.11.5'" },
     { name = "pyyaml", marker = "python_full_version >= '3.11.5'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1a/67/6a6b34943c062c3468e6d3cff8f74b060dda856c396bc9596e5a27e86b90/cuvis_ai_schemas-0.14.4.tar.gz", hash = "sha256:fd8b1a1f58e9d3a829d94954f9d4241cdd051fe7528661b32660165c7f287e71", size = 279511, upload-time = "2026-10-30T16:10:56.552Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c5/f0/6f9987b607abb6097cb703afd53653084b2fbd62d88e52b3ec9b6f669274/cuvis_ai_schemas-0.15.1.tar.gz", hash = "sha256:94e27e973302c1c121787201b5aaa39d338fb036f9059cbfb4a428b66158fa8b", size = 302765, upload-time = "2026-12-04T09:35:02.175Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/76/71/541d915b8ce619a2371b1c5a04e288e9a928e4847ae6e930d7f6fc5c9972/cuvis_ai_schemas-0.14.4-py3-none-any.whl", hash = "sha256:2e7029fb960a247ee75a557b95815fbedd55cf4ed24bec0869501a467063d192", size = 86866, upload-time = "2026-10-30T16:10:55Z" },
+    { url = "https://files.pythonhosted.org/packages/c5/ad/eca4f80ab2316361a0a148288b0032dc42dd10c67b2122e8b15327925024/cuvis_ai_schemas-0.15.1-py3-none-any.whl", hash = "sha256:b60af112c750103d193c09fecda03d8e67504f3b6f448c9ceed3b57808ecd9e4", size = 96420, upload-time = "2026-12-04T09:35:00.673Z" },
 ]
 
 [package.optional-dependencies]
@@ -1744,7 +1744,7 @@ name = "importlib-metadata"
 version = "9.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "zipp", marker = "python_full_version >= '3.11.5'" },
+    { name = "zipp", marker = "python_full_version >= '3.11.5' and python_full_version < '3.13'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/a9/01/15bb152d77b21318514a96f43af312635eb2500c96b55398d020c93d86ea/importlib_metadata-9.0.0.tar.gz", hash = "sha256:a4f57ab599e6a2e3016d7595cfd72eb4661a5106e787a95bcc90c7105b831efc", size = 56405, upload-time = "2026-03-20T06:42:56.999Z" }
 wheels = [
