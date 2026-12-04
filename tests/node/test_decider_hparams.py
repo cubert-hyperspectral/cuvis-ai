@@ -69,12 +69,11 @@ def test_two_stage_binary_decider_does_not_use_inherited_threshold():
 
 
 def test_derived_specs_do_not_offer_two_stage_binary_decider_threshold():
-    """The regression this task closes: before ``HPARAM_EXCLUDE``, ``threshold`` leaked in.
+    """``derive_hparam_specs`` must not offer ``threshold`` for ``TwoStageBinaryDecider``.
 
-    This is the test written first, which failed against the pre-fix class (see the task
-    report): ``derive_hparam_specs`` offered a ``threshold`` spec inherited from ``BaseDecider``
-    that the constructor neither reads nor forwards, so a manifest consumer could set it with no
-    effect on the node at all.
+    Without ``HPARAM_EXCLUDE`` the derivation offers the ``threshold`` it finds on
+    ``BaseDecider``, which this constructor neither reads nor forwards: a manifest consumer
+    could set it with no effect on the node at all.
     """
     derived = derive_hparam_specs(TwoStageBinaryDecider)
     assert "threshold" not in derived.specs

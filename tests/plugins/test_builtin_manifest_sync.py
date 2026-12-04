@@ -15,6 +15,7 @@ that ships unlisted.
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import inspect
 import math
@@ -34,11 +35,10 @@ ONNX_MANIFEST_PATH = Path("cuvis_ai/configs/plugins/cuvis_ai_onnx.yaml")
 
 def _manifest_capability(class_name: str):
     """Return the built-in manifest capability entry for ``class_name``."""
-    manifest = load_plugin_manifest(BUILTIN_MANIFEST_PATH)
-    for cap in manifest.capabilities:
-        if cap.class_name == class_name:
-            return cap
-    raise AssertionError(f"{class_name} not found in {BUILTIN_MANIFEST_PATH}")
+    try:
+        return _capabilities_by_class()[class_name]
+    except KeyError:
+        raise AssertionError(f"{class_name} not found in {BUILTIN_MANIFEST_PATH}") from None
 
 
 @pytest.mark.parametrize(
@@ -594,13 +594,17 @@ def refusals_of(tmp_path_factory):
     def refusals(class_name: str) -> dict[str, list[str]]:
         cls = _node_class(class_name)
         kwargs = _spec_kwargs(class_name, scratch)
+        specs = _derived(class_name).specs
         refused: dict[str, list[str]] = {}
-        for name, spec in _derived(class_name).specs.items():
-            for value in _admitted_probe_values(spec, kwargs.get(name)):
-                try:
-                    cls(**{**kwargs, name: value})
-                except _REFUSALS as error:
-                    refused.setdefault(name, []).append(f"{value!r}: {error}")
+        # A probe word in a path parameter is a relative path. A writer node makes its
+        # folder when it is built, so the probes run inside the scratch folder.
+        with contextlib.chdir(scratch):
+            for name, spec in specs.items():
+                for value in _admitted_probe_values(spec, kwargs.get(name)):
+                    try:
+                        cls(**{**kwargs, name: value})
+                    except _REFUSALS as error:
+                        refused.setdefault(name, []).append(f"{value!r}: {error}")
         return refused
 
     return refusals
@@ -667,3 +671,20 @@ def test_companion_values_name_declarations_that_exist() -> None:
     """A row of ``COMPANION_VALUES`` whose choice or bound is gone is a stale row."""
     declared = {(*case[:2], case[2]) for case in _enum_choice_cases()} | set(_bound_cases())
     assert set(COMPANION_VALUES) <= declared, set(COMPANION_VALUES) - declared
+
+
+def test_admitted_value_probes_write_nothing_where_the_tests_run(refusals_of) -> None:
+    """A probe sets a path parameter to a relative word, and a writer node makes its folder.
+
+    That folder has to land in the scratch folder of the probes, not in the directory the
+    tests run in, which is the checkout.
+    """
+    for class_name in _buildable_classes():
+        refusals_of(class_name)
+    assert not Path(_UNKNOWN_WORD).exists()
+
+
+def test_the_builtin_manifest_is_parsed_once() -> None:
+    """Two lookups give the same entry object: one parse serves every test of this module."""
+    class_name = "cuvis_ai.node.data.AnomalyDataNode"
+    assert _manifest_capability(class_name) is _manifest_capability(class_name)
