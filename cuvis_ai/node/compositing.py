@@ -755,9 +755,9 @@ class LegendStrip(Node):
             text_color=text_color,
             dim_text_color=dim_text_color,
         )
-        self._entries = [(str(name), tuple(int(c) for c in rgb)) for name, rgb in entries]
         # A class colour is matched against the RGB label image, so it has three channels.
-        require_channels((3,), **{f"entries[{i}]": rgb for i, (_, rgb) in enumerate(self._entries)})
+        require_channels((3,), **{f"entries[{i}]": rgb for i, (_, rgb) in enumerate(entries)})
+        self._entries = [(str(name), tuple(int(c) for c in rgb)) for name, rgb in entries]
         self.n_columns = int(n_columns)
         self.tile_height_px = int(tile_height_px)
         self.swatch_width_px = int(swatch_width_px)

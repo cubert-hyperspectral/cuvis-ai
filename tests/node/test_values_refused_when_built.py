@@ -100,6 +100,10 @@ REFUSED = [
     # that declares three
     (ClassMapToRGB, {"palette": [[255, 0, 0], [0, 0, 255, 255]]}, "palette"),
     (ClassMapToRGB, {"palette": [[255, 0]]}, "palette"),
+    # a colour that is no sequence raised a TypeError without the parameter's name
+    (ClassMapToRGB, {"palette": [5, 6]}, "palette"),
+    (TitleOverlay, {"text_color": 5}, "text_color"),
+    (LegendStrip, {"entries": [["a", 5]]}, "entries"),
     # a negative crop side failed in torch on the first box, another count of sides when
     # the size was unpacked
     (BBoxRoiCropNode, {"output_size": [-1, 128]}, "output_size"),

@@ -29,11 +29,18 @@ def require_finite(name: str, value: Any, *, positive: bool = False) -> float:
 
 
 def require_channels(counts: tuple[int, ...], **colours: Any) -> None:
-    """Raise ``ValueError`` for a colour whose number of channels is not one of ``counts``."""
+    """Raise ``ValueError`` for a colour whose number of channels is not one of ``counts``.
+
+    A colour that is no sequence (``text_color: 5``) is refused the same way.
+    """
     for name, colour in colours.items():
-        if len(colour) not in counts:
+        try:
+            channels = len(colour)
+        except TypeError:
+            channels = None
+        if channels not in counts:
             allowed = " or ".join(str(count) for count in counts)
-            raise ValueError(f"{name} must have {allowed} channels; got {tuple(colour)}")
+            raise ValueError(f"{name} must have {allowed} channels; got {colour!r}")
 
 
 def require_eps(eps: Any) -> float:
