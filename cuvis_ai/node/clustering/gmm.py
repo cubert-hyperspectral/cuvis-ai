@@ -147,6 +147,8 @@ class GaussianMixtureClusterer(_StatisticalFitNode):
         self.max_iter = int(max_iter)
         self.n_init = int(n_init)
         self.random_state = int(random_state)
+        if not math.isfinite(self.reg_covar):
+            raise ValueError(f"reg_covar must be a finite number, got {self.reg_covar}")
         for name, floor in (("n_components", 1), ("reg_covar", 0), ("max_iter", 0), ("n_init", 1)):
             if getattr(self, name) < floor:
                 raise ValueError(f"{name} must be >= {floor}, got {getattr(self, name)}")

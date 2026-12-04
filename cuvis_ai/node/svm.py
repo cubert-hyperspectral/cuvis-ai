@@ -24,6 +24,7 @@ emits the raw signed score on ``scores`` and the outlier mask
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import torch
@@ -46,8 +47,8 @@ class OneClassSVMDetector(_StatisticalFitNode):
     ----------
     kernel : str, optional
         Kernel passed to scikit-learn at fit time. Only ``"rbf"`` is supported
-        by the torch forward pass; any other value raises at fit (default:
-        ``"rbf"``).
+        by the torch forward pass; any other value is refused when the node is
+        built (default: ``"rbf"``).
     nu : float, optional
         Upper bound on the fraction of training outliers and lower bound on the
         fraction of support vectors, above 0 and below 1 (default: ``0.5``).
@@ -148,9 +149,9 @@ class OneClassSVMDetector(_StatisticalFitNode):
         if isinstance(self.gamma, str):
             if self.gamma not in ("scale", "auto"):
                 raise ValueError(f"gamma must be 'scale', 'auto' or a number, got {self.gamma!r}")
-        elif self.gamma <= 0:
+        elif not math.isfinite(self.gamma) or self.gamma <= 0:
             # An RBF kernel of gamma 0 is 1 for every pair: every pixel would score the same.
-            raise ValueError(f"gamma must be > 0, got {self.gamma}")
+            raise ValueError(f"gamma must be a finite number > 0, got {self.gamma}")
         super().__init__(
             kernel=self.kernel,
             nu=self.nu,

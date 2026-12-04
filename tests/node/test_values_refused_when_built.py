@@ -43,6 +43,7 @@ from cuvis_ai.node.normalization import MinMaxNormalizer, PercentileNormalizer, 
 from cuvis_ai.node.occlusion import PoissonCubeOcclusionNode, PoissonOcclusionNode
 from cuvis_ai.node.preprocessors import BBoxRoiCropNode
 from cuvis_ai.node.pretreatments.continuum_removal import ContinuumRemoval
+from cuvis_ai.node.pretreatments.crosstalk import BandCrosstalkCorrector
 from cuvis_ai.node.pretreatments.logarithm import Logarithm
 from cuvis_ai.node.pretreatments.savitzky_golay import SavitzkyGolay
 from cuvis_ai.node.pretreatments.standardize import Standardize
@@ -89,6 +90,10 @@ REFUSED = [
     (LegendStrip, {"entries": ENTRIES, "dim_text_color": [110] * 5}, "dim_text_color"),
     (TitleOverlay, {"text_color": [255, 255]}, "text_color"),
     (TitleOverlay, {"box_color": [0, 0, 0, 0]}, "box_color"),
+    # a class colour is matched against the RGB label image: a pair failed to unpack on the
+    # first frame with labels
+    (LegendStrip, {"entries": [["a", [255, 0]]]}, "entries"),
+    (LegendStrip, {"entries": [*ENTRIES, ["c", [0, 0, 255, 255]]]}, "entries"),
     # a negative crop side failed in torch on the first box, another count of sides when
     # the size was unpacked
     (BBoxRoiCropNode, {"output_size": [-1, 128]}, "output_size"),
@@ -112,6 +117,16 @@ REFUSED = [
         {"n_select": 2, "input_channels": 4, "temperature_min": 0.0},
         "temperature_min",
     ),
+    # NaN is never at or below 0, and infinity passes the same check
+    *(
+        (SoftChannelSelector, {"n_select": 2, "input_channels": 4, name: value}, name)
+        for name in ("temperature_init", "temperature_min")
+        for value in (float("nan"), float("inf"))
+    ),
+    (GaussianMixtureClusterer, {"reg_covar": float("nan")}, "reg_covar"),
+    (GaussianMixtureClusterer, {"reg_covar": float("inf")}, "reg_covar"),
+    (OneClassSVMDetector, {"gamma": float("nan")}, "gamma"),
+    (OneClassSVMDetector, {"gamma": float("inf")}, "gamma"),
     # scikit-learn checks its parameters when the node is fitted
     (KMeansClusterer, {"n_clusters": 0}, "n_clusters"),
     (KMeansClusterer, {"init": "no-such-init"}, "init"),
@@ -258,8 +273,10 @@ def test_the_lowest_dpi_still_draws_its_labels() -> None:
     assert spectra["rgb_image"].shape == tracked["rgb_image"].shape == (1, 32, 32, 3)
 
 
-# Every node whose eps check is new on this branch, with the arguments it needs.
+# Every node that checks its eps, with the arguments it needs.
 EPS_NODES = [
+    # refuses 0 as well: it divides by the trace it compares with eps
+    (BandCrosstalkCorrector, {"input_channels": 4}),
     (LADGlobal, {"num_channels": 4}),
     (RXGlobal, {"num_channels": 4}),
     (LearnableChannelMixer, MIXER),
@@ -297,9 +314,14 @@ def test_an_eps_written_without_a_decimal_point_is_checked_as_a_number(
 
 
 @pytest.mark.parametrize(("node_class", "kwargs"), EPS_NODES, ids=_case_id)
-@pytest.mark.parametrize("eps", ["nan", "1e309", float("nan"), float("inf"), "small", None])
+@pytest.mark.parametrize(
+    "eps", ["nan", "1e309", float("nan"), float("inf"), "small", None, True, False]
+)
 def test_an_eps_that_is_no_finite_number_is_refused(node_class: type, kwargs: dict, eps) -> None:
-    """``nan`` and ``1e309`` convert to NaN and infinity, which pass a check for a negative."""
+    """``nan`` and ``1e309`` convert to NaN and infinity, which pass a check for a negative.
+
+    A boolean converts too, ``eps: true`` to 1.0.
+    """
     with pytest.raises(ValueError, match="eps"):
         node_class(**kwargs, eps=eps)
 

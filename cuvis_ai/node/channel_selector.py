@@ -48,6 +48,7 @@ All channel selectors share a common RGB normalization strategy in
 from __future__ import annotations
 
 import inspect
+import math
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from typing import Any, Literal
@@ -4046,11 +4047,14 @@ class SoftChannelSelector(Node):
     ) -> None:
         # The weights divide the logits by the temperature and take the logarithm of
         # eps: at zero or below every weight is NaN. The schedule never goes below
-        # temperature_min, whatever the decay, so a floor above zero keeps it there.
-        if temperature_init <= 0:
-            raise ValueError(f"temperature_init must be > 0, got {temperature_init}")
-        if temperature_min <= 0:
-            raise ValueError(f"temperature_min must be > 0, got {temperature_min}")
+        # temperature_min, whatever the decay, so a floor above zero keeps it there. NaN
+        # and infinity pass a check for zero or below, and give NaN weights as well.
+        for name, value in (
+            ("temperature_init", temperature_init),
+            ("temperature_min", temperature_min),
+        ):
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError(f"{name} must be a finite number > 0, got {value}")
         eps = require_eps(eps)
         self.n_select = n_select
         self.input_channels = input_channels
