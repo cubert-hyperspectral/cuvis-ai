@@ -293,3 +293,14 @@ def test_every_run_builds_its_own_environment_and_removes_it(monkeypatch, tmp_pa
     assert result.exit_code == 1 and again.exit_code == 0
     assert len(set(first)) == 2 and set(first).isdisjoint(second)
     assert list((tmp_path / "envs").iterdir()) == []
+
+
+def test_a_scratch_folder_that_cannot_be_removed_is_named(monkeypatch, tmp_path):
+    """A folder with a file still open stays behind on Windows; the run says which one."""
+    monkeypatch.setattr(helper.shutil, "rmtree", lambda *args, **kwargs: None)
+
+    result, _, _ = _run(monkeypatch, tmp_path, "--check", "--plugin", "zeta")
+
+    assert result.exit_code == 0, result.output
+    (left,) = (tmp_path / "envs").iterdir()
+    assert f"Could not remove {left}" in result.output

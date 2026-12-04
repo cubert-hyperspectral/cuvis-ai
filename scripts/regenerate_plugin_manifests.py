@@ -153,6 +153,9 @@ def _regenerate(pin: Pin, *, core: str, envs_dir: Path, python: str, check: bool
         return all(subprocess.run(step, env=env, check=False).returncode == 0 for step in steps)
     finally:
         shutil.rmtree(workspace, ignore_errors=True)
+        if workspace.exists():
+            # A file still open in the folder keeps it on Windows; the result stands.
+            click.echo(f"Could not remove {workspace}; delete it by hand.", err=True)
 
 
 @click.command(name="regenerate-plugin-manifests")
