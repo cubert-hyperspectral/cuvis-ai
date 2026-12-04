@@ -8,6 +8,8 @@ from collections.abc import Mapping
 from collections.abc import Set as AbstractSet
 from typing import Any
 
+_INT64_MAX = 2**63 - 1
+
 
 def require_finite(name: str, value: Any, *, positive: bool = False) -> float:
     """Return ``value`` as a finite float of 0 or more, or raise ``ValueError``.
@@ -62,13 +64,14 @@ def _is_number_within(value: Any, low: float, high: float) -> bool:
 
 
 def require_int(name: str, value: Any, minimum: int) -> int:
-    """Return ``value`` as an int of ``minimum`` or more, or raise ``ValueError``.
+    """Return ``value`` as an int from ``minimum`` to the int64 maximum, or raise ``ValueError``.
 
     A whole number written as text or as a float (``"2"``, ``2.0``) is converted, so the
     node stores the integer and not the value it was given. A fraction, a boolean and
-    anything that is no number are refused. The message names ``name``.
+    anything that is no number are refused, and so is an integer past 64 bits, which torch
+    cannot take as a size. The message names ``name``.
     """
-    message = f"{name} must be an integer >= {minimum}, got {value!r}"
+    message = f"{name} must be an integer from {minimum} to {_INT64_MAX}, got {value!r}"
     if isinstance(value, bool):
         raise ValueError(message)
     if isinstance(value, int):
@@ -81,7 +84,7 @@ def require_int(name: str, value: Any, minimum: int) -> int:
         if not converted.is_integer():
             raise ValueError(message)
         number = int(converted)
-    if number < minimum:
+    if not minimum <= number <= _INT64_MAX:
         raise ValueError(message)
     return number
 

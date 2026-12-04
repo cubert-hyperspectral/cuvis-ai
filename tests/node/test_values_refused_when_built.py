@@ -231,6 +231,10 @@ REFUSED = [
     # an integer too large for a float raised an OverflowError without the name
     (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": [10**400, 1, 1]}, "score_weights"),
     (ClassMapToRGB, {"palette": [[10**400, 0, 0]]}, "palette"),
+    # a size past 64 bits built and failed in torch on the first batch
+    (BBoxRoiCropNode, {"output_size": [10**400, 128]}, "output_size"),
+    (BBoxRoiCropNode, {"output_size": [1e300, 128]}, "output_size"),
+    (ChannelWeightsViz, {"log_every_n_batches": 2**63}, "log_every_n_batches"),
     # None or a number failed in list() with a TypeError that did not name the parameter
     (LegendStrip, {"entries": None}, "entries"),
     (LegendStrip, {"entries": 5}, "entries"),
