@@ -689,9 +689,11 @@ class LegendStrip(Node):
     tile_height_px, swatch_width_px, text_padding_px, font_size : int
         Legend layout dimensions in pixels.
     background_color : tuple[float, ...]
-        Strip background colour in [0, 1], RGB or RGBA.
+        Strip background colour in [0, 1], RGB; an alpha channel is taken and ignored, since
+        the strip is drawn opaque.
     text_color, dim_text_color : tuple[int, ...]
-        Text colour for present / zero-count rows, in 0-255, RGB or RGBA.
+        Text colour for present / zero-count rows, in 0-255, RGB; an alpha channel is taken
+        and ignored.
     """
 
     _category = NodeCategory.TRANSFORM

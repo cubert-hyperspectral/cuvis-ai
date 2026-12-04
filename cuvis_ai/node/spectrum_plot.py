@@ -362,9 +362,10 @@ class SpectraPlot(Node):
     Parameters
     ----------
     palette : list[tuple[int, ...]] | None
-        Per-row line colours in 0-255, RGB or RGBA, indexed by row id and wrapped modulo its
-        length. Share the same palette as a ``LegendStrip`` / ``ClassMapToRGB`` so colours
-        agree. ``None`` uses a Tableau-20 palette.
+        Per-row line colours in 0-255, RGB or RGBA (the alpha sets the line's opacity), indexed
+        by row id and wrapped modulo its length. An RGB palette can be shared with a
+        ``LegendStrip`` / ``ClassMapToRGB`` so colours agree; those two take RGB class colours.
+        ``None`` uses a Tableau-20 palette.
     title, xlabel, ylabel : str
         Axis title and labels.
     plot_width, plot_height : int

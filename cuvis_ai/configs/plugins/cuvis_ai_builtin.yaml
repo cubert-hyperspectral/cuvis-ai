@@ -932,17 +932,17 @@ capabilities:
       type: float
       list: true
       default: [0.08, 0.08, 0.08]
-      description: Strip background colour in [0, 1], RGB or RGBA.
+      description: Strip background colour in [0, 1], RGB; an alpha channel is taken and ignored, since the strip is drawn opaque.
     text_color:
       type: int
       list: true
       default: [240, 240, 240]
-      description: Text colour for present / zero-count rows, in 0-255, RGB or RGBA.
+      description: Text colour for present / zero-count rows, in 0-255, RGB; an alpha channel is taken and ignored.
     dim_text_color:
       type: int
       list: true
       default: [110, 110, 110]
-      description: Text colour for present / zero-count rows, in 0-255, RGB or RGBA.
+      description: Text colour for present / zero-count rows, in 0-255, RGB; an alpha channel is taken and ignored.
     font_size: {type: int, default: 12, min: 1.0, description: Legend layout dimensions in pixels.}
 - class_name: cuvis_ai.node.channel_selector.CIETristimulusRGBSelector
   category: transform
@@ -3749,7 +3749,7 @@ capabilities:
       description: Rendered plot frames [B, plot_height, plot_width, 3] in [0, 1].
   doc_summary: Render a multi-series line plot of per-class mean spectra into an RGB frame.
   hparams:
-    palette: {type: json, nullable: true, description: 'Per-row line colours in 0-255, RGB or RGBA, indexed by row id and wrapped modulo its length. Share the same palette as a ``LegendStrip`` / ``ClassMapToRGB`` so colours agree. ``None`` uses a Tableau-20 palette.'}
+    palette: {type: json, nullable: true, description: "Per-row line colours in 0-255, RGB or RGBA (the alpha sets the line's opacity), indexed by row id and wrapped modulo its length. An RGB palette can be shared with a ``LegendStrip`` / ``ClassMapToRGB`` so colours agree; those two take RGB class colours. ``None`` uses a Tableau-20 palette."}
     title: {type: str, default: '', description: Axis title and labels.}
     xlabel: {type: str, default: 'wavelength in [nm]', description: Axis title and labels.}
     ylabel: {type: str, default: value, description: Axis title and labels.}

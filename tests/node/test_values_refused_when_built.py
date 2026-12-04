@@ -27,6 +27,7 @@ from cuvis_ai.node.channel_selector import (
 )
 from cuvis_ai.node.clustering.gmm import GaussianMixtureClusterer
 from cuvis_ai.node.clustering.kmeans import KMeansClusterer
+from cuvis_ai.node.colormap import ClassMapToRGB
 from cuvis_ai.node.compositing import LegendStrip, TitleOverlay
 from cuvis_ai.node.dimensionality_reduction import PCA
 from cuvis_ai.node.losses import (
@@ -352,9 +353,33 @@ def test_the_specs_admit_the_colour_lengths_the_nodes_take() -> None:
     legend = derive_hparam_specs(LegendStrip).specs
     for name in ("background_color", "text_color", "dim_text_color"):
         assert "Exactly 3 values" not in legend[name].description
-        assert "RGBA" in legend[name].description
+        assert "alpha channel is taken and ignored" in legend[name].description
     assert "RGBA" in derive_hparam_specs(SpectraPlot).specs["palette"].description
     LegendStrip(entries=ENTRIES, background_color=legend["background_color"].default + [1.0])
+
+
+def test_the_legend_ignores_the_alpha_of_its_colours() -> None:
+    """The strip is drawn on an RGB image: a clear colour draws as the opaque one."""
+    frame = torch.zeros((1, 30, 120, 3), dtype=torch.float32)
+
+    def strip(alpha: float, text_alpha: int) -> torch.Tensor:
+        node = LegendStrip(
+            entries=ENTRIES,
+            background_color=[1.0, 0.0, 0.0, alpha],
+            text_color=[0, 0, 255, text_alpha],
+        )
+        return node.forward(frame=frame)["frame"]
+
+    assert torch.equal(strip(0.0, 0), strip(1.0, 255))
+
+
+def test_one_rgb_palette_serves_the_plot_the_legend_and_the_class_map() -> None:
+    """The palette the SpectraPlot docstring offers to share works in all three nodes."""
+    palette = [[255, 0, 0], [0, 128, 255]]
+    SpectraPlot(palette=palette)
+    LegendStrip(entries=[[f"class {i}", rgb] for i, rgb in enumerate(palette)])
+    out = ClassMapToRGB(palette=palette).forward(class_map=torch.tensor([[[0, 1]]]))
+    assert out["label_rgb"].shape == (1, 1, 2, 3)
 
 
 def test_the_temperature_schedule_stays_above_zero() -> None:
