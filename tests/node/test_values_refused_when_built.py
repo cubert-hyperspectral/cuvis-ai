@@ -88,6 +88,8 @@ REFUSED = [
     # the blend refused the factor on the first frame with a mask
     (TrackingOverlayNode, {"alpha": -0.1}, "alpha"),
     (TrackingOverlayNode, {"alpha": 1.5}, "alpha"),
+    # a boolean converts to 1.0 or 0.0 (`alpha: true` in a YAML)
+    (TrackingOverlayNode, {"alpha": True}, "alpha"),
     # the swatch is 4 pixels shorter than its tile, and PIL draws no negative box
     (LegendStrip, {"entries": ENTRIES, "tile_height_px": 3}, "tile_height_px"),
     (LegendStrip, {"entries": ENTRIES, "swatch_width_px": -1}, "swatch_width_px"),
@@ -125,9 +127,10 @@ REFUSED = [
     # the background is a fraction of full intensity, so 255 is far outside it
     (LegendStrip, {"entries": ENTRIES, "background_color": [0.1, 0.1, 1.5]}, "background"),
     (LegendStrip, {"entries": ENTRIES, "background_color": [0, 0, 0, 255]}, "background"),
-    # a channel written as text built and then failed in the int conversion without the name
-    (TitleOverlay, {"text_color": ["1e2", 0, 0]}, "text_color"),
-    (ClassMapToRGB, {"palette": [["1e2", 0, 0]]}, "palette"),
+    # a channel that is text and no number built and then failed in the int conversion
+    # without the name
+    (TitleOverlay, {"text_color": ["red", 0, 0]}, "text_color"),
+    (ClassMapToRGB, {"palette": [["red", 0, 0]]}, "palette"),
     # a negative crop side failed in torch on the first box, another count of sides when
     # the size was unpacked
     (BBoxRoiCropNode, {"output_size": [-1, 128]}, "output_size"),
@@ -219,6 +222,11 @@ REFUSED = [
     (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": 5}, "score_weights"),
     (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": None}, "score_weights"),
     (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": "abc"}, "score_weights"),
+    # finite in Python, but infinity or 0 in the float32 of the fitted model: every score
+    # was NaN, or every pixel scored the same
+    (OneClassSVMDetector, {"gamma": 1e40}, "gamma"),
+    (OneClassSVMDetector, {"gamma": "1e40"}, "gamma"),
+    (OneClassSVMDetector, {"gamma": 1e-50}, "gamma"),
     # text that is no preset and no number
     (OneClassSVMDetector, {"gamma": "nan"}, "gamma"),
     (OneClassSVMDetector, {"gamma": "Scale"}, "gamma"),
@@ -400,6 +408,30 @@ def test_an_eps_that_is_no_finite_number_is_refused(node_class: type, kwargs: di
     """
     with pytest.raises(ValueError, match="eps"):
         node_class(**kwargs, eps=eps)
+
+
+def test_a_colour_channel_written_as_a_number_in_text_is_converted() -> None:
+    """PyYAML reads ``1e-1`` and ``1e2`` as text; 0.23.0 converted them, and so does 0.23.1."""
+    written = yaml.safe_load("background: [1e-1, 1e-1, 1e-1]\ntext: [1e2, 0, 0]")
+    assert isinstance(written["background"][0], str)
+    assert isinstance(written["text"][0], str)
+    legend = LegendStrip(
+        entries=[["a", written["text"]]],
+        background_color=written["background"],
+        text_color=written["text"],
+    )
+    assert legend.background_color == pytest.approx((0.1, 0.1, 0.1))
+    assert legend.text_color == (100, 0, 0)
+    assert TitleOverlay(text_color=written["text"]).text_color == (100, 0, 0)
+    out = ClassMapToRGB(palette=[written["text"]]).forward(class_map=torch.tensor([[[0]]]))
+    assert out["label_rgb"][0, 0, 0].tolist() == pytest.approx([100 / 255, 0.0, 0.0])
+    SpectraPlot(palette=[written["text"]])
+
+
+def test_the_legend_takes_its_entries_from_an_iterator() -> None:
+    """The check reads the entries once and the node keeps them; an iterator is not used up."""
+    legend = LegendStrip(entries=zip(["a", "b"], [(255, 0, 0), (0, 255, 0)], strict=True))
+    assert [name for name, _ in legend._entries] == ["a", "b"]
 
 
 def test_a_whole_number_is_stored_as_an_integer() -> None:

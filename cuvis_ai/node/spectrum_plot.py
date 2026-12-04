@@ -442,7 +442,8 @@ class SpectraPlot(Node):
             raise ValueError("palette must be a non-empty list of (r, g, b)")
         # Each entry is divided by 255 into a matplotlib colour, which may carry an alpha.
         require_channels((3, 4), (0, 255), **{f"palette[{i}]": rgb for i, rgb in enumerate(colors)})
-        self._palette = [tuple(int(c) for c in rgb) for rgb in colors]
+        # float first: a channel may be a number written as text (`1e2`).
+        self._palette = [tuple(int(float(c)) for c in rgb) for rgb in colors]
         _require_colors(bg_color=str(bg_color), fg_color=str(fg_color))
         self.title = str(title)
         self.xlabel = str(xlabel)

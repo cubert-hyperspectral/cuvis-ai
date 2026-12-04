@@ -152,6 +152,14 @@ class OneClassSVMDetector(_StatisticalFitNode):
                 raise ValueError(
                     f"gamma must be 'scale', 'auto' or a finite number > 0, got {gamma!r}"
                 ) from None
+            # The fitted gamma is kept as float32: there 1e40 is infinity (every new pixel
+            # gets the same score, a pixel equal to a support vector NaN) and 1e-50 is 0.
+            as_float32 = torch.tensor(self.gamma, dtype=torch.float32)
+            if not torch.isfinite(as_float32) or as_float32 == 0:
+                raise ValueError(
+                    f"gamma is infinite or 0 in float32, the precision of the fitted model; "
+                    f"got {gamma!r}"
+                )
         self.chunk_size = int(chunk_size)
         if self.kernel != "rbf":
             raise ValueError(

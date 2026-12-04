@@ -589,8 +589,9 @@ class TitleOverlay(Node):
         require_channels((3,), (0, 255), text_color=text_color, box_color=box_color)
         self.text = str(text)
         self.pad_px = int(pad_px)
-        self.text_color = tuple(int(c) for c in text_color)
-        self.box_color = tuple(int(c) for c in box_color)
+        # float first: a channel may be a number written as text (`1e2`).
+        self.text_color = tuple(int(float(c)) for c in text_color)
+        self.box_color = tuple(int(float(c)) for c in box_color)
         self.box_alpha = float(box_alpha)
         super().__init__(
             text=self.text,
@@ -747,6 +748,9 @@ class LegendStrip(Node):
         font_size: int = 12,
         **kwargs: Any,
     ) -> None:
+        # Read once: the check below and the stored rows would otherwise each use up an
+        # iterator.
+        entries = list(entries)
         if not entries:
             raise ValueError("entries must be a non-empty list of (label, (r, g, b))")
         if int(n_columns) < 1:
@@ -768,14 +772,15 @@ class LegendStrip(Node):
         require_channels(
             (3,), (0, 255), **{f"entries[{i}]": rgb for i, (_, rgb) in enumerate(entries)}
         )
-        self._entries = [(str(name), tuple(int(c) for c in rgb)) for name, rgb in entries]
+        # float first: a channel may be a number written as text (`1e2`).
+        self._entries = [(str(name), tuple(int(float(c)) for c in rgb)) for name, rgb in entries]
         self.n_columns = int(n_columns)
         self.tile_height_px = int(tile_height_px)
         self.swatch_width_px = int(swatch_width_px)
         self.text_padding_px = int(text_padding_px)
         self.background_color = tuple(float(c) for c in background_color)
-        self.text_color = tuple(int(c) for c in text_color)
-        self.dim_text_color = tuple(int(c) for c in dim_text_color)
+        self.text_color = tuple(int(float(c)) for c in text_color)
+        self.dim_text_color = tuple(int(float(c)) for c in dim_text_color)
         self.font_size = int(font_size)
         super().__init__(
             entries=[[name, list(rgb)] for name, rgb in self._entries],

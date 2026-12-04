@@ -169,12 +169,13 @@ class ClassMapToRGB(Node):
         require_channels((3,), (0, 255), **{f"palette[{i}]": rgb for i, rgb in enumerate(colors)})
         self.background_value = int(background_value)
         super().__init__(
-            palette=[[int(c) for c in rgb] for rgb in colors],
+            # float first: a channel may be a number written as text (`1e2`).
+            palette=[[int(float(c)) for c in rgb] for rgb in colors],
             background_value=self.background_value,
             **kwargs,
         )
         self._lut = torch.tensor(
-            [[c / 255.0 for c in rgb] for rgb in colors], dtype=torch.float32
+            [[float(c) / 255.0 for c in rgb] for rgb in colors], dtype=torch.float32
         )  # [P, 3] in [0, 1]
 
     @torch.no_grad()

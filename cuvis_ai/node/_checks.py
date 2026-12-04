@@ -45,8 +45,11 @@ def _item_count(value: Any) -> int | None:
 
 
 def _is_number_within(value: Any, low: float, high: float) -> bool:
-    """Whether ``value`` is a number from ``low`` to ``high``; a boolean or text is none."""
-    if isinstance(value, (bool, str, bytes)):
+    """Whether ``value`` is a number from ``low`` to ``high``; a boolean is none.
+
+    A number written as text counts (PyYAML reads ``1e-1`` as text); other text does not.
+    """
+    if isinstance(value, bool):
         return False
     try:
         number = float(value)

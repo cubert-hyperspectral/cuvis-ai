@@ -22,7 +22,7 @@ from loguru import logger
 from PIL import Image, ImageDraw, ImageFont
 from torchmetrics.functional.classification import binary_average_precision
 
-from cuvis_ai.node._checks import require_int
+from cuvis_ai.node._checks import require_finite, require_int
 from cuvis_ai.utils.torch_draw import (
     draw_box,
     draw_downward_triangle,
@@ -1327,7 +1327,7 @@ class TrackingOverlayNode(Node):
         ),
     }
 
-    # alpha: enforced by `if not 0.0 <= float(alpha) <= 1.0` below.
+    # alpha: enforced by `require_finite` and `if alpha > 1.0` below.
     HPARAM_SPECS = {"alpha": {"min": 0.0, "max": 1.0}}
 
     def __init__(
@@ -1338,10 +1338,12 @@ class TrackingOverlayNode(Node):
         text_scale: int = 2,
         **kwargs,
     ) -> None:
-        # The blend refuses a factor outside [0, 1] on the first frame that holds a mask.
-        if not 0.0 <= float(alpha) <= 1.0:
+        # The blend refuses a factor outside [0, 1] on the first frame that holds a mask. A
+        # boolean is no factor (`alpha: true` was 1.0).
+        alpha = require_finite("alpha", alpha)
+        if alpha > 1.0:
             raise ValueError(f"alpha must be in [0, 1], got {alpha}")
-        self.alpha = float(alpha)
+        self.alpha = alpha
         self.draw_contours = bool(draw_contours)
         self.draw_ids = bool(draw_ids)
         self.text_scale = max(1, int(text_scale))
