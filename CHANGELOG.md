@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.23.1 - 2026-12-04
+
+- Behaviour change: the built-in nodes refuse, with a `ValueError` that names the parameter when the node is built, the values below. Each of them built a node that then failed, gave NaN or misled when it ran. A pipeline YAML that carries one now fails at load instead of on the first batch.
+  - `KMeansClusterer`, `GaussianMixtureClusterer`, `NMFUnmixing`, `OneClassSVMDetector`: what scikit-learn refused only at fit (counts below 1, an unknown `init`, a seed outside 32 bits, a negative `reg_covar`, a `gamma` that is no preset and no number). `NMFUnmixing` offers the Frobenius loss alone, the only one its solver takes. `OneClassSVMDetector` refuses a kernel other than `rbf` at build instead of at fit, and a `nu` at or outside 0 and 1.
+  - A negative `eps` in every node that takes one. In `ConcreteChannelMixer`, `SoftChannelSelector`, `ForegroundContrastLoss` and `SelectorEntropyRegularizer` it gave NaN without an error.
+  - `SoftChannelSelector`: `temperature_init` at or below 0. `LearnableChannelMixer`: `input_channels`, `output_channels` or a `reduction_scheme` item below 1.
+  - `AnomalyDetectionMetrics`: an `ap_thresholds` count below 2 or a fraction (with fewer than two thresholds a perfect ranking scored an average precision of -0.0). `None` and a list of thresholds work as before.
+  - `TopKIndices`: a negative `k`. `AnomalyBCEWithLogits`, `MSEReconstructionLoss`: a `reduction` other than `none`, `mean` or `sum`. `MaskComposite`: a label above the int32 maximum.
+  - `TrackingOverlayNode`: `alpha` outside 0 to 1. `LegendStrip`: `tile_height_px` below 4, a negative `swatch_width_px`. `LegendStrip` and `TitleOverlay`: a colour without three channels.
+  - `BBoxRoiCropNode`: an `output_size` with a negative side or that is no pair. `PoissonCubeOcclusionNode`: `input_key="rgb_image"` (the class has a `cube` port only).
+  - `ScoreHeatmapVisualizer`: a `cmap` name matplotlib does not know. `None` and a colormap object work as before.
+  - `SavitzkyGolay`: a `polyorder` below 0 (the filter returned a cube of zeros). The supervised selectors: `score_weights` with other than three values.
+  - `SpectrumPlotNode`, `SpectraPlot`: a `dpi` below 4, a colour matplotlib does not know, a palette entry that is no RGB triple in 0 to 255.
+  - `ChannelSelectorFalseRGBViz`, `ChannelWeightsViz`, `PipelineComparisonVisualizer`: `log_every_n_batches` below 1 (a modulo by zero on the first batch; a negative value logged every batch).
+  - `TextPrompt`, `MaskPrompt`, `BBoxPrompt`: a `prompt_specs` item that is no string. A stray `null` in a pipeline YAML became the prompt "None".
+- `HPARAM_SPECS` declares the new bounds and choice lists, and the built-in manifest carries them; nothing outside `hparams` changes. A rule no spec field can state (an open bound, a rule across two parameters, a format) has a row with its reason in `REFUSED_WITHIN_SPEC` of `tests/plugins/test_builtin_manifest_sync.py`.
+- `tests/node/test_values_refused_when_built.py` lists the refused values and the forms that have to keep building.
+
 ## 0.23.0 - 2026-12-04
 
 - Every node entry of the plugin manifests carries `hparams`, one hyperparameter spec per constructor parameter: `type`, `list`, `default`, `required`, `nullable`, `min`, `max`, `choices` and a `description` read from the docstring. `emit_metadata` of cuvis-ai-core 0.21.0 writes them from the live classes: 642 specs on the 167 entries of `cuvis_ai_builtin.yaml`, 3 on `cuvis_ai_onnx.yaml`, and 359 on the 63 node entries of the fifteen external plugin manifests, each generated with the plugin at its pinned tag. A client reads them through `ListAvailableNodes` and can show a form for a node without importing its code. The manifests need cuvis-ai-schemas 0.15.0 or later to parse: an older schemas refuses the `hparams` key.
