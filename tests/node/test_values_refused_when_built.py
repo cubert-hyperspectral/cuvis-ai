@@ -18,6 +18,8 @@ from cuvis_ai.node.anomaly.rx_detector import RXGlobal
 from cuvis_ai.node.anomaly_visualization import ScoreHeatmapVisualizer, TrackingOverlayNode
 from cuvis_ai.node.channel_mixer import ConcreteChannelMixer, LearnableChannelMixer
 from cuvis_ai.node.channel_selector import (
+    EVISelector,
+    NDVISelector,
     SoftChannelSelector,
     SupervisedCIRSelector,
     SupervisedFullSpectrumSelector,
@@ -91,6 +93,9 @@ REFUSED = [
     # the size was unpacked
     (BBoxRoiCropNode, {"output_size": [-1, 128]}, "output_size"),
     (BBoxRoiCropNode, {"output_size": [256, -1]}, "output_size"),
+    # a side of 0 gave an empty crop that every later node received
+    (BBoxRoiCropNode, {"output_size": [0, 128]}, "output_size"),
+    (BBoxRoiCropNode, {"output_size": [256, 0]}, "output_size"),
     (BBoxRoiCropNode, {"output_size": [256]}, "output_size"),
     (BBoxRoiCropNode, {"output_size": [256, 128, 64]}, "output_size"),
     # a layer without channels built and failed in the first convolution
@@ -188,6 +193,7 @@ STILL_BUILDS = [
     (NMFUnmixing, {"n_components": 1, "init": "nndsvdar", "max_iter": 1}),
     (OneClassSVMDetector, {"nu": 0.99, "gamma": "auto"}),
     (OneClassSVMDetector, {"gamma": 1e-3}),
+    (BBoxRoiCropNode, {"output_size": [1, 1]}),
     (SoftChannelSelector, {"n_select": 2, "input_channels": 4, "temperature_min": 1e-3}),
     # PIL and matplotlib take an alpha channel too
     (LegendStrip, {"entries": ENTRIES, "background_color": [0.1, 0.1, 0.1, 1.0]}),
@@ -272,6 +278,9 @@ EPS_NODES = [
     (Logarithm, {}),
     (Standardize, {}),
     (SpectralAngleMapper, {}),
+    # the two bases of the index selectors checked eps before this branch
+    (NDVISelector, {}),
+    (EVISelector, {}),
 ]
 
 
@@ -285,6 +294,14 @@ def test_an_eps_written_without_a_decimal_point_is_checked_as_a_number(
     node_class(**kwargs, eps=written["eps"])
     with pytest.raises(ValueError, match="eps"):
         node_class(**kwargs, eps=written["negative"])
+
+
+@pytest.mark.parametrize(("node_class", "kwargs"), EPS_NODES, ids=_case_id)
+@pytest.mark.parametrize("eps", ["nan", "1e309", float("nan"), float("inf"), "small", None])
+def test_an_eps_that_is_no_finite_number_is_refused(node_class: type, kwargs: dict, eps) -> None:
+    """``nan`` and ``1e309`` convert to NaN and infinity, which pass a check for a negative."""
+    with pytest.raises(ValueError, match="eps"):
+        node_class(**kwargs, eps=eps)
 
 
 def test_legend_and_spectra_draw_a_colour_with_alpha() -> None:

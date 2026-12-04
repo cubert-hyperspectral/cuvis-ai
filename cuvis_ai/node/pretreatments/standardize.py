@@ -11,6 +11,7 @@ from cuvis_ai_schemas.execution import InputStream
 from cuvis_ai_schemas.pipeline import PortSpec
 from torch import Tensor, nn
 
+from cuvis_ai.node._checks import require_eps
 from cuvis_ai_core.node import Node
 from cuvis_ai_core.node.fit_utils import require_fitted
 
@@ -175,7 +176,7 @@ class Standardize(Node):
     # eps_mode: enforced by `if eps_mode not in _EPS_MODES: raise ValueError(...)` below.
     # max_initialization_frames: the value that is not None has to be a positive integer,
     # checked below.
-    # eps: enforced by `if eps < 0` below.
+    # eps: enforced by `require_eps` below.
     HPARAM_SPECS = {
         "eps": {"min": 0.0},
         "max_initialization_frames": {"min": 1},
@@ -201,9 +202,7 @@ class Standardize(Node):
         layout: str = "bhwc",
         **kwargs: Any,
     ) -> None:
-        eps = float(eps)
-        if eps < 0:
-            raise ValueError("eps must be >= 0")
+        eps = require_eps(eps)
         if layout not in _LAYOUTS:
             raise ValueError(f"layout must be one of {_LAYOUTS}, got {layout!r}")
         axis = self._check_axis(axis)

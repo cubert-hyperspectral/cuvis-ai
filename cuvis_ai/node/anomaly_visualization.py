@@ -591,8 +591,8 @@ class ScoreHeatmapVisualizer(Node):
         **kwargs,
     ) -> None:
         # matplotlib refuses an unknown name only when the first heatmap is drawn. The
-        # names differ between its versions, so the spec carries no choice list. None (its
-        # default) and a colormap object pass through.
+        # names differ between its versions, so the spec carries no choice list. None
+        # (matplotlib's default colormap) and a colormap object pass through.
         if isinstance(cmap, str) and cmap not in matplotlib.colormaps:
             raise ValueError(f"cmap must name a matplotlib colormap, got {cmap!r}")
         self.normalize_scores = normalize_scores

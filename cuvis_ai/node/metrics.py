@@ -18,6 +18,7 @@ from torchmetrics.classification import (
     BinaryRecall,
 )
 
+from cuvis_ai.node._checks import require_eps
 from cuvis_ai_core.node.metric_utils import subsample_hw, warn_below_vectorized_cutoff
 from cuvis_ai_core.node.node import Node
 
@@ -513,13 +514,11 @@ class SelectorEntropyMetric(Node):
 
     EXECUTION_STAGES = {ExecutionStage.VAL, ExecutionStage.TEST}
 
-    # eps: enforced by `if eps < 0` below.
+    # eps: enforced by `require_eps` below.
     HPARAM_SPECS = {"eps": {"min": 0.0}}
 
     def __init__(self, eps: float = 1e-6, **kwargs) -> None:
-        eps = float(eps)
-        if eps < 0:
-            raise ValueError("eps must be >= 0")
+        eps = require_eps(eps)
         self.eps = eps
         super().__init__(eps=eps, **kwargs)
 

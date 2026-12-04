@@ -25,6 +25,7 @@ from cuvis_ai_schemas.enums import NodeCategory, NodeTag
 from cuvis_ai_schemas.execution import InputStream
 from cuvis_ai_schemas.pipeline import PortSpec
 
+from cuvis_ai.node._checks import require_eps
 from cuvis_ai.utils.welford import WelfordAccumulator
 from cuvis_ai_core.node import Node
 
@@ -99,7 +100,7 @@ class LADGlobal(Node):
 
     # num_channels: a negative size fails in torch when the buffers are made below; nothing
     # checks for zero.
-    # eps: enforced by `if eps < 0` below.
+    # eps: enforced by `require_eps` below.
     HPARAM_SPECS = {"eps": {"min": 0.0}, "num_channels": {"min": 0}}
 
     def __init__(
@@ -110,9 +111,7 @@ class LADGlobal(Node):
         use_numpy_laplacian: bool = True,
         **kwargs: Any,
     ) -> None:
-        eps = float(eps)
-        if eps < 0:
-            raise ValueError("eps must be >= 0")
+        eps = require_eps(eps)
         self.num_channels = int(num_channels)
         self.eps = float(eps)
         self.normalize_laplacian = bool(normalize_laplacian)

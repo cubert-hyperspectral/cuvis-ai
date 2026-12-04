@@ -271,8 +271,8 @@ class BBoxRoiCropNode(Node):
     }
 
     # output_size: a bound on a list holds for each item; enforced by
-    # `any(int(side) < 0 ...)` below.
-    HPARAM_SPECS = {"output_size": {"min": 0}}
+    # `any(int(side) < 1 ...)` below.
+    HPARAM_SPECS = {"output_size": {"min": 1}}
 
     def __init__(
         self,
@@ -280,12 +280,12 @@ class BBoxRoiCropNode(Node):
         aligned: bool = True,
         **kwargs: Any,
     ) -> None:
-        # forward unpacks the size into height and width, and a negative side fails in
-        # torch when the first crop is laid out.
+        # forward unpacks the size into height and width. A negative side fails in torch
+        # when the first crop is laid out, and a side of 0 gives an empty crop.
         if len(output_size) != 2:
             raise ValueError(f"output_size must be (height, width), got {tuple(output_size)}")
-        if any(int(side) < 0 for side in output_size):
-            raise ValueError(f"output_size sides must be >= 0, got {tuple(output_size)}")
+        if any(int(side) < 1 for side in output_size):
+            raise ValueError(f"output_size sides must be >= 1, got {tuple(output_size)}")
         self.output_size = tuple(output_size)
         self.aligned = bool(aligned)
         super().__init__(output_size=list(output_size), aligned=aligned, **kwargs)

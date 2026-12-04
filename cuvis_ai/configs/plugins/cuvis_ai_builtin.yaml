@@ -3322,7 +3322,7 @@ capabilities:
       type: int
       list: true
       default: [256, 128]
-      min: 0.0
+      min: 1.0
       description: Target crop size ``(H, W)`` for roi_align. Exactly 2 values.
     aligned: {type: bool, default: true, description: Use sub-pixel aligned roi_align (recommended).}
 - class_name: cuvis_ai.node.preprocessors.BandpassByWavelength

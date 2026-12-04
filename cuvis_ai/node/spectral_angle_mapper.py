@@ -12,6 +12,7 @@ from cuvis_ai_schemas.enums import NodeCategory, NodeTag
 from cuvis_ai_schemas.pipeline import PortSpec
 from torch import Tensor
 
+from cuvis_ai.node._checks import require_eps
 from cuvis_ai_core.node import Node
 
 
@@ -70,13 +71,11 @@ class SpectralAngleMapper(Node):
 
     # num_channels: enforced on the value that is not None by `int(num_channels) <= 0`
     # below.
-    # eps: enforced by `if eps < 0` below.
+    # eps: enforced by `require_eps` below.
     HPARAM_SPECS = {"eps": {"min": 0.0}, "num_channels": {"min": 1}}
 
     def __init__(self, num_channels: int | None = None, eps: float = 1e-12, **kwargs: Any) -> None:
-        eps = float(eps)
-        if eps < 0:
-            raise ValueError("eps must be >= 0")
+        eps = require_eps(eps)
         if num_channels is not None and int(num_channels) <= 0:
             raise ValueError(f"num_channels must be > 0, got {num_channels}")
         self.num_channels = int(num_channels) if num_channels is not None else None

@@ -27,6 +27,7 @@ from cuvis_ai_schemas.execution import Context, InputStream
 from cuvis_ai_schemas.pipeline import PortSpec
 from torch import Tensor
 
+from cuvis_ai.node._checks import require_eps
 from cuvis_ai.utils.welford import WelfordAccumulator
 from cuvis_ai_core.node import Node
 
@@ -158,7 +159,7 @@ class LearnableChannelMixer(Node):
     # init_method: the chosen weight start, mirrored for the manifest form.
     # input_channels, output_channels and each item of reduction_scheme: enforced by the
     # `< 1` checks below; a layer without channels fails in its first convolution.
-    # eps: enforced by `if eps < 0` below.
+    # eps: enforced by `require_eps` below.
     HPARAM_SPECS = {
         "input_channels": {"min": 1},
         "output_channels": {"min": 1},
@@ -197,9 +198,7 @@ class LearnableChannelMixer(Node):
             raise ValueError(f"input_channels must be >= 1, got {input_channels}")
         if int(output_channels) < 1:
             raise ValueError(f"output_channels must be >= 1, got {output_channels}")
-        eps = float(eps)
-        if eps < 0:
-            raise ValueError("eps must be >= 0")
+        eps = require_eps(eps)
         self.input_channels = input_channels
         self.output_channels = output_channels
         self.leaky_relu_negative_slope = leaky_relu_negative_slope
@@ -589,7 +588,8 @@ class ConcreteChannelMixer(Node):
         self.tau_end = float(tau_end)
         self.max_epochs = int(max_epochs)
         self.use_hard_inference = bool(use_hard_inference)
-        self.eps = float(eps)
+        # The Gumbel noise takes the logarithm of eps: below zero every output is NaN.
+        self.eps = require_eps(eps)
 
         if self.output_channels <= 0:
             raise ValueError(f"output_channels must be positive, got {output_channels}")
@@ -597,10 +597,6 @@ class ConcreteChannelMixer(Node):
             raise ValueError(f"input_channels must be positive, got {input_channels}")
         if self.tau_start <= 0.0 or self.tau_end <= 0.0:
             raise ValueError("tau_start and tau_end must be positive.")
-        # The Gumbel noise takes the logarithm of eps: below zero every output is NaN.
-        eps = float(eps)
-        if eps < 0:
-            raise ValueError("eps must be >= 0")
 
         super().__init__(
             input_channels=self.input_channels,

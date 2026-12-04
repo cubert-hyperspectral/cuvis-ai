@@ -10,6 +10,7 @@ import torch
 from cuvis_ai_schemas.enums import NodeCategory, NodeTag
 from cuvis_ai_schemas.pipeline import PortSpec
 
+from cuvis_ai.node._checks import require_eps
 from cuvis_ai_core.node import Node
 
 
@@ -53,15 +54,13 @@ class Logarithm(Node):
     _MODES = ("log10", "ln")
 
     # mode: enforced by `if self.mode not in self._MODES: raise ValueError(...)` below.
-    # eps: enforced by `if eps < 0` below.
+    # eps: enforced by `require_eps` below.
     HPARAM_SPECS = {"eps": {"min": 0.0}, "mode": {"choices": list(_MODES)}}
 
     def __init__(
         self, mode: str = "log10", negate: bool = False, eps: float = 1e-8, **kwargs
     ) -> None:
-        eps = float(eps)
-        if eps < 0:
-            raise ValueError("eps must be >= 0")
+        eps = require_eps(eps)
         self.mode = str(mode)
         if self.mode not in self._MODES:
             raise ValueError(f"mode must be one of {list(self._MODES)}, got {self.mode!r}")

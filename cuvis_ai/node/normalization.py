@@ -42,6 +42,7 @@ from cuvis_ai_schemas.execution import InputStream
 from cuvis_ai_schemas.pipeline import PortSpec
 from torch import Tensor
 
+from cuvis_ai.node._checks import require_eps
 from cuvis_ai.node._running_bounds import (
     RunningBounds,
     normalize_with_bounds,
@@ -227,7 +228,7 @@ class MinMaxNormalizer(_NormalizerBase):
     # max_initialization_frames: enforced on the non-null value by `if
     # max_initialization_frames is not None and max_initialization_frames <= 0: raise
     # ValueError(...)` below.
-    # eps: enforced by `if eps < 0` below.
+    # eps: enforced by `require_eps` below.
     HPARAM_SPECS = {"eps": {"min": 0.0}, "max_initialization_frames": {"min": 1}}
 
     def __init__(
@@ -237,9 +238,7 @@ class MinMaxNormalizer(_NormalizerBase):
         max_initialization_frames: int | None = None,
         **kwargs,
     ) -> None:
-        eps = float(eps)
-        if eps < 0:
-            raise ValueError("eps must be >= 0")
+        eps = require_eps(eps)
         if max_initialization_frames is not None and max_initialization_frames <= 0:
             raise ValueError("max_initialization_frames must be None or a positive integer.")
         self.eps = float(eps)
@@ -509,13 +508,11 @@ class PerPixelUnitNorm(_NormalizerBase):
     _category = NodeCategory.TRANSFORM
     _tags = frozenset({NodeTag.ONNX, NodeTag.NORMALIZATION, NodeTag.PREPROCESSING, NodeTag.NUMPY})
 
-    # eps: enforced by `if eps < 0` below.
+    # eps: enforced by `require_eps` below.
     HPARAM_SPECS = {"eps": {"min": 0.0}}
 
     def __init__(self, eps: float = 1e-8, center: bool = True, **kwargs) -> None:
-        eps = float(eps)
-        if eps < 0:
-            raise ValueError("eps must be >= 0")
+        eps = require_eps(eps)
         self.eps = float(eps)
         self.center = bool(center)
         super().__init__(eps=self.eps, center=self.center, **kwargs)
@@ -663,7 +660,7 @@ class PercentileNormalizer(_NormalizerBase):
     # quantile_low, quantile_high: the outer limits of
     # `0 <= quantile_low < quantile_high <= 1` below. That the low one has to lie under the
     # high one is a rule across parameters and has no entry.
-    # eps: enforced by `if eps < 0` below.
+    # eps: enforced by `require_eps` below.
     HPARAM_SPECS = {
         "eps": {"min": 0.0},
         "n_channels": {"min": 1},
@@ -699,9 +696,7 @@ class PercentileNormalizer(_NormalizerBase):
         invert: bool = False,
         **kwargs: Any,
     ) -> None:
-        eps = float(eps)
-        if eps < 0:
-            raise ValueError("eps must be >= 0")
+        eps = require_eps(eps)
         if isinstance(n_channels, bool) or not isinstance(n_channels, int) or n_channels < 1:
             raise ValueError("PercentileNormalizer: n_channels must be an integer >= 1")
         norm_mode = NormMode(norm_mode)

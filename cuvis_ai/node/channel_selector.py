@@ -63,6 +63,7 @@ from scipy.ndimage import laplace
 from sklearn.metrics import roc_auc_score
 from torch import Tensor
 
+from cuvis_ai.node._checks import require_eps
 from cuvis_ai.node._running_bounds import (
     RunningBounds,
     normalize_with_bounds,
@@ -737,7 +738,7 @@ class _NormalizedDifferenceIndexBase(ChannelSelectorBase, ABC):
     _USES_BASE_NORMALIZATION = False
     _IGNORED_NORMALIZATION_DEFAULTS = {"norm_mode": NormMode.PER_FRAME, "apply_gamma": False}
     HPARAM_EXCLUDE = _BASE_NORMALIZATION_KEYS
-    # eps: enforced by `if eps < 0: raise ValueError(...)` below.
+    # eps: enforced by `require_eps` below.
     HPARAM_SPECS = {"eps": {"min": 0.0}}
 
     def __init__(
@@ -748,9 +749,7 @@ class _NormalizedDifferenceIndexBase(ChannelSelectorBase, ABC):
         band_tolerance_nm: float = 50.0,
         **kwargs: Any,
     ) -> None:
-        eps = float(eps)
-        if eps < 0:
-            raise ValueError("eps must be >= 0")
+        eps = require_eps(eps)
         self._pop_ignored_normalization_settings(kwargs)
 
         # The shipped selectors derive primary_nm/secondary_nm from their own wavelength
@@ -1365,7 +1364,7 @@ class _VegetationIndexBase(ChannelSelectorBase, ABC):
     _USES_BASE_NORMALIZATION = False
     _IGNORED_NORMALIZATION_DEFAULTS = {"norm_mode": NormMode.PER_FRAME, "apply_gamma": False}
     HPARAM_EXCLUDE = _BASE_NORMALIZATION_KEYS
-    # eps: enforced by `if eps < 0: raise ValueError(...)` below. That colormap_max has to
+    # eps: enforced by `require_eps` below. That colormap_max has to
     # lie above colormap_min is a rule across parameters and has no entry.
     HPARAM_SPECS = {"eps": {"min": 0.0}}
 
@@ -1378,9 +1377,7 @@ class _VegetationIndexBase(ChannelSelectorBase, ABC):
         band_tolerance_nm: float = 50.0,
         **kwargs: Any,
     ) -> None:
-        eps = float(eps)
-        if eps < 0:
-            raise ValueError("eps must be >= 0")
+        eps = require_eps(eps)
         if colormap_max <= colormap_min:
             raise ValueError("colormap_max must be greater than colormap_min")
         self._pop_ignored_normalization_settings(kwargs)
@@ -4031,7 +4028,7 @@ class SoftChannelSelector(Node):
 
     # input_channels: the size of the logits (`torch.zeros(self._n_channels)` below), which
     # torch refuses below zero. That `n_select` may not exceed it is a rule across parameters.
-    # eps: enforced by `if eps < 0` below. temperature_init and temperature_min have to be
+    # eps: enforced by `require_eps` below. temperature_init and temperature_min have to be
     # above zero, open bounds without an entry.
     HPARAM_SPECS = {"input_channels": {"min": 0}, "eps": {"min": 0.0}}
 
@@ -4054,9 +4051,7 @@ class SoftChannelSelector(Node):
             raise ValueError(f"temperature_init must be > 0, got {temperature_init}")
         if temperature_min <= 0:
             raise ValueError(f"temperature_min must be > 0, got {temperature_min}")
-        eps = float(eps)
-        if eps < 0:
-            raise ValueError("eps must be >= 0")
+        eps = require_eps(eps)
         self.n_select = n_select
         self.input_channels = input_channels
         self.init_method = init_method
