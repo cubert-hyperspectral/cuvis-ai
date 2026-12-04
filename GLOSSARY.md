@@ -8,7 +8,7 @@ new names. Existing code names stay as they are.
 ### Recordings
 
 **Session**:
-A cu3s recording: the frames of one capture, as the SDK and the app name it.
+A cu3s recording: frames saved together in one file, as the SDK and the app name it.
 _Avoid_: recording file, measurement file
 
 **Frame**:
@@ -284,7 +284,7 @@ _Avoid_: object id
 The number that names a track; unique within a session and kept in the labels file.
 
 **Propagation**:
-Running the model from the prompted frame over later frames to follow every track prompted there.
+Running the model from the prompted frame over later frames to follow the tracks prompted for that run.
 
 **Propagated mask**:
 A mask a propagation produced for a track on a frame after the prompted frame.
