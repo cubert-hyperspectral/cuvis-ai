@@ -16,6 +16,7 @@ import torch
 from cuvis_ai_schemas.enums import NodeCategory, NodeTag
 from cuvis_ai_schemas.pipeline import PortSpec
 
+from cuvis_ai.node._checks import require_channels
 from cuvis_ai.utils.vis_helpers import fig_to_array
 from cuvis_ai_core.node import Node
 
@@ -439,12 +440,9 @@ class SpectraPlot(Node):
         colors = list(palette) if palette is not None else list(_TAB20)
         if not colors:
             raise ValueError("palette must be a non-empty list of (r, g, b)")
-        self._palette = [tuple(int(c) for c in rgb) for rgb in colors]
         # Each entry is divided by 255 into a matplotlib colour, which may carry an alpha.
-        if any(len(rgb) not in (3, 4) or min(rgb) < 0 or max(rgb) > 255 for rgb in self._palette):
-            raise ValueError(
-                "palette entries must be (r, g, b) or (r, g, b, a) with values from 0 to 255"
-            )
+        require_channels((3, 4), (0, 255), **{f"palette[{i}]": rgb for i, rgb in enumerate(colors)})
+        self._palette = [tuple(int(c) for c in rgb) for rgb in colors]
         _require_colors(bg_color=str(bg_color), fg_color=str(fg_color))
         self.title = str(title)
         self.xlabel = str(xlabel)

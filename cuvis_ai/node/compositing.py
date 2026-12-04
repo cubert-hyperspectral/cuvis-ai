@@ -561,7 +561,14 @@ class TitleOverlay(Node):
 
     # box_alpha: enforced by `if not 0.0 <= box_alpha <= 1.0: raise ValueError(...)` below.
     # font_size: enforced by `if int(font_size) < 1: raise ValueError(...)` below.
-    HPARAM_SPECS = {"box_alpha": {"min": 0.0, "max": 1.0}, "font_size": {"min": 1}}
+    # text_color, box_color: a bound on a list holds for each item; enforced by
+    # `require_channels` below.
+    HPARAM_SPECS = {
+        "box_alpha": {"min": 0.0, "max": 1.0},
+        "font_size": {"min": 1},
+        "text_color": {"min": 0, "max": 255},
+        "box_color": {"min": 0, "max": 255},
+    }
 
     def __init__(
         self,
@@ -579,7 +586,7 @@ class TitleOverlay(Node):
         if int(font_size) < 1:
             raise ValueError(f"font_size must be >= 1; got {font_size}")
         # The drawing adds its own alpha to both colours, and PIL takes no fifth channel.
-        require_channels((3,), text_color=text_color, box_color=box_color)
+        require_channels((3,), (0, 255), text_color=text_color, box_color=box_color)
         self.text = str(text)
         self.pad_px = int(pad_px)
         self.text_color = tuple(int(c) for c in text_color)
@@ -715,11 +722,16 @@ class LegendStrip(Node):
 
     # n_columns, font_size: enforced by `if int(n_columns) < 1` and `if int(font_size) < 1`
     # below. tile_height_px, swatch_width_px: enforced by the two checks after them.
+    # background_color, text_color, dim_text_color: a bound on a list holds for each item;
+    # enforced by `require_channels` below.
     HPARAM_SPECS = {
         "n_columns": {"min": 1},
         "font_size": {"min": 1},
         "tile_height_px": {"min": 4},
         "swatch_width_px": {"min": 0},
+        "background_color": {"min": 0.0, "max": 1.0},
+        "text_color": {"min": 0, "max": 255},
+        "dim_text_color": {"min": 0, "max": 255},
     }
 
     def __init__(
@@ -748,15 +760,14 @@ class LegendStrip(Node):
             raise ValueError(f"tile_height_px must be >= 4; got {tile_height_px}")
         if int(swatch_width_px) < 0:
             raise ValueError(f"swatch_width_px must be >= 0; got {swatch_width_px}")
-        # PIL draws an RGB or an RGBA colour on the strip.
-        require_channels(
-            (3, 4),
-            background_color=background_color,
-            text_color=text_color,
-            dim_text_color=dim_text_color,
-        )
+        # PIL draws an RGB or an RGBA colour on the strip. The background is given in [0, 1]
+        # and scaled to 0-255 when drawn; the text colours are given in 0-255.
+        require_channels((3, 4), (0.0, 1.0), background_color=background_color)
+        require_channels((3, 4), (0, 255), text_color=text_color, dim_text_color=dim_text_color)
         # A class colour is matched against the RGB label image, so it has three channels.
-        require_channels((3,), **{f"entries[{i}]": rgb for i, (_, rgb) in enumerate(entries)})
+        require_channels(
+            (3,), (0, 255), **{f"entries[{i}]": rgb for i, (_, rgb) in enumerate(entries)}
+        )
         self._entries = [(str(name), tuple(int(c) for c in rgb)) for name, rgb in entries]
         self.n_columns = int(n_columns)
         self.tile_height_px = int(tile_height_px)

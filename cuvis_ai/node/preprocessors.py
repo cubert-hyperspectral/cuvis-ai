@@ -21,6 +21,7 @@ from cuvis_ai_schemas.enums import NodeCategory, NodeTag
 from cuvis_ai_schemas.pipeline import PortSpec
 from torch import Tensor
 
+from cuvis_ai.node._checks import require_length
 from cuvis_ai.utils.rotation import ROTATION_DEGREES, normalize_rotation, quarter_turns
 from cuvis_ai_core.node import Node
 
@@ -271,7 +272,7 @@ class BBoxRoiCropNode(Node):
     }
 
     # output_size: a bound on a list holds for each item; enforced by
-    # `any(int(side) < 1 ...)` below.
+    # `any(side < 1 ...)` below.
     HPARAM_SPECS = {"output_size": {"min": 1}}
 
     def __init__(
@@ -282,9 +283,12 @@ class BBoxRoiCropNode(Node):
     ) -> None:
         # forward unpacks the size into height and width. A negative side fails in torch
         # when the first crop is laid out, and a side of 0 gives an empty crop.
-        if len(output_size) != 2:
-            raise ValueError(f"output_size must be (height, width), got {tuple(output_size)}")
-        if any(int(side) < 1 for side in output_size):
+        require_length("output_size", output_size, 2)
+        try:
+            sides = [int(side) for side in output_size]
+        except (TypeError, ValueError):
+            raise ValueError(f"output_size sides must be integers, got {output_size!r}") from None
+        if any(side < 1 for side in sides):
             raise ValueError(f"output_size sides must be >= 1, got {tuple(output_size)}")
         self.output_size = tuple(output_size)
         self.aligned = bool(aligned)

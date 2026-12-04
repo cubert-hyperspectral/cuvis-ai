@@ -108,6 +108,17 @@ REFUSED = [
     (TitleOverlay, {"text_color": {"r": 1, "g": 2, "b": 3}}, "text_color"),
     (TitleOverlay, {"box_color": {1, 2, 3}}, "box_color"),
     (LegendStrip, {"entries": [["a", 5]]}, "entries"),
+    # a channel outside the colour's scale gave label colours outside [0, 1] without an
+    # error, or a draw PIL refuses; a channel that is no number has no colour either
+    (ClassMapToRGB, {"palette": [[300, 0, 0]]}, "palette"),
+    (ClassMapToRGB, {"palette": [[0, -5, 0]]}, "palette"),
+    (TitleOverlay, {"box_color": [0, 0, 256]}, "box_color"),
+    (LegendStrip, {"entries": ENTRIES, "text_color": [240, 240, 300]}, "text_color"),
+    (LegendStrip, {"entries": ENTRIES, "dim_text_color": [110, "x", 110]}, "dim_text_color"),
+    (LegendStrip, {"entries": [["a", [255, 0, -1]]]}, "entries"),
+    # the background is a fraction of full intensity, so 255 is far outside it
+    (LegendStrip, {"entries": ENTRIES, "background_color": [0.1, 0.1, 1.5]}, "background"),
+    (LegendStrip, {"entries": ENTRIES, "background_color": [0, 0, 0, 255]}, "background"),
     # a negative crop side failed in torch on the first box, another count of sides when
     # the size was unpacked
     (BBoxRoiCropNode, {"output_size": [-1, 128]}, "output_size"),
@@ -117,6 +128,12 @@ REFUSED = [
     (BBoxRoiCropNode, {"output_size": [256, 0]}, "output_size"),
     (BBoxRoiCropNode, {"output_size": [256]}, "output_size"),
     (BBoxRoiCropNode, {"output_size": [256, 128, 64]}, "output_size"),
+    # a number, None or text is no pair of sides, and a side that is no integer has no
+    # size: each raised a TypeError or a conversion error that did not name the parameter
+    (BBoxRoiCropNode, {"output_size": 256}, "output_size"),
+    (BBoxRoiCropNode, {"output_size": None}, "output_size"),
+    (BBoxRoiCropNode, {"output_size": "ab"}, "output_size"),
+    (BBoxRoiCropNode, {"output_size": ["one", 128]}, "output_size"),
     # a layer without channels built and failed in the first convolution
     (LearnableChannelMixer, {**MIXER, "output_channels": 0}, "output_channels"),
     (LearnableChannelMixer, {**MIXER, "input_channels": 0}, "input_channels"),
@@ -177,6 +194,13 @@ REFUSED = [
     # the fit takes one weight each for the Fisher score, the AUC and the mutual information
     (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": [1.0, 1.0]}, "score_weights"),
     (SupervisedCIRSelector, {**BANDS, "score_weights": [1.0, 1.0, 1.0, 1.0]}, "score_weights"),
+    # a number or None raised a TypeError without the name; text of three letters built
+    (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": 5}, "score_weights"),
+    (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": None}, "score_weights"),
+    (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": "abc"}, "score_weights"),
+    # text that is no preset and no number
+    (OneClassSVMDetector, {"gamma": "nan"}, "gamma"),
+    (OneClassSVMDetector, {"gamma": "Scale"}, "gamma"),
     # below 4 dots per inch a label of 10 points has no pixel, and matplotlib could not
     # set its font on the first frame
     (SpectraPlot, {"dpi": 3}, "dpi"),
@@ -188,6 +212,9 @@ REFUSED = [
     (SpectraPlot, {"fg_color": "no-such-colour"}, "fg_color"),
     (SpectraPlot, {"palette": [[255, 0]]}, "palette"),
     (SpectraPlot, {"palette": [[256, 0, 0]]}, "palette"),
+    # an entry that is no sequence, or text, failed in the int conversion without the name
+    (SpectraPlot, {"palette": [5, 6]}, "palette"),
+    (SpectraPlot, {"palette": ["abc"]}, "palette"),
     # a polynomial without a term: the filter returned a cube of zeros
     (SavitzkyGolay, {"polyorder": -1}, "polyorder"),
 ]
@@ -238,6 +265,14 @@ STILL_BUILDS = [
     # the other ways matplotlib takes a colour: a hex code, a grey level
     (SpectrumPlotNode, {**PLOT, "tracked_color": "#ff8800", "bg_color": "0.2"}),
     (SpectraPlot, {"palette": [[0, 0, 0], [255, 255, 255]], "fg_color": "#202020"}),
+    # the limits of each colour's scale
+    (ClassMapToRGB, {"palette": [[0, 0, 0], [255, 255, 255]]}),
+    (TitleOverlay, {"text_color": [0, 0, 0], "box_color": [255, 255, 255]}),
+    (LegendStrip, {"entries": [["a", [0, 0, 0]]], "background_color": [0.0, 0.0, 1.0]}),
+    (LegendStrip, {"entries": ENTRIES, "text_color": (0, 0, 0), "dim_text_color": [255] * 3}),
+    # a tuple of sides and of weights, as the defaults are written
+    (BBoxRoiCropNode, {"output_size": (256, 128)}),
+    (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": (1.0, 0.5, 0.0)}),
 ]
 
 
@@ -343,6 +378,15 @@ def test_an_eps_that_is_no_finite_number_is_refused(node_class: type, kwargs: di
     """
     with pytest.raises(ValueError, match="eps"):
         node_class(**kwargs, eps=eps)
+
+
+def test_a_gamma_written_without_a_decimal_point_is_taken_as_a_number() -> None:
+    """PyYAML reads ``gamma: 1e-3`` as text, as it reads ``eps: 1e-8``; both are numbers."""
+    written = yaml.safe_load("gamma: 1e-3")["gamma"]
+    assert isinstance(written, str)
+    assert OneClassSVMDetector(gamma=written).gamma == pytest.approx(1e-3)
+    assert OneClassSVMDetector(gamma="scale").gamma == "scale"
+    assert OneClassSVMDetector(gamma="auto").gamma == "auto"
 
 
 def test_legend_and_spectra_draw_a_colour_with_alpha() -> None:

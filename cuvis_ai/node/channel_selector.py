@@ -63,7 +63,7 @@ from scipy.ndimage import laplace
 from sklearn.metrics import roc_auc_score
 from torch import Tensor
 
-from cuvis_ai.node._checks import require_eps, require_finite
+from cuvis_ai.node._checks import require_eps, require_finite, require_length
 from cuvis_ai.node._running_bounds import (
     RunningBounds,
     normalize_with_bounds,
@@ -3528,10 +3528,9 @@ class SupervisedSelectorBase(ChannelSelectorBase):
         lambda_penalty: float = 0.5,
         **kwargs: Any,
     ) -> None:
-        if len(score_weights) != 3:
-            # the fit takes one weight each for the Fisher score, the AUC and the mutual
-            # information
-            raise ValueError(f"score_weights takes 3 values, got {len(score_weights)}")
+        # the fit takes one weight each for the Fisher score, the AUC and the mutual
+        # information
+        require_length("score_weights", score_weights, 3)
         # Call super().__init__ FIRST so Serializable captures hparams correctly
         super().__init__(
             num_spectral_bands=num_spectral_bands,

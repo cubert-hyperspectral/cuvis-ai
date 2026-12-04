@@ -30,20 +30,59 @@ def require_finite(name: str, value: Any, *, positive: bool = False) -> float:
     return number
 
 
-def require_channels(counts: tuple[int, ...], **colours: Any) -> None:
-    """Raise ``ValueError`` for a colour whose number of channels is not one of ``counts``.
+def _item_count(value: Any) -> int | None:
+    """The number of items of a sequence; ``None`` for anything else.
+
+    Text, a mapping and a set have a length too, but no items in order, so they count
+    as no sequence.
+    """
+    if isinstance(value, (str, bytes, Mapping, AbstractSet)):
+        return None
+    try:
+        return len(value)
+    except TypeError:
+        return None
+
+
+def _is_number_within(value: Any, low: float, high: float) -> bool:
+    """Whether ``value`` is a number from ``low`` to ``high``; a boolean is none."""
+    if isinstance(value, bool):
+        return False
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return False
+    return low <= number <= high
+
+
+def require_length(name: str, value: Any, count: int) -> None:
+    """Raise ``ValueError`` unless ``value`` is a sequence of ``count`` items.
+
+    A number, ``None``, text, a mapping and a set are refused the same way.
+    """
+    if _item_count(value) != count:
+        raise ValueError(f"{name} takes {count} values, got {value!r}")
+
+
+def require_channels(
+    counts: tuple[int, ...], limits: tuple[float, float], /, **colours: Any
+) -> None:
+    """Raise ``ValueError`` for a colour that is no sequence of ``counts`` channels within ``limits``.
 
     A colour that is no sequence (``text_color: 5``) is refused the same way, and so
     are text, a mapping and a set, which can have the right length and no channels.
+    Each channel has to be a number from ``limits[0]`` to ``limits[1]``, the scale of
+    the colour (0 to 255, or 0 to 1).
     """
+    low, high = limits
+    allowed = " or ".join(str(count) for count in counts)
     for name, colour in colours.items():
-        try:
-            channels = len(colour)
-        except TypeError:
-            channels = None
-        if isinstance(colour, (str, bytes, Mapping, AbstractSet)) or channels not in counts:
-            allowed = " or ".join(str(count) for count in counts)
+        if _item_count(colour) not in counts:
             raise ValueError(f"{name} must have {allowed} channels; got {colour!r}")
+        if not all(_is_number_within(channel, low, high) for channel in colour):
+            raise ValueError(
+                f"{name} channels must be numbers from {low} to {high}; got {colour!r}"
+            )
 
 
 def require_eps(eps: Any) -> float:

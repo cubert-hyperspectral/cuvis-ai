@@ -33,6 +33,9 @@ from cuvis_ai_schemas.pipeline import PortSpec
 from cuvis_ai.node._checks import require_finite
 from cuvis_ai.node._statistical_fit import _StatisticalFitNode
 
+# The gamma presets of scikit-learn's OneClassSVM; any other gamma is a number.
+_GAMMA_PRESETS = ("scale", "auto")
+
 
 class OneClassSVMDetector(_StatisticalFitNode):
     """One-class SVM novelty detector (sklearn fit, pure-torch RBF forward).
@@ -138,10 +141,17 @@ class OneClassSVMDetector(_StatisticalFitNode):
         """
         self.kernel = str(kernel)
         self.nu = float(nu)
-        # An RBF kernel of gamma 0 is 1 for every pair: every pixel would score the same.
-        self.gamma = (
-            gamma if isinstance(gamma, str) else require_finite("gamma", gamma, positive=True)
-        )
+        # An RBF kernel of gamma 0 is 1 for every pair: every pixel would score the same. A
+        # number written as text (`gamma: 1e-3`, which PyYAML reads as text) is converted.
+        if isinstance(gamma, str) and gamma in _GAMMA_PRESETS:
+            self.gamma = gamma
+        else:
+            try:
+                self.gamma = require_finite("gamma", gamma, positive=True)
+            except ValueError:
+                raise ValueError(
+                    f"gamma must be 'scale', 'auto' or a finite number > 0, got {gamma!r}"
+                ) from None
         self.chunk_size = int(chunk_size)
         if self.kernel != "rbf":
             raise ValueError(
@@ -149,8 +159,6 @@ class OneClassSVMDetector(_StatisticalFitNode):
             )
         if not 0.0 < self.nu < 1.0:
             raise ValueError(f"nu must be above 0 and below 1, got {self.nu}")
-        if isinstance(self.gamma, str) and self.gamma not in ("scale", "auto"):
-            raise ValueError(f"gamma must be 'scale', 'auto' or a number, got {self.gamma!r}")
         super().__init__(
             kernel=self.kernel,
             nu=self.nu,

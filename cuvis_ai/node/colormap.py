@@ -164,8 +164,9 @@ class ClassMapToRGB(Node):
         colors = list(palette) if palette is not None else list(_TAB20)
         if not colors:
             raise ValueError("palette must be a non-empty list of (r, g, b)")
-        # The colours fill the RGB image of the label_rgb port, so each has three channels.
-        require_channels((3,), **{f"palette[{i}]": rgb for i, rgb in enumerate(colors)})
+        # The colours fill the RGB image of the label_rgb port, so each has three channels,
+        # and the port is in [0, 1], so each channel lies in 0-255.
+        require_channels((3,), (0, 255), **{f"palette[{i}]": rgb for i, rgb in enumerate(colors)})
         self.background_value = int(background_value)
         super().__init__(
             palette=[[int(c) for c in rgb] for rgb in colors],
