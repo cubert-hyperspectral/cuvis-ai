@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import sys
 from collections.abc import Mapping
 from collections.abc import Set as AbstractSet
 from typing import Any
@@ -90,6 +91,18 @@ def require_length(name: str, value: Any, count: int) -> None:
     """
     if _item_count(value) != count:
         raise ValueError(f"{name} takes {count} values, got {value!r}")
+
+
+def require_numbers(name: str, values: Any, count: int) -> list[float]:
+    """Return the ``count`` items of ``values`` as finite floats, or raise ``ValueError``.
+
+    A negative item is taken. An item written as text is converted (PyYAML reads ``1e-1``
+    as text); NaN, infinity, a boolean and text that is no number are refused.
+    """
+    require_length(name, values, count)
+    if not all(_is_number_within(item, -sys.float_info.max, sys.float_info.max) for item in values):
+        raise ValueError(f"{name} must hold {count} finite numbers, got {values!r}")
+    return [float(item) for item in values]
 
 
 def require_channels(

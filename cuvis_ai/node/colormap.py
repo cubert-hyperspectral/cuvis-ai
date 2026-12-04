@@ -168,15 +168,15 @@ class ClassMapToRGB(Node):
         # and the port is in [0, 1], so each channel lies in 0-255.
         require_channels((3,), (0, 255), **{f"palette[{i}]": rgb for i, rgb in enumerate(colors)})
         self.background_value = int(background_value)
+        # float first: a channel may be a number written as text (`1e2`). The lookup table
+        # takes the integers that are saved, which a LegendStrip entry matches too.
+        rgb_ints = [[int(float(c)) for c in rgb] for rgb in colors]
         super().__init__(
-            # float first: a channel may be a number written as text (`1e2`).
-            palette=[[int(float(c)) for c in rgb] for rgb in colors],
+            palette=rgb_ints,
             background_value=self.background_value,
             **kwargs,
         )
-        self._lut = torch.tensor(
-            [[float(c) / 255.0 for c in rgb] for rgb in colors], dtype=torch.float32
-        )  # [P, 3] in [0, 1]
+        self._lut = torch.tensor(rgb_ints, dtype=torch.float32) / 255.0  # [P, 3] in [0, 1]
 
     @torch.no_grad()
     def forward(self, class_map: Tensor, mask: Tensor | None = None, **_: Any) -> dict[str, Tensor]:

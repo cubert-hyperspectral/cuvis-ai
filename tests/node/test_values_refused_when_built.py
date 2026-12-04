@@ -222,6 +222,15 @@ REFUSED = [
     (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": 5}, "score_weights"),
     (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": None}, "score_weights"),
     (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": "abc"}, "score_weights"),
+    # an item that is no number failed at fit; NaN or infinity gave NaN band scores, and a
+    # boolean weighed as 1.0
+    (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": [1, "a", 1]}, "score_weights"),
+    (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": [1, 1, "nan"]}, "score_weights"),
+    (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": ["1e309", 1, 1]}, "score_weights"),
+    (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": [True, 1, 1]}, "score_weights"),
+    # None or a number failed in list() with a TypeError that did not name the parameter
+    (LegendStrip, {"entries": None}, "entries"),
+    (LegendStrip, {"entries": 5}, "entries"),
     # finite in Python, but infinity or 0 in the float32 of the fitted model: every score
     # was NaN, or every pixel scored the same
     (OneClassSVMDetector, {"gamma": 1e40}, "gamma"),
@@ -303,6 +312,8 @@ STILL_BUILDS = [
     # a tuple of sides and of weights, as the defaults are written
     (BBoxRoiCropNode, {"output_size": (256, 128)}),
     (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": (1.0, 0.5, 0.0)}),
+    # a negative weight counts a score against a band; a weight written as text is a number
+    (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": [-1.0, "1e-1", 2]}),
 ]
 
 
@@ -432,6 +443,35 @@ def test_the_legend_takes_its_entries_from_an_iterator() -> None:
     """The check reads the entries once and the node keeps them; an iterator is not used up."""
     legend = LegendStrip(entries=zip(["a", "b"], [(255, 0, 0), (0, 255, 0)], strict=True))
     assert [name for name, _ in legend._entries] == ["a", "b"]
+
+
+def test_score_weights_are_stored_as_numbers() -> None:
+    node = SupervisedFullSpectrumSelector(**BANDS, score_weights=["1e-1", 1, -2])
+    assert node.score_weights == (0.1, 1.0, -2.0)
+
+
+def test_a_fractional_palette_channel_draws_what_the_rebuilt_node_draws() -> None:
+    """The palette is kept as the integers it is saved as, the ones a legend entry matches.
+
+    The lookup table took 127.9 as it came, the saved palette 127: the node rebuilt from
+    its hyperparameters drew another colour, and a legend entry of it counted no pixel.
+    """
+    class_map = torch.tensor([[[0]]])
+    for channel in (127.9, "127.9"):
+        node = ClassMapToRGB(palette=[[channel, 0, 0]])
+        drawn = node.forward(class_map=class_map)["label_rgb"]
+        rebuilt = ClassMapToRGB(**node.hparams).forward(class_map=class_map)["label_rgb"]
+        assert torch.equal(drawn, rebuilt)
+        assert drawn[0, 0, 0, 0].item() == pytest.approx(127 / 255)
+
+
+def test_the_logging_interval_survives_a_rebuild_from_the_hyperparameters() -> None:
+    """The base visualizer passed neither value on, so the saved node logged every batch."""
+    for node_class in (ChannelSelectorFalseRGBViz, ChannelWeightsViz):
+        node = node_class(log_every_n_batches=2, max_samples=3)
+        assert node.hparams["log_every_n_batches"] == 2
+        rebuilt = node_class(**node.hparams)
+        assert (rebuilt.log_every_n_batches, rebuilt.max_samples) == (2, 3)
 
 
 def test_a_whole_number_is_stored_as_an_integer() -> None:

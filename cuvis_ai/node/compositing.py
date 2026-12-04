@@ -749,8 +749,11 @@ class LegendStrip(Node):
         **kwargs: Any,
     ) -> None:
         # Read once: the check below and the stored rows would otherwise each use up an
-        # iterator.
-        entries = list(entries)
+        # iterator. None or a number is no list, and is refused below by name.
+        try:
+            entries = list(entries)
+        except TypeError:
+            entries = []
         if not entries:
             raise ValueError("entries must be a non-empty list of (label, (r, g, b))")
         if int(n_columns) < 1:

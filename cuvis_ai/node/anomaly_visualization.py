@@ -70,7 +70,10 @@ class ImageArtifactVizBase(Node):
         self.max_samples = max_samples
         self.log_every_n_batches = require_int("log_every_n_batches", log_every_n_batches, 1)
         self._batch_counter = 0
-        super().__init__(**kwargs)
+        # Passed on so the saved hyperparameters hold them and a rebuilt node logs as often.
+        super().__init__(
+            max_samples=max_samples, log_every_n_batches=self.log_every_n_batches, **kwargs
+        )
 
     def _should_log(self) -> bool:
         """Increment batch counter and return True if this batch should be logged."""
