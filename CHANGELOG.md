@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The adaclip manifest no longer carries a `weights:` block, so the three AdaCLIP heads and the CLIP ViT-L/14 at 336 px backbone leave `weights.index.json`, `download-model list`, the CuvisNEXT installer's weights step and its "Download missing". Their mirrors, `cubert-gmbh/adaclip` and `cubert-gmbh/clip`, are gated: no licence covers the weights, and the heads' training data includes MVTec AD, which is non-commercial. Registry downloads are anonymous and would fail on them. The plugin keeps its rows; its README says how to get access and provision the files.
+- `weights_compat` keeps checking the adaclip manifest's node metadata: its job passes a weights module that does not exist, so `emit_metadata --check` skips the weights comparison for it.
+- `tests/plugins/test_weights_declarations.py` fails when a row in `weights.index.json` points at a gated mirror.
+- The model-weights page explains the gated AdaCLIP weights, and the AdaCLIP tutorial says they need access first.
+
 ## 0.22.11 - 2026-12-04
 
 - `GLOSSARY.md` at the repo root defines the terms of cuvis-ai, cuvis-ai-core and cuvis-ai-schemas, each once and with the words to avoid; `README.md` and `CLAUDE.md` point to it. Prose, docs and new names use these words; existing code names stay.

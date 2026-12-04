@@ -4,6 +4,8 @@ name: Weights Compatibility
 # plugin manifest, install the plugin at its pinned tag into a CPU-only environment and
 # run cuvis-ai-core's `emit_metadata --check`, which compares the plugin's live WEIGHTS
 # tuple (and node metadata) with the committed manifest and names the drifted field.
+# adaclip's manifest leaves its weights out on purpose (gated mirrors), so its job checks
+# the node metadata only.
 # Not a per-PR job: it runs when a plugin manifest changes and on demand, which is the
 # release runbook step before a cuvis-ai tag.
 
@@ -28,6 +30,11 @@ jobs:
       fail-fast: false
       matrix:
         plugin: [sam3, rtsam2, adaclip, dinomaly, steervit]
+        include:
+          # A weights module that does not exist makes emit_metadata skip the weights
+          # comparison and still check the capabilities.
+          - plugin: adaclip
+            weights_module: cuvis_ai_adaclip.catalog_omits_weights
     env:
       UV_TORCH_BACKEND: cpu
     steps:
@@ -65,4 +72,5 @@ jobs:
       - name: Check the committed manifest against the installed plugin
         run: |
           .venv-plugin/bin/python -m scripts.emit_metadata --check \
-            --manifest "cuvis_ai/configs/plugins/${{ matrix.plugin }}.yaml"
+            --manifest "cuvis_ai/configs/plugins/${{ matrix.plugin }}.yaml" \
+            ${{ matrix.weights_module && format('--weights-module {0}', matrix.weights_module) || '' }}
