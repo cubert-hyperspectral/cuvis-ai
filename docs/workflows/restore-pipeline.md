@@ -617,9 +617,9 @@ uv run restore-pipeline \
 
 For a pipeline stored elsewhere, such as a trained pipeline under `outputs/`, pass the plugins directory
 explicitly with `--plugins-dir cuvis_ai/configs/plugins` (repeatable), as in
-[Quick Inference](#quick-inference-pipeline-only) above. Do not pass the packaged plugins directory for a
-packaged pipeline: the same manifests would be loaded twice and the resolver rejects the
-duplicate plugin names.
+[Quick Inference](#quick-inference-pipeline-only) above. For a packaged pipeline the flag is optional:
+the resolver reads a directory it already found only once, so passing the packaged plugins directory
+again does no harm. Two different directories that each hold a manifest of the same name are refused.
 
 ### Using Plugins with Python API
 

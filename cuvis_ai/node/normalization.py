@@ -652,7 +652,7 @@ class PercentileNormalizer(_NormalizerBase):
     # `if clamp not in _CLAMPS` below.
     # fit_subsample, max_fit_values, seed: enforced by the per-name floor loop below.
     # Which norm_mode and statistical_fit each of these applies to is a rule across
-    # parameters and has no entry.
+    # hyperparameters and has no entry.
     # quantize_levels: enforced on the non-null value by `quantize_levels < 1` below.
     # freeze_running_bounds_after_frames: enforced on the non-null value by
     # `freeze_running_bounds_after_frames < 1` below.

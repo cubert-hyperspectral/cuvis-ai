@@ -1,7 +1,7 @@
 # RTSAM2 Plugin Manifest
 #
 # To use RTSAM2, declare `plugins: [rtsam2]` in the pipeline yaml and point
-# the loader at the catalog directory that holds this manifest:
+# the loader at the plugins directory that holds this manifest:
 #   uv run restore-pipeline --pipeline-path <pipeline>.yaml --plugins-dir cuvis_ai/configs/plugins
 
 name: rtsam2

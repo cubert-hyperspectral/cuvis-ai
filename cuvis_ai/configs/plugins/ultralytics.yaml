@@ -1,7 +1,7 @@
 # Ultralytics YOLO26 Plugin Manifest (selective load convenience)
 #
 # To use Ultralytics, declare `plugins: [ultralytics]` in the pipeline yaml and
-# point the loader at the catalog directory that holds this manifest:
+# point the loader at the plugins directory that holds this manifest:
 #   uv run restore-pipeline --pipeline-path <pipeline>.yaml --plugins-dir cuvis_ai/configs/plugins
 
 name: ultralytics

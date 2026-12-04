@@ -3,7 +3,7 @@
 # HSI-PatchCore for Cuvis.AI: memory-bank anomaly detection on hyperspectral spectra or dense feature grids.
 #
 # To use it, declare `plugins: [patchcore]` in the pipeline yaml and point
-# the loader at the catalog directory that holds this manifest:
+# the loader at the plugins directory that holds this manifest:
 #   uv run restore-pipeline --pipeline-path <pipeline>.yaml --plugins-dir cuvis_ai/configs/plugins
 #
 # No `weights:` block on purpose: emit_metadata projects the plugin's six walnut trained_pipeline
