@@ -61,6 +61,7 @@ Full documentation is available at **https://docs.cuvis.ai/latest/**.
 - [Plugin System](https://docs.cuvis.ai/latest/reference/plugin-development/overview/)
 - [API Reference](https://docs.cuvis.ai/latest/reference/python-api/)
 - [Contributing](https://docs.cuvis.ai/latest/reference/contributing/)
+- [Glossary](https://github.com/cubert-hyperspectral/cuvis-ai/blob/main/GLOSSARY.md): the terms of the framework
 
 ## Links
 

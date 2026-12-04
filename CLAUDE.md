@@ -78,6 +78,8 @@ plugin (local checkout only, not published or referenced from public docs);
 - No Jira IDs / "Phase N" / migration tags in shipped code, comments, or docstrings.
 - No Claude/AI mentions or `Co-Authored-By` trailers in commit messages.
 - See `CONTRIBUTING.md` for the full contributor workflow.
+- Words: `GLOSSARY.md` defines the terms of cuvis-ai, cuvis-ai-core and cuvis-ai-schemas; prose, docs and
+  new names use them (existing code names stay).
 
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
