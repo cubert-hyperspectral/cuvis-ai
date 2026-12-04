@@ -24,13 +24,13 @@ emits the raw signed score on ``scores`` and the outlier mask
 
 from __future__ import annotations
 
-import math
 from typing import Any
 
 import torch
 from cuvis_ai_schemas.enums import NodeCategory, NodeTag
 from cuvis_ai_schemas.pipeline import PortSpec
 
+from cuvis_ai.node._checks import require_finite
 from cuvis_ai.node._statistical_fit import _StatisticalFitNode
 
 
@@ -138,7 +138,10 @@ class OneClassSVMDetector(_StatisticalFitNode):
         """
         self.kernel = str(kernel)
         self.nu = float(nu)
-        self.gamma = gamma if isinstance(gamma, str) else float(gamma)
+        # An RBF kernel of gamma 0 is 1 for every pair: every pixel would score the same.
+        self.gamma = (
+            gamma if isinstance(gamma, str) else require_finite("gamma", gamma, positive=True)
+        )
         self.chunk_size = int(chunk_size)
         if self.kernel != "rbf":
             raise ValueError(
@@ -146,12 +149,8 @@ class OneClassSVMDetector(_StatisticalFitNode):
             )
         if not 0.0 < self.nu < 1.0:
             raise ValueError(f"nu must be above 0 and below 1, got {self.nu}")
-        if isinstance(self.gamma, str):
-            if self.gamma not in ("scale", "auto"):
-                raise ValueError(f"gamma must be 'scale', 'auto' or a number, got {self.gamma!r}")
-        elif not math.isfinite(self.gamma) or self.gamma <= 0:
-            # An RBF kernel of gamma 0 is 1 for every pair: every pixel would score the same.
-            raise ValueError(f"gamma must be a finite number > 0, got {self.gamma}")
+        if isinstance(self.gamma, str) and self.gamma not in ("scale", "auto"):
+            raise ValueError(f"gamma must be 'scale', 'auto' or a number, got {self.gamma!r}")
         super().__init__(
             kernel=self.kernel,
             nu=self.nu,

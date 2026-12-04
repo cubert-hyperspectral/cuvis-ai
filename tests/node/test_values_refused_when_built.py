@@ -51,6 +51,7 @@ from cuvis_ai.node.spectral_angle_mapper import SpectralAngleMapper
 from cuvis_ai.node.spectrum_plot import SpectraPlot, SpectrumPlotNode
 from cuvis_ai.node.svm import OneClassSVMDetector
 from cuvis_ai.node.unmixing.nmf import NMFUnmixing
+from cuvis_ai_core.utils.hparam_specs import derive_hparam_specs
 
 pytestmark = pytest.mark.unit
 
@@ -117,16 +118,21 @@ REFUSED = [
         {"n_select": 2, "input_channels": 4, "temperature_min": 0.0},
         "temperature_min",
     ),
-    # NaN is never at or below 0, and infinity passes the same check
+    # NaN is never at or below 0, and infinity passes the same check; a boolean converts
+    # to 1.0 or 0.0 (`temperature_init: true` in a YAML)
     *(
         (SoftChannelSelector, {"n_select": 2, "input_channels": 4, name: value}, name)
         for name in ("temperature_init", "temperature_min")
-        for value in (float("nan"), float("inf"))
+        for value in (float("nan"), float("inf"), True)
     ),
-    (GaussianMixtureClusterer, {"reg_covar": float("nan")}, "reg_covar"),
-    (GaussianMixtureClusterer, {"reg_covar": float("inf")}, "reg_covar"),
-    (OneClassSVMDetector, {"gamma": float("nan")}, "gamma"),
-    (OneClassSVMDetector, {"gamma": float("inf")}, "gamma"),
+    *(
+        (node_class, {name: value}, name)
+        for node_class, name in (
+            (GaussianMixtureClusterer, "reg_covar"),
+            (OneClassSVMDetector, "gamma"),
+        )
+        for value in (float("nan"), float("inf"), True)
+    ),
     # scikit-learn checks its parameters when the node is fitted
     (KMeansClusterer, {"n_clusters": 0}, "n_clusters"),
     (KMeansClusterer, {"init": "no-such-init"}, "init"),
@@ -339,6 +345,16 @@ def test_legend_and_spectra_draw_a_colour_with_alpha() -> None:
         signatures=torch.rand(1, 1, 3), wavelengths=torch.tensor([500, 700, 900])
     )
     assert spectra["rgb_image"].shape == (1, 64, 64, 3)
+
+
+def test_the_specs_admit_the_colour_lengths_the_nodes_take() -> None:
+    """A spec for a colour of three or four channels does not say "exactly 3 values"."""
+    legend = derive_hparam_specs(LegendStrip).specs
+    for name in ("background_color", "text_color", "dim_text_color"):
+        assert "Exactly 3 values" not in legend[name].description
+        assert "RGBA" in legend[name].description
+    assert "RGBA" in derive_hparam_specs(SpectraPlot).specs["palette"].description
+    LegendStrip(entries=ENTRIES, background_color=legend["background_color"].default + [1.0])
 
 
 def test_the_temperature_schedule_stays_above_zero() -> None:

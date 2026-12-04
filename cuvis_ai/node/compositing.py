@@ -688,10 +688,10 @@ class LegendStrip(Node):
         Number of legend columns before wrapping to a new row (default 6).
     tile_height_px, swatch_width_px, text_padding_px, font_size : int
         Legend layout dimensions in pixels.
-    background_color : tuple[float, float, float]
-        Strip background colour in [0, 1].
-    text_color, dim_text_color : tuple[int, int, int]
-        Text colour for present / zero-count rows, in 0-255.
+    background_color : tuple[float, ...]
+        Strip background colour in [0, 1], RGB or RGBA.
+    text_color, dim_text_color : tuple[int, ...]
+        Text colour for present / zero-count rows, in 0-255, RGB or RGBA.
     """
 
     _category = NodeCategory.TRANSFORM
@@ -734,9 +734,9 @@ class LegendStrip(Node):
         tile_height_px: int = 22,
         swatch_width_px: int = 28,
         text_padding_px: int = 6,
-        background_color: tuple[float, float, float] = (0.08, 0.08, 0.08),
-        text_color: tuple[int, int, int] = (240, 240, 240),
-        dim_text_color: tuple[int, int, int] = (110, 110, 110),
+        background_color: tuple[float, ...] = (0.08, 0.08, 0.08),
+        text_color: tuple[int, ...] = (240, 240, 240),
+        dim_text_color: tuple[int, ...] = (110, 110, 110),
         font_size: int = 12,
         **kwargs: Any,
     ) -> None:

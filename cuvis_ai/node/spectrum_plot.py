@@ -361,10 +361,10 @@ class SpectraPlot(Node):
 
     Parameters
     ----------
-    palette : list[tuple[int, int, int]] | None
-        Per-row line colours in 0-255, indexed by row id and wrapped modulo its length. Share the
-        same palette as a ``LegendStrip`` / ``ClassMapToRGB`` so colours agree. ``None`` uses a
-        Tableau-20 palette.
+    palette : list[tuple[int, ...]] | None
+        Per-row line colours in 0-255, RGB or RGBA, indexed by row id and wrapped modulo its
+        length. Share the same palette as a ``LegendStrip`` / ``ClassMapToRGB`` so colours
+        agree. ``None`` uses a Tableau-20 palette.
     title, xlabel, ylabel : str
         Axis title and labels.
     plot_width, plot_height : int
@@ -417,7 +417,7 @@ class SpectraPlot(Node):
 
     def __init__(
         self,
-        palette: list[tuple[int, int, int]] | None = None,
+        palette: list[tuple[int, ...]] | None = None,
         title: str = "",
         xlabel: str = "wavelength in [nm]",
         ylabel: str = "value",

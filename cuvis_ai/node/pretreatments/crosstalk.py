@@ -9,7 +9,7 @@ from cuvis_ai_schemas.enums import NodeCategory, NodeTag
 from cuvis_ai_schemas.pipeline import PortSpec
 from torch import Tensor
 
-from cuvis_ai.node._checks import require_eps
+from cuvis_ai.node._checks import require_finite
 from cuvis_ai_core.node import Node
 
 
@@ -106,9 +106,7 @@ class BandCrosstalkCorrector(Node):
         if int(input_channels) < 1:
             raise ValueError(f"input_channels must be a positive integer, got {input_channels!r}")
         # The trace is compared with eps: infinity refuses every trace, NaN none.
-        eps = require_eps(eps)
-        if eps == 0.0:
-            raise ValueError(f"eps must be positive, got {eps!r}")
+        eps = require_finite("eps", eps, positive=True)
         self.input_channels = int(input_channels)
         self.clip_negative = bool(clip_negative)
         self.normalize_trace = bool(normalize_trace)

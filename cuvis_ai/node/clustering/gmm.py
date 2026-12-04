@@ -21,6 +21,7 @@ import torch
 from cuvis_ai_schemas.enums import NodeCategory, NodeTag
 from cuvis_ai_schemas.pipeline import PortSpec
 
+from cuvis_ai.node._checks import require_finite
 from cuvis_ai.node._statistical_fit import (
     _SKLEARN_SEED_MAX,
     _require_sklearn_seed,
@@ -143,13 +144,11 @@ class GaussianMixtureClusterer(_StatisticalFitNode):
                 "differently shaped precisions_cholesky_ that the torch forward "
                 "cannot evaluate."
             )
-        self.reg_covar = float(reg_covar)
+        self.reg_covar = require_finite("reg_covar", reg_covar)
         self.max_iter = int(max_iter)
         self.n_init = int(n_init)
         self.random_state = int(random_state)
-        if not math.isfinite(self.reg_covar):
-            raise ValueError(f"reg_covar must be a finite number, got {self.reg_covar}")
-        for name, floor in (("n_components", 1), ("reg_covar", 0), ("max_iter", 0), ("n_init", 1)):
+        for name, floor in (("n_components", 1), ("max_iter", 0), ("n_init", 1)):
             if getattr(self, name) < floor:
                 raise ValueError(f"{name} must be >= {floor}, got {getattr(self, name)}")
         _require_sklearn_seed(self.random_state)
