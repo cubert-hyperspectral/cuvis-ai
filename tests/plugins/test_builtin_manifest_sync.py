@@ -628,7 +628,9 @@ def test_constructor_takes_what_its_specs_admit(class_name: str, refusals_of) ->
     parameter as the construction test passes it; in a list of numbers one item is set that
     way. A refusal means a bound or a choice list is missing from ``HPARAM_SPECS``, or,
     where no spec can say the rule, a row in ``REFUSED_WITHIN_SPEC``. No probe looks for an
-    upper bound that is not declared (a large int).
+    upper bound that is not declared (a large int), and none changes the length of a list:
+    no spec field can state a length, so a fixed one is said in the spec's description
+    ("Exactly 3 values") and a constructor that refuses another length has no row here.
     """
     explained = {
         param

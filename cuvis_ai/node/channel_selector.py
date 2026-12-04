@@ -4048,6 +4048,15 @@ class SoftChannelSelector(Node):
         # temperature_min, whatever the decay, so a floor above zero keeps it there.
         temperature_init = require_finite("temperature_init", temperature_init, positive=True)
         temperature_min = require_finite("temperature_min", temperature_min, positive=True)
+        # The logits are float32: a temperature that rounds to 0 there divides by zero too.
+        for name, value in (
+            ("temperature_init", temperature_init),
+            ("temperature_min", temperature_min),
+        ):
+            if np.float32(value) == 0:
+                raise ValueError(
+                    f"{name} is 0 in float32, the precision of the logits; got {value!r}"
+                )
         eps = require_eps(eps)
         self.n_select = n_select
         self.input_channels = input_channels

@@ -15,7 +15,12 @@ from matplotlib.colors import ListedColormap
 
 from cuvis_ai.node.anomaly.lad_detector import LADGlobal
 from cuvis_ai.node.anomaly.rx_detector import RXGlobal
-from cuvis_ai.node.anomaly_visualization import ScoreHeatmapVisualizer, TrackingOverlayNode
+from cuvis_ai.node.anomaly_visualization import (
+    ChannelSelectorFalseRGBViz,
+    ChannelWeightsViz,
+    ScoreHeatmapVisualizer,
+    TrackingOverlayNode,
+)
 from cuvis_ai.node.channel_mixer import ConcreteChannelMixer, LearnableChannelMixer
 from cuvis_ai.node.channel_selector import (
     EVISelector,
@@ -42,6 +47,7 @@ from cuvis_ai.node.mask_ops import MaskComposite
 from cuvis_ai.node.metrics import AnomalyDetectionMetrics, SelectorEntropyMetric
 from cuvis_ai.node.normalization import MinMaxNormalizer, PercentileNormalizer, PerPixelUnitNorm
 from cuvis_ai.node.occlusion import PoissonCubeOcclusionNode, PoissonOcclusionNode
+from cuvis_ai.node.pipeline_visualization import PipelineComparisonVisualizer
 from cuvis_ai.node.preprocessors import BBoxRoiCropNode
 from cuvis_ai.node.pretreatments.continuum_removal import ContinuumRemoval
 from cuvis_ai.node.pretreatments.crosstalk import BandCrosstalkCorrector
@@ -119,6 +125,9 @@ REFUSED = [
     # the background is a fraction of full intensity, so 255 is far outside it
     (LegendStrip, {"entries": ENTRIES, "background_color": [0.1, 0.1, 1.5]}, "background"),
     (LegendStrip, {"entries": ENTRIES, "background_color": [0, 0, 0, 255]}, "background"),
+    # a channel written as text built and then failed in the int conversion without the name
+    (TitleOverlay, {"text_color": ["1e2", 0, 0]}, "text_color"),
+    (ClassMapToRGB, {"palette": [["1e2", 0, 0]]}, "palette"),
     # a negative crop side failed in torch on the first box, another count of sides when
     # the size was unpacked
     (BBoxRoiCropNode, {"output_size": [-1, 128]}, "output_size"),
@@ -134,6 +143,13 @@ REFUSED = [
     (BBoxRoiCropNode, {"output_size": None}, "output_size"),
     (BBoxRoiCropNode, {"output_size": "ab"}, "output_size"),
     (BBoxRoiCropNode, {"output_size": ["one", 128]}, "output_size"),
+    # a fraction passed an int() check, was stored as it was and failed in torch on the
+    # first batch without boxes
+    (BBoxRoiCropNode, {"output_size": [2.5, 2]}, "output_size"),
+    (BBoxRoiCropNode, {"output_size": [True, 2]}, "output_size"),
+    # the same for the logging interval, the modulus of the first logging decision
+    (ChannelWeightsViz, {"log_every_n_batches": 1.5}, "log_every_n_batches"),
+    (PipelineComparisonVisualizer, {"log_every_n_batches": "1.5"}, "log_every_n_batches"),
     # a layer without channels built and failed in the first convolution
     (LearnableChannelMixer, {**MIXER, "output_channels": 0}, "output_channels"),
     (LearnableChannelMixer, {**MIXER, "input_channels": 0}, "input_channels"),
@@ -154,6 +170,11 @@ REFUSED = [
         (SoftChannelSelector, {"n_select": 2, "input_channels": 4, name: value}, name)
         for name in ("temperature_init", "temperature_min")
         for value in (float("nan"), float("inf"), True)
+    ),
+    # positive, but 0 in the float32 of the logits: every weight was NaN at once
+    *(
+        (SoftChannelSelector, {"n_select": 2, "input_channels": 4, name: 1e-50}, name)
+        for name in ("temperature_init", "temperature_min")
     ),
     *(
         (node_class, {name: value}, name)
@@ -256,6 +277,7 @@ STILL_BUILDS = [
     (OneClassSVMDetector, {"gamma": 1e-3}),
     (BBoxRoiCropNode, {"output_size": [1, 1]}),
     (SoftChannelSelector, {"n_select": 2, "input_channels": 4, "temperature_min": 1e-3}),
+    (SoftChannelSelector, {"n_select": 2, "input_channels": 4, "temperature_min": 1e-30}),
     # PIL and matplotlib take an alpha channel too
     (LegendStrip, {"entries": ENTRIES, "background_color": [0.1, 0.1, 0.1, 1.0]}),
     (LegendStrip, {"entries": ENTRIES, "text_color": [240, 240, 240, 255]}),
@@ -378,6 +400,13 @@ def test_an_eps_that_is_no_finite_number_is_refused(node_class: type, kwargs: di
     """
     with pytest.raises(ValueError, match="eps"):
         node_class(**kwargs, eps=eps)
+
+
+def test_a_whole_number_is_stored_as_an_integer() -> None:
+    """A size or interval written as text or as a float is stored as the integer it names."""
+    assert BBoxRoiCropNode(output_size=["2", 2.0]).output_size == (2, 2)
+    for node_class in (ChannelSelectorFalseRGBViz, ChannelWeightsViz, PipelineComparisonVisualizer):
+        assert node_class(log_every_n_batches="2").log_every_n_batches == 2
 
 
 def test_a_gamma_written_without_a_decimal_point_is_taken_as_a_number() -> None:

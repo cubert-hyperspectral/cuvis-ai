@@ -22,6 +22,7 @@ from loguru import logger
 from PIL import Image, ImageDraw, ImageFont
 from torchmetrics.functional.classification import binary_average_precision
 
+from cuvis_ai.node._checks import require_int
 from cuvis_ai.utils.torch_draw import (
     draw_box,
     draw_downward_triangle,
@@ -56,8 +57,8 @@ class ImageArtifactVizBase(Node):
     # stages only; inference pipelines prune them.
     EXECUTION_STAGES = {ExecutionStage.TRAIN, ExecutionStage.VAL, ExecutionStage.TEST}
 
-    # log_every_n_batches: enforced by `if int(log_every_n_batches) < 1` below; it is the
-    # modulus in `_should_log`.
+    # log_every_n_batches: enforced by `require_int` below; it is the modulus in
+    # `_should_log`.
     HPARAM_SPECS = {"log_every_n_batches": {"min": 1}}
 
     def __init__(
@@ -66,10 +67,8 @@ class ImageArtifactVizBase(Node):
         log_every_n_batches: int = 1,
         **kwargs,
     ) -> None:
-        if int(log_every_n_batches) < 1:
-            raise ValueError(f"log_every_n_batches must be >= 1; got {log_every_n_batches}")
         self.max_samples = max_samples
-        self.log_every_n_batches = log_every_n_batches
+        self.log_every_n_batches = require_int("log_every_n_batches", log_every_n_batches, 1)
         self._batch_counter = 0
         super().__init__(**kwargs)
 

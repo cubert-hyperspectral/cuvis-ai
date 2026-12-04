@@ -45,14 +45,39 @@ def _item_count(value: Any) -> int | None:
 
 
 def _is_number_within(value: Any, low: float, high: float) -> bool:
-    """Whether ``value`` is a number from ``low`` to ``high``; a boolean is none."""
-    if isinstance(value, bool):
+    """Whether ``value`` is a number from ``low`` to ``high``; a boolean or text is none."""
+    if isinstance(value, (bool, str, bytes)):
         return False
     try:
         number = float(value)
     except (TypeError, ValueError):
         return False
     return low <= number <= high
+
+
+def require_int(name: str, value: Any, minimum: int) -> int:
+    """Return ``value`` as an int of ``minimum`` or more, or raise ``ValueError``.
+
+    A whole number written as text or as a float (``"2"``, ``2.0``) is converted, so the
+    node stores the integer and not the value it was given. A fraction, a boolean and
+    anything that is no number are refused. The message names ``name``.
+    """
+    message = f"{name} must be an integer >= {minimum}, got {value!r}"
+    if isinstance(value, bool):
+        raise ValueError(message)
+    if isinstance(value, int):
+        number = value
+    else:
+        try:
+            converted = float(value)
+        except (TypeError, ValueError):
+            raise ValueError(message) from None
+        if not converted.is_integer():
+            raise ValueError(message)
+        number = int(converted)
+    if number < minimum:
+        raise ValueError(message)
+    return number
 
 
 def require_length(name: str, value: Any, count: int) -> None:
