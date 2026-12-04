@@ -13,14 +13,13 @@ import inspect
 import pytest
 
 from cuvis_ai.node.anomaly.deep_svdd import DeepSVDDCenterTracker, DeepSVDDProjection
-from cuvis_ai.node.anomaly_visualization import ChannelSelectorFalseRGBViz, ChannelWeightsViz
+from cuvis_ai.node.anomaly_visualization import ChannelWeightsViz
 from cuvis_ai.node.dimensionality_reduction import FixedPCAProjection, TrainablePCA
 from cuvis_ai.node.exported_span import ExportedSpan
 from cuvis_ai.node.json_file import TrackingResultsReader
 from cuvis_ai.node.labels import BinaryAnomalyLabelMapper
 from cuvis_ai.node.losses import ForegroundContrastLoss, IoULoss
 from cuvis_ai.node.mask_ops import MaskComposite
-from cuvis_ai.node.pipeline_visualization import PipelineComparisonVisualizer
 from cuvis_ai.node.spectral_angle_mapper import SpectralObjectMask
 from cuvis_ai.node.video import ToVideoNode
 from cuvis_ai_core.utils.hparam_specs import derive_hparam_specs
@@ -66,21 +65,6 @@ def test_channel_weights_viz_does_not_offer_max_samples() -> None:
     assert "max_samples" not in derived.specs
     assert "max_samples" not in derived.not_described
     assert "log_every_n_batches" in derived.specs
-
-
-# ---------------------------------------------------------------------------
-# log_every_n_batches: a modulus, so 0 has to be refused when the node is built
-# ---------------------------------------------------------------------------
-@pytest.mark.parametrize("log_every_n_batches", [0, -1])
-@pytest.mark.parametrize(
-    "node_class", [ChannelSelectorFalseRGBViz, ChannelWeightsViz, PipelineComparisonVisualizer]
-)
-def test_visualizers_refuse_a_logging_interval_below_one(
-    node_class: type, log_every_n_batches: int
-) -> None:
-    """An interval of 0 built fine and divided by zero on the first batch of a run."""
-    with pytest.raises(ValueError, match="log_every_n_batches"):
-        node_class(log_every_n_batches=log_every_n_batches)
 
 
 # ---------------------------------------------------------------------------

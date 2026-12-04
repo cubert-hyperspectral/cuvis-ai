@@ -775,11 +775,8 @@ class TextPrompt(Node):
         prompt_mode: Literal["repeat", "scheduled"] = "scheduled",
         **kwargs: Any,
     ) -> None:
-        # Parsed as given: `parse_text_prompt_spec` refuses an item that is no string. Turned
-        # into text first, a stray `null` in a pipeline YAML became the prompt "None".
-        specs = list(prompt_specs or [])
-        self._prompts_by_frame = load_text_prompt_schedule(specs)
-        self._prompt_specs = [str(spec) for spec in specs]
+        self._prompt_specs = [str(spec) for spec in (prompt_specs or [])]
+        self._prompts_by_frame = load_text_prompt_schedule(self._prompt_specs)
         self._prompt_mode = normalize_text_prompt_mode(prompt_mode)
         super().__init__(
             prompt_specs=self._prompt_specs,

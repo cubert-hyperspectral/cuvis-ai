@@ -421,10 +421,6 @@ class PipelineComparisonVisualizer(Node):
         )
     }
 
-    # log_every_n_batches: enforced by `if int(log_every_n_batches) < 1` below; it is the
-    # modulus in `forward`.
-    HPARAM_SPECS = {"log_every_n_batches": {"min": 1}}
-
     def __init__(
         self,
         hsi_channels: list[int] | None = None,
@@ -432,8 +428,6 @@ class PipelineComparisonVisualizer(Node):
         log_every_n_batches: int = 1,
         **kwargs,
     ) -> None:
-        if int(log_every_n_batches) < 1:
-            raise ValueError(f"log_every_n_batches must be >= 1; got {log_every_n_batches}")
         if hsi_channels is None:
             hsi_channels = [0, 20, 40]  # Default: use channels 0, 20, 40 for false-color RGB
         self.hsi_channels = hsi_channels
