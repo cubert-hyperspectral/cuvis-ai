@@ -19,6 +19,7 @@ import contextlib
 import importlib
 import inspect
 import math
+import sys
 from functools import cache
 from pathlib import Path
 
@@ -690,15 +691,25 @@ def test_admitted_value_probes_write_nothing_where_the_tests_run(refusals_of) ->
     assert not Path(_UNKNOWN_WORD).exists()
 
 
-def test_each_manifest_is_parsed_once() -> None:
-    """Every lookup of this module reads one cached parse per manifest file.
+def test_each_manifest_is_parsed_once(monkeypatch) -> None:
+    """The lookup helpers of this module parse a manifest file once, however often they run.
 
     The built-in manifest is about 300 kB; parsed for each of its entries it took most of
     this module's run time.
     """
-    class_name = "cuvis_ai.node.data.AnomalyDataNode"
-    assert _manifest_capability(class_name) is _manifest_capability(class_name)
-    _manifest_entries(BUILTIN_MANIFEST_PATH)
-    _manifest_entries(ONNX_MANIFEST_PATH)
-    _channel_selector_class_names()
-    assert _manifest.cache_info().misses == 2  # the built-in and the ONNX manifest
+    parse = load_plugin_manifest
+    parsed: list[Path] = []
+
+    def counting_parse(manifest_path: Path):
+        parsed.append(manifest_path)
+        return parse(manifest_path)
+
+    monkeypatch.setattr(sys.modules[__name__], "load_plugin_manifest", counting_parse)
+    for cached in (_manifest, _capabilities_by_class, _manifest_entries):
+        cached.cache_clear()
+    for _ in range(2):
+        _manifest_capability("cuvis_ai.node.data.AnomalyDataNode")
+        _manifest_entries(BUILTIN_MANIFEST_PATH)
+        _manifest_entries(ONNX_MANIFEST_PATH)
+        _channel_selector_class_names()
+    assert sorted(parsed) == sorted([BUILTIN_MANIFEST_PATH, ONNX_MANIFEST_PATH])

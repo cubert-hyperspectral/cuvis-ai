@@ -181,15 +181,25 @@ def test_core_requirement_refuses_a_folder_that_is_no_checkout(tmp_path):
         helper.core_requirement(str(outer), lock)
 
 
-@pytest.mark.parametrize("value", ["cuvis-ai-cor", "main", ""])
+@pytest.mark.parametrize("value", ["cuvis-ai-cor", "main", "", " "])
 def test_core_requirement_refuses_a_word_that_is_no_version(tmp_path, value):
     """A mistyped folder name without a slash is no version to hand to uv either."""
     with pytest.raises(click.ClickException, match="pyproject.toml"):
         helper.core_requirement(value, tmp_path / "uv.lock")
 
 
-def test_core_requirement_takes_a_version_with_a_leading_v(tmp_path):
-    assert helper.core_requirement("v0.22.1", tmp_path / "uv.lock") == "cuvis-ai-core==v0.22.1"
+@pytest.mark.parametrize(
+    ("value", "requirement"),
+    [
+        ("v0.22.1", "cuvis-ai-core==v0.22.1"),
+        ("V0.22.1", "cuvis-ai-core==V0.22.1"),
+        (" 0.22.1 ", "cuvis-ai-core==0.22.1"),
+        ("1!0.22.1rc1", "cuvis-ai-core==1!0.22.1rc1"),
+    ],
+)
+def test_core_requirement_takes_the_spellings_a_version_may_have(tmp_path, value, requirement):
+    """A leading v in either case and spaces around it are part of the version syntax."""
+    assert helper.core_requirement(value, tmp_path / "uv.lock") == requirement
 
 
 class _Recorder:
