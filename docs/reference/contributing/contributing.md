@@ -157,7 +157,7 @@ print('Plugin loaded successfully!')
 "
 
 # Test with full pipeline (the pipeline yaml must declare `plugins: [my_plugin]`;
-# a pipeline under cuvis_ai/configs/ resolves against the plugins catalog next to it)
+# a pipeline under cuvis_ai/configs/ resolves against the plugins directory next to it)
 uv run restore-pipeline --pipeline-path cuvis_ai/configs/pipeline/my_test_pipeline.yaml
 ```
 
@@ -202,7 +202,7 @@ Create a new file named after your plugin (use [`cuvis_ai/configs/plugins/adacli
 # My Plugin Manifest
 #
 # Load my_plugin: declare `plugins: [my_plugin]` in the pipeline yaml and point
-# the CLI at the catalog directory that holds this manifest:
+# the CLI at the plugins directory that holds this manifest:
 #   uv run restore-pipeline --pipeline-path <pipeline>.yaml --plugins-dir cuvis_ai/configs/plugins
 
 name: my_plugin

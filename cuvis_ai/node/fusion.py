@@ -88,7 +88,7 @@ class ScoreMapFusion(Node):
     }
 
     # mode: enforced by `if mode not in _SCORE_MODES: raise ValueError(...)` below. Which
-    # modes take `weights` and `beta` is a rule across parameters and has no entry.
+    # modes take `weights` and `beta` is a rule across hyperparameters and has no entry.
     # weights: a bound on a list holds for each item; enforced by
     # `any(float(x) < 0.0 for x in weights)` below. The positive sum has no entry.
     HPARAM_SPECS = {"mode": {"choices": list(_SCORE_MODES)}, "weights": {"min": 0.0}}

@@ -179,7 +179,7 @@ class SpectralObjectMask(Node):
     # below.
     # min_angle_deg: enforced by the unconditional `0.0 <= val <= 180.0` check below.
     # otsu_floor_deg, otsu_ceiling_deg: enforced by the same `0.0 <= val <= 180.0` check.
-    # That the floor must not exceed the ceiling is a rule across parameters and has no
+    # That the floor must not exceed the ceiling is a rule across hyperparameters and has no
     # entry.
     # stride/median_stride: enforced by the per-name `val < 1` check below.
     # dilate_px: enforced by `dilate_px < 0` below.

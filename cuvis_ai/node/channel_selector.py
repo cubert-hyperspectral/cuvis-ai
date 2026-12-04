@@ -1365,7 +1365,7 @@ class _VegetationIndexBase(ChannelSelectorBase, ABC):
     _IGNORED_NORMALIZATION_DEFAULTS = {"norm_mode": NormMode.PER_FRAME, "apply_gamma": False}
     HPARAM_EXCLUDE = _BASE_NORMALIZATION_KEYS
     # eps: enforced by `require_eps` below. That colormap_max has to
-    # lie above colormap_min is a rule across parameters and has no entry.
+    # lie above colormap_min is a rule across hyperparameters and has no entry.
     HPARAM_SPECS = {"eps": {"min": 0.0}}
 
     def __init__(
@@ -4026,7 +4026,7 @@ class SoftChannelSelector(Node):
     TRAINABLE_BUFFERS = ("channel_logits",)
 
     # input_channels: the size of the logits (`torch.zeros(self._n_channels)` below), which
-    # torch refuses below zero. That `n_select` may not exceed it is a rule across parameters.
+    # torch refuses below zero. That `n_select` may not exceed it is a rule across hyperparameters.
     # eps: enforced by `require_eps` below. temperature_init and temperature_min have to be
     # above zero, open bounds without an entry.
     HPARAM_SPECS = {"input_channels": {"min": 0}, "eps": {"min": 0.0}}

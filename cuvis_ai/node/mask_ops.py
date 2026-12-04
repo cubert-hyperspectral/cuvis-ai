@@ -1160,7 +1160,7 @@ class MaskComposite(Node):
     }
 
     # labels, levels: a bound on a list holds for each item; enforced by the two `any(...)`
-    # checks below. That both lists have one entry per mask is a rule across parameters.
+    # checks below. That both lists have one entry per mask is a rule across hyperparameters.
     # The label map is int32, which sets the largest label.
     HPARAM_SPECS = {"labels": {"min": 1, "max": _INT32_MAX}, "levels": {"min": 0.0}}
 

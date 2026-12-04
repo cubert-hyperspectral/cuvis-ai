@@ -659,7 +659,7 @@ class PercentileNormalizer(_NormalizerBase):
     # running_warmup_frames: enforced by `running_warmup_frames < 0` below.
     # quantile_low, quantile_high: the outer limits of
     # `0 <= quantile_low < quantile_high <= 1` below. That the low one has to lie under the
-    # high one is a rule across parameters and has no entry.
+    # high one is a rule across hyperparameters and has no entry.
     # eps: enforced by `require_eps` below.
     HPARAM_SPECS = {
         "eps": {"min": 0.0},
