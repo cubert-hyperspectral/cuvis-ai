@@ -116,17 +116,20 @@ def core_requirement(core: str | None, lock: Path | None = None) -> str:
     """The pip requirement for cuvis-ai-core: a checkout, a version, or the locked version."""
     if core is None:
         return f"{_CORE_PACKAGE}=={locked_core_version(lock)}"
-    value = core.strip()
-    checkout = Path(value)
-    if value and (checkout / "pyproject.toml").is_file():
+    # A path is taken as it was given: a space can be part of a folder name.
+    checkout = Path(core)
+    if core.strip() and (checkout / "pyproject.toml").is_file():
         return f"{_CORE_PACKAGE} @ {checkout.resolve().as_uri()}"
     # A version starts with a digit, or with a "v" before it; anything else is a mistyped path.
-    looks_like_a_version = re.match(r"[vV]?\d", value) and "/" not in value and "\\" not in value
+    version = core.strip()
+    looks_like_a_version = (
+        re.match(r"[vV]?\d", version) and "/" not in version and "\\" not in version
+    )
     if not looks_like_a_version or checkout.is_dir():
         raise click.ClickException(
             f"--core {core!r} is neither a checkout (a folder with a pyproject.toml) nor a version."
         )
-    return f"{_CORE_PACKAGE}=={value}"
+    return f"{_CORE_PACKAGE}=={version}"
 
 
 def _environment_python(environment: Path) -> Path:

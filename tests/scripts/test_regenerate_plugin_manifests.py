@@ -202,6 +202,20 @@ def test_core_requirement_takes_the_spellings_a_version_may_have(tmp_path, value
     assert helper.core_requirement(value, tmp_path / "uv.lock") == requirement
 
 
+def test_core_requirement_keeps_a_checkout_path_as_it_was_given(tmp_path, monkeypatch):
+    """A space belongs to a folder name: only a version is trimmed, never a path."""
+    for name in ("core", " core"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "pyproject.toml").write_text(
+            "[project]\nname = 'cuvis-ai-core'\n", "utf-8"
+        )
+    monkeypatch.chdir(tmp_path)
+
+    requirement = helper.core_requirement(" core", tmp_path / "uv.lock")
+
+    assert requirement == f"cuvis-ai-core @ {(tmp_path / ' core').resolve().as_uri()}"
+
+
 class _Recorder:
     """Stands in for subprocess.run: records each command and fails the ones it is told to."""
 
