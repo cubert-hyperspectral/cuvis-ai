@@ -4,12 +4,12 @@ name: Weights Compatibility
 # `scripts.regenerate_plugin_manifests --check` installs the plugin at its pinned tag into
 # a CPU-only environment, together with the cuvis-ai-core version that `uv.lock` pins, and
 # runs cuvis-ai-core's `emit_metadata --strict --check`. That compares the plugin's live
-# node metadata (ports, tags, icon, constructor parameters as `hparams`) and its WEIGHTS
+# node metadata (ports, tags, icon, hyperparameter specs as `hparams`) and its WEIGHTS
 # tuple with the committed manifest and names the drifted field.
 #
 # The matrix names every external node manifest whose repository is public, except patchcore:
 # its manifest leaves the plugin's weights block out on purpose, which this check reports as
-# drift. A test keeps the matrix in step with the catalog and names the two that are left
+# drift. A test keeps the matrix in step with the manifests and names the two that are left
 # out. The job runs when a manifest changes, when the lock file moves
 # the core version, when the helper or this workflow changes, and on demand, which is the
 # release runbook step before a cuvis-ai tag.

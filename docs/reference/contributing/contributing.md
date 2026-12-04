@@ -214,7 +214,7 @@ capabilities:
   - class_name: my_plugin.nodes.HelperNode  # list all public nodes
 ```
 
-The ports, tags, icon and constructor parameters (`hparams`) of each entry are generated from
+The ports, tags, icon and hyperparameter specs (`hparams`) of each entry are generated from
 the node classes, not written by hand. With the tag published, run
 
 ```bash
