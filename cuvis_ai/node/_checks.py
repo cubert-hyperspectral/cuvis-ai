@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import math
+import operator
 import sys
 from collections.abc import Mapping
 from collections.abc import Set as AbstractSet
@@ -67,16 +69,23 @@ def require_int(name: str, value: Any, minimum: int) -> int:
     """Return ``value`` as an int from ``minimum`` to the int64 maximum, or raise ``ValueError``.
 
     A whole number written as text or as a float (``"2"``, ``2.0``) is converted, so the
-    node stores the integer and not the value it was given. A fraction, a boolean and
-    anything that is no number are refused, and so is an integer past 64 bits, which torch
-    cannot take as a size. The message names ``name``.
+    node stores the integer and not the value it was given; an integer and whole-number
+    text are read exactly, without a float, whose digits past 2**53 round. A fraction, a
+    boolean and anything that is no number are refused, and so is an integer past the
+    int64 maximum: a crop side above it fails in torch, and every caller keeps that bound.
+    The message names ``name``.
     """
     message = f"{name} must be an integer from {minimum} to {_INT64_MAX}, got {value!r}"
     if isinstance(value, bool):
         raise ValueError(message)
-    if isinstance(value, int):
-        number = value
-    else:
+    number = None
+    try:
+        number = operator.index(value)  # an int or a numpy integer
+    except TypeError:
+        if isinstance(value, str):
+            with contextlib.suppress(ValueError):
+                number = int(value)
+    if number is None:
         try:
             converted = float(value)
         except (TypeError, ValueError):

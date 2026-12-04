@@ -513,6 +513,16 @@ def test_a_whole_number_is_stored_as_an_integer() -> None:
         assert node_class(log_every_n_batches="2").log_every_n_batches == 2
 
 
+def test_whole_number_text_is_read_exactly_up_to_the_int64_maximum() -> None:
+    """Text of the largest int64 is taken as written; through a float it rounded past it."""
+    largest = 2**63 - 1
+    for value in (largest, str(largest)):
+        assert ChannelWeightsViz(log_every_n_batches=value).log_every_n_batches == largest
+    for value in (largest + 1, str(largest + 1)):
+        with pytest.raises(ValueError, match="log_every_n_batches"):
+            ChannelWeightsViz(log_every_n_batches=value)
+
+
 def test_a_gamma_written_without_a_decimal_point_is_taken_as_a_number() -> None:
     """PyYAML reads ``gamma: 1e-3`` as text, as it reads ``eps: 1e-8``; both are numbers."""
     written = yaml.safe_load("gamma: 1e-3")["gamma"]
