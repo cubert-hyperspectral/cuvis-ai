@@ -5,7 +5,7 @@
 # segmentation pipelines use with it.
 #
 # To use it, declare `plugins: [rfdetr]` in the pipeline yaml and point
-# the loader at the catalog directory that holds this manifest:
+# the loader at the plugins directory that holds this manifest:
 #   uv run restore-pipeline --pipeline-path <pipeline>.yaml --plugins-dir cuvis_ai/configs/plugins
 
 name: rfdetr

@@ -57,7 +57,7 @@ uv run provision \
 
 Then point the pipeline at any `.cu3s` file from the dataset — `Auto_005.cu3s`
 is a good first run. The pipeline lives inside the packaged `configs/` tree, so
-`restore-pipeline` finds the sibling `configs/plugins/` catalog with the `cu3s`
+`restore-pipeline` finds the sibling plugins directory `configs/plugins/` with the `cu3s`
 data module's manifest on its own (`--plugins-dir` is for pipelines stored
 elsewhere):
 

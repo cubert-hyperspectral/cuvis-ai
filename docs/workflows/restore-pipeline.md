@@ -599,14 +599,14 @@ When a plugin is loaded:
 ### Using Plugins with CLI
 
 A pipeline stored under a `configs/` tree (every packaged preset) resolves the plugins its
-`plugins:` list names against the sibling `configs/plugins/` catalog automatically:
+`plugins:` list names against the sibling plugins directory `configs/plugins/` automatically:
 
 ```bash
 uv run restore-pipeline \
   --pipeline-path cuvis_ai/configs/pipeline/anomaly/adaclip/adaclip_baseline.yaml
 ```
 
-With inference, the `cu3s` data module's plugin comes from the same catalog:
+With inference, the `cu3s` data module's plugin comes from the same plugins directory:
 
 ```bash
 uv run restore-pipeline \
@@ -615,11 +615,11 @@ uv run restore-pipeline \
   --data-arg cu3s_file_path=data/Lentils/Lentils_000.cu3s
 ```
 
-For a pipeline stored elsewhere, such as a trained pipeline under `outputs/`, pass the catalog
+For a pipeline stored elsewhere, such as a trained pipeline under `outputs/`, pass the plugins directory
 explicitly with `--plugins-dir cuvis_ai/configs/plugins` (repeatable), as in
-[Quick Inference](#quick-inference-pipeline-only) above. Do not pass the packaged catalog for a
-packaged pipeline: the same manifests would be loaded twice and the resolver rejects the
-duplicate plugin names.
+[Quick Inference](#quick-inference-pipeline-only) above. For a packaged pipeline the flag is optional:
+the resolver reads a directory it already found only once, so passing the packaged plugins directory
+again does no harm. Two different directories that each hold a manifest of the same name are refused.
 
 ### Using Plugins with Python API
 

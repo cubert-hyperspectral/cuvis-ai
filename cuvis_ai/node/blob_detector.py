@@ -136,7 +136,7 @@ class BlobDetector(Node):
     # threshold: enforced by `if not (0.0 <= threshold <= 1.0)` below.
     # min_area: enforced by `if min_area < 1` below.
     # max_area: at least min_area (`max_area < min_area` below), so never below 1; that it
-    # may not be below min_area is a rule across parameters.
+    # may not be below min_area is a rule across hyperparameters.
     # keep_largest: enforced on the non-null value by `if keep_largest is not None and
     # int(keep_largest) < 1` below.
     HPARAM_SPECS = {
