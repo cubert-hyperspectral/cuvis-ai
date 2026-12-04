@@ -283,7 +283,7 @@ uv run pytest tests/plugins/test_weights_declarations.py
 The adaclip manifest is the exception: `emit_metadata` writes its `weights:` block back from the
 plugin, so delete that block again before regenerating the index (see
 [AdaCLIP: gated weights](#adaclip-gated-weights)). To check it, pass the same override as the
-workflow: `--check --weights-module cuvis_ai_adaclip.catalog_omits_weights`.
+workflow: `--check --weights-module cuvis_ai_adaclip.manifest_omits_weights`.
 
 `emit_metadata --check` reports a drifted field without writing; the `Weights Compatibility`
 workflow runs it for every weight-bearing manifest whenever a manifest changes and on manual

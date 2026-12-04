@@ -34,7 +34,7 @@ jobs:
           # A weights module that does not exist makes emit_metadata skip the weights
           # comparison and still check the capabilities.
           - plugin: adaclip
-            weights_module: cuvis_ai_adaclip.catalog_omits_weights
+            weights_module: cuvis_ai_adaclip.manifest_omits_weights
     env:
       UV_TORCH_BACKEND: cpu
     steps:

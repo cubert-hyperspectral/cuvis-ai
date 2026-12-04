@@ -20,10 +20,10 @@ pytestmark = pytest.mark.unit
 
 WEIGHT_BEARING_PLUGINS = {"sam3", "rtsam2", "dinomaly", "steervit"}
 
-# Mirrors gated on purpose, with the reason. Their rows stay out of the catalog: core downloads
-# registry rows anonymously, so the CuvisNEXT installer and "Download missing" would fail on them.
-# The adaclip manifest leaves its weights block out for this; the plugin itself still declares
-# the rows and tells a user without the files how to get access.
+# Mirrors gated on purpose, with the reason. Their rows stay out of the weights registry: core
+# downloads registry rows anonymously, so the CuvisNEXT installer and "Download missing" would fail
+# on them. The adaclip manifest leaves its weights block out for this; the plugin itself still
+# declares the rows and tells a user without the files how to get access.
 GATED_MIRRORS = {
     "cubert-gmbh/adaclip": "no licence covers the AdaCLIP heads, trained partly on MVTec AD",
     "cubert-gmbh/clip": "no licence covers the OpenAI CLIP weights",
@@ -52,12 +52,12 @@ def test_the_weight_bearing_plugins_declare_weights() -> None:
     assert set(_blocks()) == WEIGHT_BEARING_PLUGINS
 
 
-def test_no_catalog_row_points_at_a_gated_mirror() -> None:
+def test_no_weights_index_row_points_at_a_gated_mirror() -> None:
     doc = json.loads(INDEX_PATH.read_text(encoding="utf-8"))
     gated = [
         (row["name"], row["repo_id"]) for row in doc["models"] if row["repo_id"] in GATED_MIRRORS
     ]
-    assert not gated, f"rows on gated mirrors reached the catalog: {gated}"
+    assert not gated, f"rows on gated mirrors reached weights.index.json: {gated}"
 
 
 def test_every_entry_is_fully_pinned_to_a_cubert_mirror() -> None:
