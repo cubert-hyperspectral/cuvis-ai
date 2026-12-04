@@ -22,6 +22,10 @@ needs access to it. The patchcore manifest leaves the plugin's weights block out
 (its header says why): ``--check`` reports that as drift, and a run without ``--check``
 writes the block, which has to come out again before the manifest is committed.
 
+The adaclip manifest leaves its weights out as well (gated mirrors), but it is still checked:
+``WEIGHTS_MODULE_OVERRIDES`` points emit_metadata at a weights module that does not exist,
+so the weights comparison is skipped and the node metadata is still checked and written.
+
 What a manifest says about a hyperparameter is what the plugin's code at the pinned tag says.
 A wrong or missing description, range or choice is corrected in the plugin and arrives with
 its next release, never by editing the manifest by hand: the check would report it as drift.
@@ -52,6 +56,13 @@ PLUGINS_DIR = Path("cuvis_ai/configs/plugins")
 LOCK = Path("uv.lock")
 _OWN_PACKAGE = "cuvis-ai"
 _CORE_PACKAGE = "cuvis-ai-core"
+
+# Manifests that leave the plugin's weights block out on purpose and are still checked. Each
+# names a weights module the plugin does not have: emit_metadata then skips the weights
+# comparison and checks the node metadata alone.
+WEIGHTS_MODULE_OVERRIDES = {
+    "adaclip": "cuvis_ai_adaclip.manifest_omits_weights",  # gated mirrors, see its header
+}
 
 
 @dataclass(frozen=True)
@@ -151,6 +162,8 @@ def _regenerate(pin: Pin, *, core: str, envs_dir: Path, python: str, check: bool
     emit = [str(interpreter), "-m", "scripts.emit_metadata", "--strict"]
     if check:
         emit.append("--check")
+    if pin.name in WEIGHTS_MODULE_OVERRIDES:
+        emit += ["--weights-module", WEIGHTS_MODULE_OVERRIDES[pin.name]]
     emit += ["--manifest", str(PLUGINS_DIR / f"{pin.name}.yaml")]
     steps = [
         ["uv", "venv", "--python", python, str(environment)],

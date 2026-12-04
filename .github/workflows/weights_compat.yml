@@ -10,7 +10,9 @@ name: Weights Compatibility
 # The matrix names every external node manifest whose repository is public, except patchcore:
 # its manifest leaves the plugin's weights block out on purpose, which this check reports as
 # drift. A test keeps the matrix in step with the manifests and names the two that are left
-# out. The job runs when a manifest changes, when the lock file moves
+# out. adaclip's manifest leaves its weights out too (gated mirrors), but it stays in the
+# matrix: the helper skips only the weights comparison for it and still checks its node
+# metadata. The job runs when a manifest changes, when the lock file moves
 # the core version, when the helper or this workflow changes, and on demand, which is the
 # release runbook step before a cuvis-ai tag.
 

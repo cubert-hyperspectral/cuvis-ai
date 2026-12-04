@@ -230,11 +230,17 @@ class _Recorder:
         return subprocess.CompletedProcess(command, 1 if failed else 0)
 
 
-def _run(monkeypatch, tmp_path, *arguments: str, fail_when: str | None = None):
+def _run(
+    monkeypatch,
+    tmp_path,
+    *arguments: str,
+    fail_when: str | None = None,
+    stems: tuple[str, ...] = ("alpha", "zeta"),
+):
     plugins_dir = tmp_path / "plugins"
     plugins_dir.mkdir()
-    _git_manifest(plugins_dir, "alpha")
-    _git_manifest(plugins_dir, "zeta")
+    for stem in stems:
+        _git_manifest(plugins_dir, stem)
     lock = tmp_path / "uv.lock"
     lock.write_text('[[package]]\nname = "cuvis-ai-core"\nversion = "0.21.0"\n', encoding="utf-8")
     recorder = _Recorder(fail_when)
@@ -279,6 +285,30 @@ def test_check_mode_and_a_single_plugin(monkeypatch, tmp_path):
     assert len(commands) == 3
     assert "--check" in commands[2]
     assert "1 of 1" in result.output
+
+
+def test_a_manifest_that_leaves_its_weights_out_is_checked_without_them(monkeypatch, tmp_path):
+    result, recorder, plugins_dir = _run(
+        monkeypatch, tmp_path, "--check", stems=("adaclip", "zeta")
+    )
+
+    assert result.exit_code == 0, result.output
+    adaclip, zeta = [command for command, _ in recorder.calls if "scripts.emit_metadata" in command]
+    module = helper.WEIGHTS_MODULE_OVERRIDES["adaclip"]
+    assert adaclip[-4:] == [
+        "--weights-module",
+        module,
+        "--manifest",
+        str(plugins_dir / "adaclip.yaml"),
+    ]
+    assert "--check" in adaclip
+    assert "--weights-module" not in zeta
+
+
+def test_every_weights_override_names_a_manifest_without_a_weights_block():
+    for name in helper.WEIGHTS_MODULE_OVERRIDES:
+        document = yaml.safe_load((helper.PLUGINS_DIR / f"{name}.yaml").read_text(encoding="utf-8"))
+        assert "weights" not in document, f"{name}.yaml carries a weights block"
 
 
 def test_a_plugin_named_twice_runs_once(monkeypatch, tmp_path):
