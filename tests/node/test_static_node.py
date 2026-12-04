@@ -483,6 +483,13 @@ def test_text_prompt_rejects_multiple_distinct_texts_on_same_frame() -> None:
         TextPrompt(prompt_specs=["person@5", "car@5"])
 
 
+@pytest.mark.parametrize("prompt_specs", [[None], [42], ["person@5", None]])
+def test_text_prompt_refuses_an_item_that_is_no_string(prompt_specs: list) -> None:
+    """A stray ``null`` or number in a pipeline YAML must not become prompt text."""
+    with pytest.raises(ValueError, match="must be a string"):
+        TextPrompt(prompt_specs=prompt_specs)
+
+
 def test_bbox_prompt_resolves_track_id(tmp_path: Path) -> None:
     json_path = _write_detection_json(
         tmp_path,

@@ -56,12 +56,18 @@ class ImageArtifactVizBase(Node):
     # stages only; inference pipelines prune them.
     EXECUTION_STAGES = {ExecutionStage.TRAIN, ExecutionStage.VAL, ExecutionStage.TEST}
 
+    # log_every_n_batches: enforced by `if int(log_every_n_batches) < 1` below; it is the
+    # modulus in `_should_log`.
+    HPARAM_SPECS = {"log_every_n_batches": {"min": 1}}
+
     def __init__(
         self,
         max_samples: int = 4,
         log_every_n_batches: int = 1,
         **kwargs,
     ) -> None:
+        if int(log_every_n_batches) < 1:
+            raise ValueError(f"log_every_n_batches must be >= 1; got {log_every_n_batches}")
         self.max_samples = max_samples
         self.log_every_n_batches = log_every_n_batches
         self._batch_counter = 0

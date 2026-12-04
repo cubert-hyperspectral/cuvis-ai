@@ -471,7 +471,7 @@ capabilities:
   hparams:
     mask_overlay_alpha: {type: float, default: 0.4, description: 'Alpha value for red mask overlay on foreground pixels (default: 0.4).'}
     max_samples: {type: int, default: 4, description: 'Maximum number of batch elements to visualize (default: 4).'}
-    log_every_n_batches: {type: int, default: 1, description: 'Log every N-th batch (default: 1).'}
+    log_every_n_batches: {type: int, default: 1, min: 1.0, description: 'Log every N-th batch (default: 1).'}
 - class_name: cuvis_ai.node.anomaly_visualization.ChannelWeightsViz
   category: visualizer
   tags: [evaluation, hyperspectral, rgb, training]
@@ -495,7 +495,7 @@ capabilities:
       description: List of Artifact objects for TensorBoard
   doc_summary: Visualize channel mixer weights as a heatmap.
   hparams:
-    log_every_n_batches: {type: int, default: 1, description: 'Log every N-th batch (default: 1).'}
+    log_every_n_batches: {type: int, default: 1, min: 1.0, description: 'Log every N-th batch (default: 1).'}
     cell_height: {type: int, default: 60, description: 'Pixel height per matrix row (default: 60).'}
     cell_width: {type: int, default: 12, description: 'Pixel width per matrix column (default: 12).'}
 - class_name: cuvis_ai.node.anomaly_visualization.ImageArtifactVizBase
@@ -511,7 +511,7 @@ capabilities:
   doc_summary: Base class for visualization nodes that produce image artifacts.
   hparams:
     max_samples: {type: int, default: 4}
-    log_every_n_batches: {type: int, default: 1}
+    log_every_n_batches: {type: int, default: 1, min: 1.0}
 - class_name: cuvis_ai.node.anomaly_visualization.MaskOverlayNode
   category: visualizer
   tags: [mask, onnx, rgb]
@@ -3294,7 +3294,7 @@ capabilities:
   hparams:
     hsi_channels: {type: int, list: true, nullable: true, description: 'Channel indices to use for false-color RGB visualization of HSI input (default: [0, 20, 40] for a simple false-color representation)'}
     max_samples: {type: int, default: 4, description: 'Maximum number of samples to log per batch (default: 4)'}
-    log_every_n_batches: {type: int, default: 1, description: 'Log images every N batches to reduce TensorBoard size (default: 1, log every batch)'}
+    log_every_n_batches: {type: int, default: 1, min: 1.0, description: 'Log images every N batches to reduce TensorBoard size (default: 1, log every batch)'}
 - class_name: cuvis_ai.node.preprocessors.BBoxRoiCropNode
   category: transform
   tags: [bbox, numpy, preprocessing]
