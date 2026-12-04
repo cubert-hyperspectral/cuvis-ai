@@ -96,6 +96,10 @@ REFUSED = [
     # first frame with labels
     (LegendStrip, {"entries": [["a", [255, 0]]]}, "entries"),
     (LegendStrip, {"entries": [*ENTRIES, ["c", [0, 0, 255, 255]]]}, "entries"),
+    # the palette fills an RGB image: four channels gave a four-channel label_rgb on a port
+    # that declares three
+    (ClassMapToRGB, {"palette": [[255, 0, 0], [0, 0, 255, 255]]}, "palette"),
+    (ClassMapToRGB, {"palette": [[255, 0]]}, "palette"),
     # a negative crop side failed in torch on the first box, another count of sides when
     # the size was unpacked
     (BBoxRoiCropNode, {"output_size": [-1, 128]}, "output_size"),

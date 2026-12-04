@@ -27,16 +27,9 @@ from cuvis_ai_schemas.enums import NodeCategory, NodeTag
 from cuvis_ai_schemas.pipeline import PortSpec
 from PIL import Image, ImageDraw, ImageFont
 
+from cuvis_ai.node._checks import require_channels
 from cuvis_ai.utils.connected_components import label_connected_components
 from cuvis_ai_core.node import Node
-
-
-def _require_channels(counts: tuple[int, ...], **colours: Any) -> None:
-    """Raise for a colour whose number of channels is not one of ``counts``."""
-    for name, colour in colours.items():
-        if len(colour) not in counts:
-            allowed = " or ".join(str(count) for count in counts)
-            raise ValueError(f"{name} must have {allowed} channels; got {tuple(colour)}")
 
 
 class ROIZoomNode(Node):
@@ -586,7 +579,7 @@ class TitleOverlay(Node):
         if int(font_size) < 1:
             raise ValueError(f"font_size must be >= 1; got {font_size}")
         # The drawing adds its own alpha to both colours, and PIL takes no fifth channel.
-        _require_channels((3,), text_color=text_color, box_color=box_color)
+        require_channels((3,), text_color=text_color, box_color=box_color)
         self.text = str(text)
         self.pad_px = int(pad_px)
         self.text_color = tuple(int(c) for c in text_color)
@@ -756,7 +749,7 @@ class LegendStrip(Node):
         if int(swatch_width_px) < 0:
             raise ValueError(f"swatch_width_px must be >= 0; got {swatch_width_px}")
         # PIL draws an RGB or an RGBA colour on the strip.
-        _require_channels(
+        require_channels(
             (3, 4),
             background_color=background_color,
             text_color=text_color,
@@ -764,9 +757,7 @@ class LegendStrip(Node):
         )
         self._entries = [(str(name), tuple(int(c) for c in rgb)) for name, rgb in entries]
         # A class colour is matched against the RGB label image, so it has three channels.
-        _require_channels(
-            (3,), **{f"entries[{i}]": rgb for i, (_, rgb) in enumerate(self._entries)}
-        )
+        require_channels((3,), **{f"entries[{i}]": rgb for i, (_, rgb) in enumerate(self._entries)})
         self.n_columns = int(n_columns)
         self.tile_height_px = int(tile_height_px)
         self.swatch_width_px = int(swatch_width_px)
