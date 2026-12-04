@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
+from collections.abc import Set as AbstractSet
 from typing import Any
 
 
@@ -31,14 +33,15 @@ def require_finite(name: str, value: Any, *, positive: bool = False) -> float:
 def require_channels(counts: tuple[int, ...], **colours: Any) -> None:
     """Raise ``ValueError`` for a colour whose number of channels is not one of ``counts``.
 
-    A colour that is no sequence (``text_color: 5``) is refused the same way.
+    A colour that is no sequence (``text_color: 5``) is refused the same way, and so
+    are text, a mapping and a set, which can have the right length and no channels.
     """
     for name, colour in colours.items():
         try:
             channels = len(colour)
         except TypeError:
             channels = None
-        if channels not in counts:
+        if isinstance(colour, (str, bytes, Mapping, AbstractSet)) or channels not in counts:
             allowed = " or ".join(str(count) for count in counts)
             raise ValueError(f"{name} must have {allowed} channels; got {colour!r}")
 

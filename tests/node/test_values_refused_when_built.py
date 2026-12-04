@@ -103,6 +103,10 @@ REFUSED = [
     # a colour that is no sequence raised a TypeError without the parameter's name
     (ClassMapToRGB, {"palette": [5, 6]}, "palette"),
     (TitleOverlay, {"text_color": 5}, "text_color"),
+    # text, a mapping and a set can have three items and still be no colour
+    (TitleOverlay, {"text_color": "abc"}, "text_color"),
+    (TitleOverlay, {"text_color": {"r": 1, "g": 2, "b": 3}}, "text_color"),
+    (TitleOverlay, {"box_color": {1, 2, 3}}, "box_color"),
     (LegendStrip, {"entries": [["a", 5]]}, "entries"),
     # a negative crop side failed in torch on the first box, another count of sides when
     # the size was unpacked
