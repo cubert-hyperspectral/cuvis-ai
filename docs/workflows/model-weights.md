@@ -181,8 +181,9 @@ ModelWeightsMissingError: 'sam3' is not in the model cache (...). Provision it w
 
 The registry is the default, not a lock-in.
 
-- `download-model download <name> --repo-id <org/repo> --filename <file> --revision <ref> --out <path>`
-  fetches from another Hugging Face repository (a fork, a private mirror). `--token` defaults
+- `download-model download --repo-id <org/repo> --filename <file> --revision <ref> --out <path>`
+  fetches from another Hugging Face repository (a fork, a private mirror); it takes no registry
+  name next to `--repo-id`. `--token` defaults
   to `$HF_TOKEN` and is honoured only together with `--repo-id`; registry downloads never send
   one.
 
@@ -278,6 +279,11 @@ uv run --with ruamel.yaml python -m scripts.emit_metadata --manifest <cuvis-ai>/
 uv run python -m scripts.weights_index
 uv run pytest tests/plugins/test_weights_declarations.py
 ```
+
+The adaclip manifest is the exception: `emit_metadata` writes its `weights:` block back from the
+plugin, so delete that block again before regenerating the index (see
+[AdaCLIP: gated weights](#adaclip-gated-weights)). To check it, pass the same override as the
+workflow: `--check --weights-module cuvis_ai_adaclip.catalog_omits_weights`.
 
 `emit_metadata --check` reports a drifted field without writing; the `Weights Compatibility`
 workflow runs it for every weight-bearing manifest whenever a manifest changes and on manual
