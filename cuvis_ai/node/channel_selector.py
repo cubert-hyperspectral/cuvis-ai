@@ -240,6 +240,14 @@ class ChannelSelectorBase(Node):
     _USES_BASE_NORMALIZATION: bool = True
     _IGNORED_NORMALIZATION_DEFAULTS: dict[str, Any] = {}
 
+    # freeze_running_bounds_after_frames: enforced on the value that is not None by
+    # `freeze_running_bounds_after_frames < 1` below.
+    # running_warmup_frames: enforced by `running_warmup_frames < 0` below.
+    HPARAM_SPECS = {
+        "freeze_running_bounds_after_frames": {"min": 1},
+        "running_warmup_frames": {"min": 0},
+    }
+
     def __init__(
         self,
         norm_mode: str | NormMode = NormMode.RUNNING,
@@ -728,6 +736,9 @@ class _NormalizedDifferenceIndexBase(ChannelSelectorBase, ABC):
     # The colour-mapped render never goes through the base normalisation.
     _USES_BASE_NORMALIZATION = False
     _IGNORED_NORMALIZATION_DEFAULTS = {"norm_mode": NormMode.PER_FRAME, "apply_gamma": False}
+    HPARAM_EXCLUDE = _BASE_NORMALIZATION_KEYS
+    # eps: enforced by `if eps < 0: raise ValueError(...)` below.
+    HPARAM_SPECS = {"eps": {"min": 0.0}}
 
     def __init__(
         self,
@@ -1352,6 +1363,10 @@ class _VegetationIndexBase(ChannelSelectorBase, ABC):
     # The colour-mapped render never goes through the base normalisation.
     _USES_BASE_NORMALIZATION = False
     _IGNORED_NORMALIZATION_DEFAULTS = {"norm_mode": NormMode.PER_FRAME, "apply_gamma": False}
+    HPARAM_EXCLUDE = _BASE_NORMALIZATION_KEYS
+    # eps: enforced by `if eps < 0: raise ValueError(...)` below. That colormap_max has to
+    # lie above colormap_min is a rule across parameters and has no entry.
+    HPARAM_SPECS = {"eps": {"min": 0.0}}
 
     def __init__(
         self,
@@ -2257,6 +2272,7 @@ class FastRGBSelector(ChannelSelectorBase):
     # FastRGB has its own scaling path and never uses the base normalisation.
     _USES_BASE_NORMALIZATION = False
     _IGNORED_NORMALIZATION_DEFAULTS = {"norm_mode": NormMode.PER_FRAME, "apply_gamma": False}
+    HPARAM_EXCLUDE = _BASE_NORMALIZATION_KEYS
 
     def __init__(
         self,
@@ -3502,6 +3518,10 @@ class SupervisedSelectorBase(ChannelSelectorBase):
         ),
     }
 
+    # num_spectral_bands: a negative size fails in torch when the score buffers are made
+    # below; nothing checks for zero.
+    HPARAM_SPECS = {"num_spectral_bands": {"min": 0}}
+
     def __init__(
         self,
         num_spectral_bands: int,
@@ -4002,6 +4022,10 @@ class SoftChannelSelector(Node):
     }
 
     TRAINABLE_BUFFERS = ("channel_logits",)
+
+    # input_channels: the size of the logits (`torch.zeros(self._n_channels)` below), which
+    # torch refuses below zero. That `n_select` may not exceed it is a rule across parameters.
+    HPARAM_SPECS = {"input_channels": {"min": 0}}
 
     def __init__(
         self,

@@ -68,6 +68,10 @@ class SpectralAngleMapper(Node):
         ),
     }
 
+    # num_channels: enforced on the value that is not None by `int(num_channels) <= 0`
+    # below.
+    HPARAM_SPECS = {"num_channels": {"min": 1}}
+
     def __init__(self, num_channels: int | None = None, eps: float = 1e-12, **kwargs: Any) -> None:
         if num_channels is not None and int(num_channels) <= 0:
             raise ValueError(f"num_channels must be > 0, got {num_channels}")
@@ -166,6 +170,24 @@ class SpectralObjectMask(Node):
             shape=(-1, -1, -1, 1),
             description="The angle in degrees on the stride grid [B, ceil(H / s), ceil(W / s), 1].",
         ),
+    }
+
+    # threshold: enforced by `if threshold not in _THRESHOLDS: raise ValueError(...)`
+    # below.
+    # min_angle_deg: enforced by the unconditional `0.0 <= val <= 180.0` check below.
+    # otsu_floor_deg, otsu_ceiling_deg: enforced by the same `0.0 <= val <= 180.0` check.
+    # That the floor must not exceed the ceiling is a rule across parameters and has no
+    # entry.
+    # stride/median_stride: enforced by the per-name `val < 1` check below.
+    # dilate_px: enforced by `dilate_px < 0` below.
+    HPARAM_SPECS = {
+        "threshold": {"choices": list(_THRESHOLDS)},
+        "min_angle_deg": {"min": 0.0, "max": 180.0},
+        "otsu_floor_deg": {"min": 0.0, "max": 180.0},
+        "otsu_ceiling_deg": {"min": 0.0, "max": 180.0},
+        "stride": {"min": 1},
+        "median_stride": {"min": 1},
+        "dilate_px": {"min": 0},
     }
 
     def __init__(

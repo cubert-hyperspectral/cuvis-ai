@@ -96,6 +96,17 @@ class SavitzkyGolay(Node):
         )
     }
 
+    # mode: enforced by `if self.mode not in _PAD_MODE` below.
+    # deriv: a negative order fails when the filter coefficients are computed below.
+    # window_length: 0 fails the odd check below and a negative window fails when the
+    # coefficients are computed, whatever polyorder is. That it has to be odd and above
+    # polyorder no bound can say.
+    HPARAM_SPECS = {
+        "mode": {"choices": sorted(_PAD_MODE)},
+        "deriv": {"min": 0},
+        "window_length": {"min": 1},
+    }
+
     def __init__(
         self,
         window_length: int = 11,

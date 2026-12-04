@@ -45,3 +45,19 @@ capabilities:
       optional: false
       description: Image-level anomaly score [B] (mean of the top topk_frac pixel scores).
   doc_summary: Nearest-coreset distance anomaly detector on spectra or dense feature grids (PatchCore).
+  hparams:
+    input_channels: {type: int, required: true, description: 'number of channels ``C`` of the input grid (spectral bands, or the feature dimension of a deep feature grid).'}
+    coreset_size: {type: int, default: 8000, description: rows kept in the memory bank after k-center greedy. Fixed buffer size — a smaller bank is cycled to fill it (duplicates never change a nearest distance).}
+    stride: {type: int, default: 4, description: sampling stride of the scoring grid (latency scales ~1/stride**2).}
+    bank_stride: {type: int, default: 10, description: sampling stride used while collecting normal features in Phase 1.}
+    pool_size: {type: int, default: 3, description: odd side of the local averaging window; ``1`` disables pooling.}
+    max_bank_size: {type: int, default: 80000, description: random (seeded) cap on the collected normal features before coreset selection; bounds Phase-1 memory and time.}
+    topk_frac: {type: float, default: 0.001, description: fraction of output pixels averaged into the image-level ``anomaly_score``.}
+    chunk_size: {type: int, default: 4096, description: query rows per ``torch.cdist`` call (memory / speed trade-off).}
+    autocast_dtype: {type: str, nullable: true, description: '``None`` (float32), ``"float16"`` or ``"bfloat16"`` — reduced-precision nearest-neighbour search, applied on CUDA inputs only (CPU always runs float32).'}
+    tf32: {type: bool, default: false, description: 'allow TF32 tensor-core matmuls in the float32 nearest-neighbour search (float32 storage and accumulation), set around the search and restored afterwards. CUDA inputs only; ignored when ``autocast_dtype`` is set.'}
+    standardize: {type: bool, default: true, description: 'z-score every channel with statistics fitted in Phase 1 (``True``, the spectral setting) or use the input features unchanged (``False``, for deep feature grids that are already on a common scale).'}
+    seed: {type: int, default: 0, description: 'RNG seed for the bank cap, the k-center-greedy start point and the projection.'}
+    eps: {type: float, default: 1.0e-06, description: floor for the per-channel standard deviation.}
+    coreset_projection: {type: str, nullable: true, description: "``None`` (default) selects the coreset on exact feature distances; ``\"sparse_random\"`` first maps the bank through anomalib's sparse random projection (Johnson-Lindenstrauss dimension for ``projection_eps``) and selects on the projected distances, i.e. anomalib's ``KCenterGreedy`` recipe. Scoring always uses the original features; only which rows enter the bank changes."}
+    projection_eps: {type: float, default: 0.9, description: JL distortion parameter of the projection (anomalib default ``0.9``).}

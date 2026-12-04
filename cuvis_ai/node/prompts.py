@@ -7,7 +7,7 @@ import re
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import cv2
 import numpy as np
@@ -583,6 +583,18 @@ class MaskPrompt(Node):
         ),
     }
 
+    HPARAM_SPECS = {
+        "prompt_specs": {
+            "description": (
+                "Each entry selects one annotation from the detection JSON: "
+                "'<object_id>:<detection_id>@<frame_id>', three non-negative integers. "
+                "object_id is the label value written into the output mask, detection_id "
+                "is the track ID (or, lacking track IDs, the 1-based rank by score) of the "
+                "annotation on that frame, and frame_id is the source frame it is read from."
+            ),
+        },
+    }
+
     def __init__(
         self,
         json_path: str,
@@ -656,6 +668,18 @@ class BBoxPrompt(Node):
         ),
     }
 
+    HPARAM_SPECS = {
+        "prompt_specs": {
+            "description": (
+                "Each entry selects one annotation from the detection JSON: "
+                "'<object_id>:<detection_id>@<frame_id>', three non-negative integers. "
+                "object_id is the ID carried in the emitted bbox prompt, detection_id "
+                "is the track ID (or, lacking track IDs, the 1-based rank by score) of the "
+                "annotation on that frame, and frame_id is the source frame it is read from."
+            ),
+        },
+    }
+
     def __init__(
         self,
         json_path: str,
@@ -726,10 +750,29 @@ class TextPrompt(Node):
         ),
     }
 
+    HPARAM_SPECS = {
+        "prompt_specs": {
+            "description": (
+                "Each entry is a text prompt scheduled for one frame: '<text>@<frame_id>', "
+                "where frame_id is a non-negative integer. A bare '<text>' with no '@<frame_id>' "
+                "is a shorthand for frame 0. Two entries may not name different text on the "
+                "same frame_id."
+            ),
+        },
+        "prompt_mode": {
+            "description": (
+                "'scheduled' emits a prompt only on the exact frame it was scheduled for, "
+                "an empty string on every other frame. 'repeat' keeps the latest scheduled "
+                "prompt active (an empty string before the first one) until a later one "
+                "replaces it."
+            ),
+        },
+    }
+
     def __init__(
         self,
         prompt_specs: Sequence[str] | None = None,
-        prompt_mode: str = "scheduled",
+        prompt_mode: Literal["repeat", "scheduled"] = "scheduled",
         **kwargs: Any,
     ) -> None:
         self._prompt_specs = [str(spec) for spec in (prompt_specs or [])]
@@ -800,8 +843,12 @@ class PointPrompt(Node):
         """Configure the point prompts and the frame they fire on.
 
         Args:
-            points: Iterable of ``(x, y[, type])`` tuples or ``{x, y, type, element_id}``
-                dicts in pixel coordinates. ``type`` defaults to ``positive``.
+            points: Each entry is a point in pixel coordinates, either a
+                ``{x, y, type, element_id}`` dict or an ``(x, y[, type])`` tuple/list.
+                ``type`` is one of ``positive`` (object), ``negative`` (background), or
+                ``neutral`` (ignored); it defaults to ``positive`` and, in dict form, is
+                matched case-insensitively. ``element_id`` defaults to 0 and is settable
+                only through the dict form; the tuple form always uses 0.
             prompt_frame_id: Source frame index on which to emit the points.
         """
         self._prompt_frame_id = int(prompt_frame_id)

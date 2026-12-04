@@ -257,6 +257,16 @@ class QuantileBinaryDecider(BaseDecider):
     CALIBRATION_CUTOFF = "quantile"
     CALIBRATION_LEVELS = ("pixels",)
 
+    # Enforced by `if not 0.0 <= quantile <= 1.0: raise ValueError(...)` in __init__ below.
+    HPARAM_SPECS = {"quantile": {"min": 0.0, "max": 1.0}}
+
+    # BaseDecider.__init__ declares threshold: float = 0.5 and stores it as self.threshold,
+    # but this class never names it in its own __init__ and never forwards it to
+    # super().__init__: the inherited default is stored and never read anywhere in this
+    # class (forward compares the resolved quantile instead). A manifest hparam for it
+    # would have no effect on the node, so it must not be offered.
+    HPARAM_EXCLUDE = ("threshold",)
+
     def __init__(
         self,
         quantile: float = 0.995,
@@ -400,6 +410,11 @@ class ScoreThreshold(Node):
             "the threshold [B, H, W, 1].",
         ),
     }
+
+    # keep: enforced by `if keep not in _KEEP: raise ValueError(...)` below.
+    # threshold: enforced by `_valid_threshold` (`if not math.isfinite(value) or value < 0:
+    # raise ValueError(...)` above).
+    HPARAM_SPECS = {"keep": {"choices": list(_KEEP)}, "threshold": {"min": 0.0}}
 
     def __init__(self, threshold: float = 0.5, keep: str = "below", **kwargs: Any) -> None:
         if keep not in _KEEP:

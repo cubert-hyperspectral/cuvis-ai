@@ -131,6 +131,20 @@ class SpectrumPlotNode(Node):
         ),
     }
 
+    # plot_width/plot_height: enforced by `if plot_width < 32 or plot_height < 32: raise
+    # ValueError(...)` below.
+    # dpi: enforced by `if dpi <= 0: raise ValueError(...)` below; exclusive `> 0` on an
+    # int is inclusive `min: 1`.
+    # y_num_ticks/tracked_hold_frames: enforced by `if y_num_ticks < 2: raise
+    # ValueError(...)` and `if tracked_hold_frames < 0: raise ValueError(...)` below.
+    HPARAM_SPECS = {
+        "plot_width": {"min": 32},
+        "plot_height": {"min": 32},
+        "dpi": {"min": 1},
+        "y_num_ticks": {"min": 2},
+        "tracked_hold_frames": {"min": 0},
+    }
+
     def __init__(
         self,
         wavelengths: Sequence[float] | np.ndarray,
@@ -373,6 +387,12 @@ class SpectraPlot(Node):
             description="Rendered plot frames [B, plot_height, plot_width, 3] in [0, 1].",
         ),
     }
+
+    # plot_width/plot_height: enforced by `if plot_width < 32 or plot_height < 32: raise
+    # ValueError(...)` below.
+    # dpi: enforced by `if dpi <= 0: raise ValueError(...)` below; exclusive `> 0` on an
+    # int is inclusive `min: 1`.
+    HPARAM_SPECS = {"plot_width": {"min": 32}, "plot_height": {"min": 32}, "dpi": {"min": 1}}
 
     def __init__(
         self,

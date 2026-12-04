@@ -137,13 +137,12 @@ class CustomDetector(Node):
 
 Before publishing, thoroughly test your plugin with cuvis-ai pipelines.
 
-**Create a local manifest** (`plugins.yaml`):
+**Create a local manifest** (`my_plugin.yaml`, one file per plugin):
 ```yaml
-plugins:
-  my_plugin:
-    path: "../my-plugin"  # Local directory path for development
-    provides:
-      - class_name: my_plugin.nodes.CustomDetector
+name: my_plugin
+path: "../my-plugin"  # Local directory path for development
+capabilities:
+  - class_name: my_plugin.nodes.CustomDetector
 ```
 
 **Test with example pipelines:**
@@ -152,7 +151,7 @@ plugins:
 uv run python -c "
 from cuvis_ai_core.utils.node_registry import NodeRegistry
 registry = NodeRegistry()
-registry.register_plugin('plugins.yaml')
+registry.register_plugin('my_plugin.yaml')
 CustomDetector = NodeRegistry.get('CustomDetector', instance=registry)
 print('Plugin loaded successfully!')
 "
@@ -206,14 +205,25 @@ Create a new file named after your plugin (use [`cuvis_ai/configs/plugins/adacli
 # the CLI at the catalog directory that holds this manifest:
 #   uv run restore-pipeline --pipeline-path <pipeline>.yaml --plugins-dir cuvis_ai/configs/plugins
 
-plugins:
-  my_plugin:
-    repo: "https://github.com/yourorg/my-plugin.git"
-    tag: "v1.0.0"  # Your release tag
-    provides:
-      - class_name: my_plugin.nodes.CustomDetector
-      - class_name: my_plugin.nodes.HelperNode  # list all public nodes
+name: my_plugin
+repo: "https://github.com/yourorg/my-plugin.git"
+tag: "v1.0.0"  # Your release tag
+package_name: "my-plugin"  # the [project].name of the plugin's pyproject.toml
+capabilities:
+  - class_name: my_plugin.nodes.CustomDetector
+  - class_name: my_plugin.nodes.HelperNode  # list all public nodes
 ```
+
+The ports, tags, icon and hyperparameter specs (`hparams`) of each entry are generated from
+the node classes, not written by hand. With the tag published, run
+
+```bash
+uv run python -m scripts.regenerate_plugin_manifests --plugin my_plugin
+```
+
+It installs the plugin at its tag in a scratch environment and fills every entry. Add the plugin
+to the matrix of `.github/workflows/weights_compat.yml` as well: that job reports when the
+manifest and the plugin drift apart, and a test fails until the matrix names the new manifest.
 
 **4.3 Add documentation entry**
 

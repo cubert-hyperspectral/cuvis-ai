@@ -17,7 +17,7 @@ from cuvis_ai_schemas.execution import Context
 from cuvis_ai_schemas.pipeline import PortSpec
 from loguru import logger
 
-from cuvis_ai.utils.rotation import normalize_rotation, quarter_turns
+from cuvis_ai.utils.rotation import ROTATION_DEGREES, normalize_rotation, quarter_turns
 from cuvis_ai.utils.torch_draw import draw_text
 from cuvis_ai_core.data.video import (
     VideoFrameDataModule,
@@ -186,6 +186,15 @@ class ToVideoNode(_FrameRenderMixin, Node):
     _WRITE_MODE_MOVFLAGS = {
         "full": "+faststart",
         "partial": "+frag_keyframe+empty_moov+default_base_moof",
+    }
+
+    # write_mode: enforced by `if write_mode not in self._WRITE_MODE_MOVFLAGS: raise
+    # ValueError(...)` below.
+    # frame_rotation: enforced on the non-null value by `normalize_rotation` (cuvis_ai.
+    # utils.rotation), which raises on anything outside ROTATION_QUARTER_TURNS.
+    HPARAM_SPECS = {
+        "write_mode": {"choices": sorted(_WRITE_MODE_MOVFLAGS)},
+        "frame_rotation": {"choices": ROTATION_DEGREES},
     }
 
     INPUT_SPECS = {
@@ -542,6 +551,10 @@ class ToImage(_FrameRenderMixin, Node):
     }
 
     OUTPUT_SPECS: dict[str, PortSpec] = {}  # sink node
+
+    # frame_rotation: enforced on the non-null value by `normalize_rotation` (cuvis_ai.
+    # utils.rotation), which raises on anything outside ROTATION_QUARTER_TURNS.
+    HPARAM_SPECS = {"frame_rotation": {"choices": ROTATION_DEGREES}}
 
     def __init__(
         self,

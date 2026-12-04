@@ -21,7 +21,7 @@ from cuvis_ai_schemas.enums import NodeCategory, NodeTag
 from cuvis_ai_schemas.pipeline import PortSpec
 from torch import Tensor
 
-from cuvis_ai.utils.rotation import normalize_rotation, quarter_turns
+from cuvis_ai.utils.rotation import ROTATION_DEGREES, normalize_rotation, quarter_turns
 from cuvis_ai_core.node import Node
 
 
@@ -197,6 +197,10 @@ class SpatialRotateNode(Node):
             optional=True,
         ),
     }
+
+    # rotation: enforced on the non-null value by `normalize_rotation` (cuvis_ai.utils.
+    # rotation), which raises on anything outside ROTATION_QUARTER_TURNS.
+    HPARAM_SPECS = {"rotation": {"choices": ROTATION_DEGREES}}
 
     def __init__(self, rotation: int | None = None, **kwargs: Any) -> None:
         self.rotation = normalize_rotation(rotation)
@@ -520,6 +524,9 @@ class SpectralValidity(Node):
             description="Per-frame valid pixel fraction within the ROI [B].",
         ),
     }
+
+    # n_features: enforced on the value that is not None by `int(n_features) <= 0` below.
+    HPARAM_SPECS = {"n_features": {"min": 1}}
 
     def __init__(
         self,

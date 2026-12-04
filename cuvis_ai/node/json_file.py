@@ -117,6 +117,10 @@ class _BaseJsonWriterNode(Node):
 
     OUTPUT_SPECS = {}
 
+    # flush_interval: enforced by `if flush_interval < 0: raise ValueError(...)` below;
+    # declared once here so every writer subclass inherits it.
+    HPARAM_SPECS = {"flush_interval": {"min": 0}}
+
     def __init__(
         self,
         output_json_path: str,
@@ -305,6 +309,10 @@ class CocoTrackMaskWriter(_BaseCocoTrackWriter):
             optional=True,
         ),
     }
+
+    # dialect: enforced by `if dialect not in {"image", "video"}: raise ValueError(...)`
+    # below.
+    HPARAM_SPECS = {"dialect": {"choices": ["image", "video"]}}
 
     def __init__(
         self,
@@ -980,6 +988,10 @@ class TrackingResultsReader(Node):
             optional=True,
         ),
     }
+
+    # required_format: enforced on the value that is not None by
+    # `required_format not in {"coco_bbox", "video_coco"}` below.
+    HPARAM_SPECS = {"required_format": {"choices": ["coco_bbox", "video_coco"]}}
 
     def __init__(
         self,

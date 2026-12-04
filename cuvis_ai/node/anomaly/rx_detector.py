@@ -146,6 +146,10 @@ class RXGlobal(RXBase):
 
     TRAINABLE_BUFFERS = ("mu", "cov", "cov_inv")
 
+    # num_channels: a negative size fails in torch when the buffers are made below; nothing
+    # checks for zero.
+    HPARAM_SPECS = {"num_channels": {"min": 0}}
+
     def __init__(
         self, num_channels: int, eps: float = 1e-6, cache_inverse: bool = True, **kwargs
     ) -> None:

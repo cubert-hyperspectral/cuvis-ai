@@ -22,6 +22,9 @@ ROTATION_QUARTER_TURNS: dict[int | None, int] = {
     -180: 2,
 }
 
+# The same values without ``None``, in order: what a parameter spec lists as its choices.
+ROTATION_DEGREES: list[int] = sorted(key for key in ROTATION_QUARTER_TURNS if key is not None)
+
 _CANONICAL_BY_TURNS: dict[int, int | None] = {0: None, 1: 90, -1: -90, 2: 180}
 
 _ACCEPTED_SPELLINGS = "None, 0, 90, -90, 180, -180, 270, -270"

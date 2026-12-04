@@ -42,6 +42,25 @@ capabilities:
       optional: false
       description: "Image-level score [B]: max box confidence (default), or the mean of the top-fraction pixels of the rasterized map when score_reduction='top_frac_mean' (0.0 when empty)."
   doc_summary: Single-frame object detection using the official Roboflow RF-DETR.
+  hparams:
+    checkpoint_path: {type: str, nullable: true, description: Path to fine-tuned RF-DETR weights (e.g. the ``checkpoint_best_total.pth`` written by RF-DETR's own trainer). ``None`` loads the official COCO-pretrained weights for the selected variant.}
+    variant: {type: str, default: medium, description: 'RF-DETR size variant: ``"nano"``, ``"small"``, ``"medium"``, or ``"large"`` (the Apache-2.0 tier).'}
+    threshold: {type: float, default: 0.5, description: 'Confidence threshold in ``[0, 1]`` passed to ``model.predict``.'}
+    resolution: {type: int, nullable: true, description: "Optional input resolution forwarded to the RF-DETR constructor. ``None`` keeps the variant's default (RF-DETR enforces its own divisibility constraints). RF-DETR accepts any resolution divisible by the patch size (14) and interpolates positional encodings, so a higher value (e.g. 640 / 728) can be tried for small-object recall."}
+    tiling: {type: str, default: tiled, description: "``\"tiled\"`` (default) splits each frame into overlapping full-width row-strips (``tile_rows`` high) at ``row_starts``, runs the model per tile, offsets boxes back to frame coordinates, and merges them with NMS at ``nms_iou`` — reproducing the tiled evaluation protocol for tall/narrow lane crops. ``\"whole\"`` runs the model once on the full frame (relying on RF-DETR's internal resize)."}
+    tile_rows: {type: int, default: 405, description: Row height of each tile in ``"tiled"`` mode (default 405).}
+    row_starts:
+      type: int
+      list: true
+      default: [0, 291, 582]
+      description: Top-row offsets of the tiles in ``"tiled"`` mode (default ``(0, 291, 582)`` = three overlapping 405-row tiles over a 987-row lane crop, matching the training/eval protocol).
+    nms_iou: {type: float, default: 0.5, description: IoU threshold for merging boxes across tiles (default 0.5).}
+    jpeg_roundtrip: {type: bool, default: false, description: 'Route each model input (every tile in ``"tiled"`` mode, the frame in ``"whole"`` mode) through an in-memory JPEG encode/decode at ``jpeg_quality`` before prediction. Lossy on purpose: evaluation harnesses that persist model inputs as ``.jpg`` files make the compression part of the score definition, and this reproduces their scores exactly.'}
+    jpeg_quality: {type: int, default: 95, description: 'JPEG quality for ``jpeg_roundtrip`` (default 95, Pillow defaults otherwise — pin Pillow for byte-exact reproduction).'}
+    class_filter: {type: int, nullable: true, description: 'Keep only detections with this ``class_id`` (dropped before NMS, rasterization, and scoring), matching harnesses that score a single foreground class.'}
+    score_reduction: {type: str, default: max_conf, description: '``"max_conf"`` (default): ``anomaly_score`` = max box confidence. ``"top_frac_mean"``: mean of the top ``top_frac`` fraction of the rasterized score map (integer-floor top-k), comparable to dense models scored the same way.'}
+    top_frac: {type: float, default: 0.001, description: Fraction for ``"top_frac_mean"`` (default 0.001).}
+    checkpoint_loader: {type: str, default: constructor, description: "Where the model *configuration* comes from when loading a fine-tuned checkpoint — the same checkpoint can yield materially different scores between the two loaders. ``\"constructor\"`` (default): build the configured variant at ``resolution`` (or the class default) and load the checkpoint's weights into it. ``\"from_checkpoint\"``: delegate to ``rfdetr.RFDETR.from_checkpoint`` — class and configuration come from the checkpoint, falling back to **class defaults for fields the checkpoint does not carry, including resolution** (fine-tuned checkpoints do not necessarily record their training resolution). Use this to reproduce harnesses that load checkpoints the same way; ``resolution`` (if set) is forwarded as an explicit override, and ``variant`` must match the class resolved from the checkpoint."}
 - class_name: cuvis_ai_rfdetr.node.rfdetr_segmenter.RFDETRSegmenter
   category: model
   tags: [anomaly, detection, image, inference, rgb, segmentation, torch]
@@ -69,6 +88,32 @@ capabilities:
       optional: false
       description: "Image-level score [B]: max instance confidence (default), or the mean of the top-fraction pixels of the score map when score_reduction='top_frac_mean' (0.0 when empty)."
   doc_summary: Single-frame instance segmentation using the official Roboflow RF-DETR-Seg.
+  hparams:
+    checkpoint_path: {type: str, nullable: true}
+    variant: {type: str, default: medium}
+    threshold: {type: float, default: 0.5}
+    resolution: {type: int, nullable: true}
+    tiling: {type: str, default: tiled}
+    tile_rows: {type: int, default: 405}
+    row_starts:
+      type: int
+      list: true
+      default: [0, 291, 582]
+    nms_iou: {type: float, default: 0.5}
+    jpeg_roundtrip: {type: bool, default: false}
+    jpeg_quality: {type: int, default: 95}
+    class_filter: {type: int, nullable: true}
+    score_reduction: {type: str, default: max_conf}
+    top_frac: {type: float, default: 0.001}
+    checkpoint_loader: {type: str, default: constructor}
+    fast_paste: {type: bool, default: true}
+    precision: {type: str, default: fp32}
+    jit_trace: {type: bool, default: false}
+    gpu_input: {type: bool, default: false}
+    backend: {type: str, default: torch}
+    engine_dir: {type: str, nullable: true}
+    checkpoint_node: {type: str, default: RFDETR}
+    checkpoint_stream: {type: str, default: auto}
 - class_name: cuvis_ai_rfdetr.node.rfdetr_trainable.RFDETRTrainable
   category: model
   tags: [bbox, detection, differentiable, image, rgb, segmentation, torch, training]
@@ -106,6 +151,28 @@ capabilities:
       optional: true
       description: Raw outputs of the EMA weights at val/test (only with ema_decay set and after the first EMA update).
   doc_summary: RF-DETR (LW-DETR) as a *trainable* cuvis-ai node.
+  hparams:
+    dataset_dir: {type: str, required: true}
+    checkpoint_path: {type: str, nullable: true}
+    variant: {type: str, default: medium}
+    segmentation: {type: bool, default: false}
+    resolution: {type: int, nullable: true}
+    num_channels: {type: int, default: 3}
+    checkpoint_loader: {type: str, default: constructor}
+    multiclass_targets: {type: bool, default: false}
+    class_names: {type: str, list: true, nullable: true}
+    target_class_id: {type: int, default: 0}
+    jpeg_roundtrip: {type: bool, default: false}
+    jpeg_quality: {type: int, default: 95}
+    native_transforms: {type: bool, default: false}
+    aug_config: {type: json, nullable: true}
+    eval_tile_rows: {type: int, nullable: true}
+    eval_row_starts: {type: int, list: true, nullable: true}
+    ema_decay: {type: float, nullable: true}
+    ema_tau: {type: float, default: 100.0}
+    lr_encoder: {type: float, nullable: true}
+    lr_vit_layer_decay: {type: float, nullable: true}
+    lr_component_decay: {type: float, nullable: true}
 - class_name: cuvis_ai_rfdetr.node.rfdetr_loss.RFDETRCriterionLoss
   category: loss
   tags: [detection, differentiable, torch, training]
@@ -128,6 +195,12 @@ capabilities:
       optional: false
       description: Scalar weighted DETR loss.
   doc_summary: "Wraps RF-DETR's ``SetCriterion`` (Hungarian matcher + weighted DETR losses: cls / bbox / giou, plus mask CE / Dice for segmentation variants) as a cuvis-ai loss node."
+  hparams:
+    dataset_dir: {type: str, required: true}
+    variant: {type: str, default: medium}
+    segmentation: {type: bool, default: false}
+    resolution: {type: int, nullable: true}
+    class_names: {type: str, list: true, nullable: true}
 - class_name: cuvis_ai_rfdetr.node.rfdetr_map_metric.RFDETRMapMetric
   category: metric
   tags: [detection, evaluation, segmentation]
@@ -160,6 +233,13 @@ capabilities:
       optional: false
       description: Empty per batch; the mAP values are pooled over the pass.
   doc_summary: Validation COCO mAP for :class:`RFDETRTrainable`, as RF-DETR's own trainer computes it.
+  hparams:
+    dataset_dir: {type: str, default: .}
+    variant: {type: str, default: medium}
+    segmentation: {type: bool, default: false}
+    resolution: {type: int, nullable: true}
+    class_names: {type: str, list: true, nullable: true}
+    max_dets: {type: int, default: 500}
 - class_name: cuvis_ai_rfdetr.node.percentile_composite.PercentileComposite
   category: transform
   tags: [hyperspectral, image, rgb]
@@ -182,6 +262,14 @@ capabilities:
       optional: false
       description: Integer-valued float32 composite [B, H, W, 3] in [0, 255], band order = bands_nm order.
   doc_summary: Three-band false-color composite with per-band percentile stretch.
+  hparams:
+    bands_nm:
+      type: float
+      list: true
+      default: [650.0, 550.0, 450.0]
+      description: The three target wavelengths (nm), in output channel order (R, G, B of the false-color image). Each is resolved to the nearest cube channel per frame. Exactly 3 values.
+    p_low: {type: float, default: 1.0, description: 'Percentiles of the per-band stretch window (defaults 1 / 99), with ``0 <= p_low < p_high <= 100``.'}
+    p_high: {type: float, default: 99.0, description: 'Percentiles of the per-band stretch window (defaults 1 / 99), with ``0 <= p_low < p_high <= 100``.'}
 - class_name: cuvis_ai_rfdetr.node.scalar_minmax_bandslice.ScalarMinMaxBandSlice
   category: transform
   tags: [hyperspectral, preprocessing]
@@ -204,6 +292,13 @@ capabilities:
       optional: false
       description: 3-band scalar-min-max composite [B,H,W,3] in [0,1], band order = bands_nm.
   doc_summary: Whole-cube min-max normalise, then slice the 3 bands nearest ``bands_nm`` -> [B, H, W, 3].
+  hparams:
+    bands_nm:
+      type: float
+      list: true
+      default: [640.0, 550.0, 470.0]
+      description: Exactly 3 values.
+    eps: {type: float, default: 1.0e-06}
 - class_name: cuvis_ai_rfdetr.node.carl_segmenter.CarlSegmenter
   category: model
   tags: [hyperspectral, inference, segmentation, torch]
@@ -231,6 +326,16 @@ capabilities:
       optional: false
       description: Argmax class map [B, H, W] (class ids of the checkpoint).
   doc_summary: CARL hyperspectral semantic segmentation -> per-pixel score map of one class.
+  hparams:
+    checkpoint_path: {type: str, required: true}
+    config_path: {type: str, required: true}
+    carl_repo: {type: str, required: true}
+    image_size: {type: int, default: 384}
+    score_class: {type: int, default: 1}
+    precision: {type: str, default: bf16}
+    band_step: {type: int, default: 1}
+    compile: {type: bool, default: false}
+    compile_cache_dir: {type: str, nullable: true}
 - class_name: cuvis_ai_rfdetr.node.sam_shell_gate.SamShellGate
   category: transform
   tags: [hyperspectral, segmentation, torch]
@@ -253,3 +358,7 @@ capabilities:
       optional: false
       description: 'Gated score map [B, H, W, 1]: input where angle<=T, else 0.'
   doc_summary: Keep score-map pixels only where the spectral angle to the reference is <= threshold_deg.
+  hparams:
+    reference: {type: float, list: true, required: true}
+    threshold_deg: {type: float, required: true}
+    eps: {type: float, default: 1.0e-12}

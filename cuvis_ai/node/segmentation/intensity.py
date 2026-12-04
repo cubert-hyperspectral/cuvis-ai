@@ -48,6 +48,10 @@ class IntensityThresholdSegmenter(Node):
 
     _VALID_REDUCTIONS = ("mean", "max", "band")
 
+    # reduction: enforced by `if reduction not in self._VALID_REDUCTIONS: raise
+    # ValueError(...)` below.
+    HPARAM_SPECS = {"reduction": {"choices": list(_VALID_REDUCTIONS)}}
+
     INPUT_SPECS = {
         "cube": PortSpec(
             dtype=torch.float32,

@@ -105,3 +105,10 @@ def test_missing_truetype_font_falls_back_to_default(monkeypatch: pytest.MonkeyP
     out = node.forward(frame=_frame())["frame"]
     assert out.shape == (B, H, W, 3)
     assert not torch.allclose(out, _frame())
+
+
+@pytest.mark.parametrize("font_size", [0, -1])
+def test_font_size_below_one_is_refused(font_size: int):
+    """The node refuses the size before any font is loaded; PIL's default font takes any size."""
+    with pytest.raises(ValueError, match="font_size"):
+        TitleOverlay(font_size=font_size)

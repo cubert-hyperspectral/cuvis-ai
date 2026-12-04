@@ -81,3 +81,17 @@ def test_missing_truetype_font_falls_back_to_default(monkeypatch: pytest.MonkeyP
 def test_empty_entries_rejected():
     with pytest.raises(ValueError, match="entries"):
         LegendStrip(entries=[])
+
+
+@pytest.mark.parametrize("n_columns", [0, -1])
+def test_n_columns_below_one_is_refused(n_columns: int):
+    """Zero columns divided by zero in the layout and a negative count gave a negative height."""
+    with pytest.raises(ValueError, match="n_columns"):
+        LegendStrip(entries=ENTRIES, n_columns=n_columns)
+
+
+@pytest.mark.parametrize("font_size", [0, -1])
+def test_font_size_below_one_is_refused(font_size: int):
+    """The node refuses the size before any font is loaded; PIL's default font takes any size."""
+    with pytest.raises(ValueError, match="font_size"):
+        LegendStrip(entries=ENTRIES, font_size=font_size)

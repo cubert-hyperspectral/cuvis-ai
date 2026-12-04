@@ -55,6 +55,9 @@ class PngWriter(Node):
 
     OUTPUT_SPECS: dict[str, PortSpec] = {}  # sink node
 
+    # compression_level: enforced by `if not 0 <= compression_level <= 9` below.
+    HPARAM_SPECS = {"compression_level": {"min": 0, "max": 9}}
+
     def __init__(self, output_path: str, compression_level: int = 6, **kwargs: Any) -> None:
         if not 0 <= compression_level <= 9:
             raise ValueError("compression_level must be in [0, 9]")

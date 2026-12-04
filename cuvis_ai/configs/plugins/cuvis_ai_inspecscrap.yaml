@@ -34,6 +34,7 @@ capabilities:
       optional: false
       description: Wavelengths [C] in nm as numpy int32 (channel-selector parity)
   doc_summary: Adapt ``tiff_paired`` batch keys to the dtypes the channel selectors expect.
+  hparams: {}
 - class_name: cuvis_ai_inspecscrap.node.legend.LegendStripNode
   category: transform
   tags: [video]
@@ -56,6 +57,28 @@ capabilities:
       optional: false
       description: Frame with legend strip appended [B, H+legend_h, W, 3] in [0, 1]
   doc_summary: Append a horizontal class-colour legend strip below the input frame.
+  hparams:
+    labelmap_path: {type: str, required: true}
+    n_columns: {type: int, default: 6}
+    tile_height_px: {type: int, default: 22}
+    swatch_width_px: {type: int, default: 28}
+    text_padding_px: {type: int, default: 6}
+    background_color:
+      type: float
+      list: true
+      default: [0.08, 0.08, 0.08]
+      description: Exactly 3 values.
+    text_color:
+      type: int
+      list: true
+      default: [240, 240, 240]
+      description: Exactly 3 values.
+    dim_text_color:
+      type: int
+      list: true
+      default: [110, 110, 110]
+      description: Exactly 3 values.
+    font_size: {type: int, default: 12}
 - class_name: cuvis_ai_inspecscrap.node.labels.RgbLabelToClassIndex
   category: transform
   tags: [classification, mask, preprocessing]
@@ -73,6 +96,12 @@ capabilities:
       optional: false
       description: Per-pixel class index [B, H, W]; background/unknown = ignore_index
   doc_summary: Map a colorized RGB label map to integer paper-class targets (fail-closed).
+  hparams:
+    labelmap_path: {type: str, required: true}
+    source_to_class: {type: json, nullable: true}
+    paper_classes: {type: str, list: true, nullable: true}
+    ignore_colors: {type: json, nullable: true}
+    ignore_index: {type: int, default: -100}
 - class_name: cuvis_ai_inspecscrap.node.patch_sampler.PatchSampler
   category: transform
   tags: [hyperspectral, preprocessing, stochastic]
@@ -100,6 +129,13 @@ capabilities:
       optional: false
       description: Center-pixel class labels [N]
   doc_summary: Extract labeled center-pixel patches from a cube + integer target map.
+  hparams:
+    patch_size: {type: int, default: 7}
+    samples_per_frame: {type: int, default: 256}
+    class_balanced: {type: bool, default: true}
+    ignore_index: {type: int, default: -100}
+    mode: {type: str, default: train}
+    max_per_frame: {type: int, nullable: true}
 - class_name: cuvis_ai_inspecscrap.node.losses.WeightedCrossEntropyLoss
   category: loss
   tags: [classification, differentiable, torch, training]
@@ -127,6 +163,12 @@ capabilities:
       optional: false
       description: Scalar weighted CE loss
   doc_summary: Class-weighted multi-class cross-entropy over flattened logits + integer targets.
+  hparams:
+    num_classes: {type: int, required: true}
+    class_weights: {type: float, list: true, nullable: true}
+    weight: {type: float, default: 1.0}
+    ignore_index: {type: int, default: -100}
+    label_smoothing: {type: float, default: 0.0}
 - class_name: cuvis_ai_inspecscrap.node.losses.InverseFrequencyClassWeights
   category: transform
   tags: [classification, torch, training]
@@ -144,6 +186,9 @@ capabilities:
       optional: false
       description: Inverse-frequency class weights [num_classes], fitted in Phase 1
   doc_summary: Entry node that fits inverse-frequency class weights from the training-label distribution.
+  hparams:
+    num_classes: {type: int, required: true}
+    ignore_index: {type: int, default: -100}
 - class_name: cuvis_ai_inspecscrap.node.metrics.MulticlassSegmentationMetrics
   category: metric
   tags: [classification, evaluation]
@@ -171,6 +216,10 @@ capabilities:
       optional: false
       description: List of Metric objects
   doc_summary: Pixel accuracy + macro precision/recall/F1 + per-class recall from logits or predictions.
+  hparams:
+    num_classes: {type: int, required: true}
+    ignore_index: {type: int, default: -100}
+    class_names: {type: str, list: true, nullable: true}
 - class_name: cuvis_ai_inspecscrap.node.class_map_accumulator.ClassMapAccumulator
   category: sink
   tags: [classification, mask, postprocessing]
@@ -207,6 +256,8 @@ capabilities:
       optional: false
       description: Source frame width per patch [N]
   doc_summary: Scatter chunked patch predictions back into per-frame ``[H, W]`` class maps (sink).
+  hparams:
+    background_value: {type: int, default: -1}
 - class_name: cuvis_ai_inspecscrap.node.montage_sink.MontageColumnSink
   category: sink
   tags: [image, postprocessing, rgb]
@@ -228,6 +279,16 @@ capabilities:
       optional: true
       description: Optional colourised label map per panel [B, H, W, 3]; drives legend counts
   doc_summary: Stitch captioned montage columns into one side-by-side image with a legend (sink).
+  hparams:
+    labelmap_path: {type: str, required: true}
+    gap: {type: int, default: 8}
+    bg_color:
+      type: float
+      list: true
+      default: [1.0, 1.0, 1.0]
+      description: Exactly 3 values.
+    align: {type: str, default: center}
+    legend_n_columns: {type: int, default: 7}
 - class_name: cuvis_ai_inspecscrap.node.deciders.BlobMajorityVote
   category: transform
   tags: [classification, mask, postprocessing]
@@ -255,6 +316,10 @@ capabilities:
       optional: false
       description: Object-voted predictions [B,H,W]
   doc_summary: Relabel each object (instance / connected component) to its majority predicted class.
+  hparams:
+    num_classes: {type: int, nullable: true}
+    ignore_instance: {type: int, default: 0}
+    connectivity: {type: int, default: 2}
 - class_name: cuvis_ai_inspecscrap.node.classification.mlp.SpectralMLPClassifier
   category: model
   tags: [classification, hyperspectral, learnable, torch]
@@ -272,6 +337,12 @@ capabilities:
       optional: false
       description: Per-patch class logits [N, num_classes]
   doc_summary: Three-layer per-pixel spectral MLP over the patch center pixel.
+  hparams:
+    in_channels: {type: int, required: true}
+    num_classes: {type: int, required: true}
+    hidden1: {type: int, default: 256}
+    hidden2: {type: int, default: 128}
+    dropout: {type: float, default: 0.0}
 - class_name: cuvis_ai_inspecscrap.node.classification.cnn2d.SpatialSpectralCNN2D
   category: model
   tags: [classification, hyperspectral, learnable, torch]
@@ -289,6 +360,14 @@ capabilities:
       optional: false
       description: Per-patch class logits [N, num_classes]
   doc_summary: Spatial-spectral 2D-CNN over a patch (bands as input channels).
+  hparams:
+    in_channels: {type: int, required: true}
+    num_classes: {type: int, required: true}
+    channels:
+      type: int
+      list: true
+      default: [32, 64, 128]
+      description: Exactly 3 values.
 - class_name: cuvis_ai_inspecscrap.node.classification.cnn3d.SpectralSpatialCNN3D
   category: model
   tags: [classification, hyperspectral, learnable, torch]
@@ -306,6 +385,21 @@ capabilities:
       optional: false
       description: Per-patch class logits [N, num_classes]
   doc_summary: Spectral-spatial 3D-CNN over a patch, classifying the center pixel.
+  hparams:
+    in_channels: {type: int, required: true}
+    num_classes: {type: int, required: true}
+    conv3d_channels:
+      type: int
+      list: true
+      default: [8, 16, 32]
+      description: Exactly 3 values.
+    conv2d_channels: {type: int, default: 64}
+    spectral_keep: {type: int, default: 4}
+    hidden:
+      type: int
+      list: true
+      default: [256, 128]
+      description: Exactly 2 values.
 - class_name: cuvis_ai_inspecscrap.data.metal_scrap_datamodule.MetalScrapDataModule
   kind: data_module
   data_module_name: metal_scrap

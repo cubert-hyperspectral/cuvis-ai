@@ -1113,6 +1113,9 @@ class MaskOverlayNode(Node):
         ),
     }
 
+    # overlay_color: each channel is enforced by `_unit_rgb`.
+    HPARAM_SPECS = {"overlay_color": {"min": 0.0, "max": 1.0}}
+
     def __init__(
         self,
         alpha: float = 0.4,
@@ -1197,6 +1200,15 @@ class DecisionOutcomeOverlay(Node):
             shape=(-1, -1, -1, 3),
             description="RGB frames [B, H, W, 3] in [0, 1] with the outcome colours blended in",
         ),
+    }
+
+    # alpha: enforced by `if not 0.0 <= float(alpha) <= 1.0: raise ValueError(...)` below.
+    # The three colours: each channel is enforced by `_unit_rgb`.
+    HPARAM_SPECS = {
+        "alpha": {"min": 0.0, "max": 1.0},
+        "hit_color": {"min": 0.0, "max": 1.0},
+        "false_alarm_color": {"min": 0.0, "max": 1.0},
+        "miss_color": {"min": 0.0, "max": 1.0},
     }
 
     def __init__(
@@ -1730,6 +1742,10 @@ class ChannelWeightsViz(ImageArtifactVizBase):
             optional=True,
         ),
     }
+
+    # max_samples is forwarded to ImageArtifactVizBase but never read by this class: the
+    # weights are per model, not per sample, so there is nothing to subsample.
+    HPARAM_EXCLUDE = ("max_samples",)
 
     def __init__(
         self,

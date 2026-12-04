@@ -106,6 +106,10 @@ class GaussianMixtureClusterer(_StatisticalFitNode):
         ),
     }
 
+    # covariance_type: enforced by `if self.covariance_type != "full": raise
+    # ValueError(...)` below (single-value choice set).
+    HPARAM_SPECS = {"covariance_type": {"choices": ["full"]}}
+
     def __init__(
         self,
         n_components: int = 3,

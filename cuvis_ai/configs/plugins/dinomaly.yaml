@@ -38,6 +38,23 @@ capabilities:
       optional: true
       description: Scalar Dinomaly training loss (train/val/test stages)
   doc_summary: Pixel-level anomaly detection using Anomalib's ``DinomalyModel``.
+  hparams:
+    encoder_name: {type: str, default: dinov2reg_vit_base_14}
+    bottleneck_dropout: {type: float, default: 0.2}
+    decoder_depth: {type: int, default: 8}
+    target_layers: {type: int, list: true, nullable: true}
+    fuse_layer_encoder: {type: json, nullable: true}
+    fuse_layer_decoder: {type: json, nullable: true}
+    remove_class_token: {type: bool, default: false}
+    image_size: {type: json, default: 448}
+    crop_size: {type: json, default: 392}
+    use_center_crop: {type: bool, default: true}
+    align_map_to_input: {type: bool, default: true}
+    input_channels: {type: int, default: 3}
+    fast_inference: {type: bool, default: false}
+    use_tf32: {type: bool, nullable: true}
+    autocast_dtype: {type: json, nullable: true}
+    compile_mode: {type: str, nullable: true}
 - class_name: cuvis_ai_dinomaly.node.dinomaly_train_loss_bridge.DinomalyTrainLossBridge
   category: loss
   tags: [differentiable, torch, training]
@@ -55,6 +72,8 @@ capabilities:
       optional: false
       description: Weighted loss for backprop
   doc_summary: Passes through the scalar reconstruction loss from :class:`DinomalyDetector`.
+  hparams:
+    weight: {type: float, default: 1.0}
 - class_name: cuvis_ai_dinomaly.node.auroc_metrics.AnomalyAUROCMetrics
   category: metric
   tags: [anomaly, evaluation]
@@ -82,6 +101,9 @@ capabilities:
       optional: false
       description: List of Metric objects (running AUROC)
   doc_summary: Streaming pixel/image AUROC via torchmetrics (val/test only).
+  hparams:
+    thresholds: {type: int, default: 200, description: Histogram bins of the binned ``BinaryAUROC`` (>= 2). Per-epoch state is O(thresholds) regardless of the frame size.}
+    pixel_stride: {type: int, default: 1, description: Subsampling step applied to H and W of the *pixel-level* pair before flattening (>= 1; 1 = no subsampling). The image-level pair is unaffected.}
 - class_name: cuvis_ai_dinomaly.node.per_class_auroc.PerClassAnomalyAUROC
   category: metric
   tags: [anomaly, evaluation]
@@ -109,6 +131,10 @@ capabilities:
       optional: false
       description: List of Metric objects (running per-class AUROC)
   doc_summary: Streaming one-vs-background pixel AUROC per class (val/test only).
+  hparams:
+    class_names: {type: json, required: true}
+    background_id: {type: int, default: 0}
+    thresholds: {type: int, default: 200}
 - class_name: cuvis_ai_dinomaly.node.val_anomaly_mean.ValNormalAnomalyMean
   category: metric
   tags: [anomaly, evaluation]
@@ -126,6 +152,7 @@ capabilities:
       optional: false
       description: List of Metric objects (running mean_anomaly_normal)
   doc_summary: Running mean of the image-level ``anomaly_score`` per ``(stage, epoch)``.
+  hparams: {}
 weights:
 - name: dinov2_vitb14_reg4
   display_name: DINOv2 ViT-B/14 (reg4)

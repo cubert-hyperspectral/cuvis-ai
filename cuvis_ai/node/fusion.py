@@ -87,6 +87,12 @@ class ScoreMapFusion(Node):
         ),
     }
 
+    # mode: enforced by `if mode not in _SCORE_MODES: raise ValueError(...)` below. Which
+    # modes take `weights` and `beta` is a rule across parameters and has no entry.
+    # weights: a bound on a list holds for each item; enforced by
+    # `any(float(x) < 0.0 for x in weights)` below. The positive sum has no entry.
+    HPARAM_SPECS = {"mode": {"choices": list(_SCORE_MODES)}, "weights": {"min": 0.0}}
+
     def __init__(
         self,
         mode: str = "mean",
@@ -205,6 +211,9 @@ class DecisionFusion(Node):
             description="Fused mask [B, H, W, C] per ``mode``.",
         ),
     }
+
+    # mode: enforced by `if mode not in _DECISION_MODES: raise ValueError(...)` below.
+    HPARAM_SPECS = {"mode": {"choices": list(_DECISION_MODES)}}
 
     def __init__(self, mode: str = "any", **kwargs: Any) -> None:
         """Create a mask fusion node.

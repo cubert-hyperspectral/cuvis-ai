@@ -99,6 +99,20 @@ class FrameScoreGate(Node):
         ),
     }
 
+    # mode: enforced by `if mode not in _MODES: raise ValueError(...)` below.
+    # smooth_k: enforced by `if ... not isinstance(smooth_k, int) or smooth_k < 1: raise
+    # ValueError(...)` below.
+    # core_ratio: enforced by the `>= 1.0` half of `if ... not core_ratio >= 1.0: raise
+    # ValueError(...)` below; the companion check tying it to `cutoff` is conditional.
+    # topk_frac: enforced by the inclusive upper half of `check_topk_frac`'s `0.0 < value
+    # <= 1.0` (cuvis_ai_core.node.metric_utils); the lower bound is exclusive.
+    HPARAM_SPECS = {
+        "mode": {"choices": list(_MODES)},
+        "smooth_k": {"min": 1},
+        "core_ratio": {"min": 1.0},
+        "topk_frac": {"max": 1.0},
+    }
+
     def __init__(
         self,
         threshold: float,

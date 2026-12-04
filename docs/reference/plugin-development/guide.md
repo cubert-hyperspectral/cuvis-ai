@@ -67,8 +67,73 @@ capabilities:
 ```
 
 Each `capabilities` entry needs at least `class_name` (a fully-qualified path); it may also carry
-palette metadata (`category`, `tags`, `icon_svg`, `input_specs`, `output_specs`, `doc_summary`).
-See [Plugin System Overview](overview.md).
+palette metadata (`category`, `tags`, `icon_svg`, `input_specs`, `output_specs`, `doc_summary`,
+`hparams`). See [Plugin System Overview](overview.md).
+
+## Hyperparameter specs (`hparams`)
+
+The palette metadata of an entry is written by a tool, not by hand. cuvis-ai-core's
+`scripts.emit_metadata` imports each node class a manifest names and writes the entry from it,
+including `hparams`: one hyperparameter spec per constructor parameter, in signature order.
+
+```yaml
+capabilities:
+  - class_name: my_plugin.node.custom_node.CustomNode
+    hparams:
+      threshold: {type: float, default: 0.5, min: 0.0, max: 1.0, description: Score cutoff.}
+      mode: {type: enum, default: fast, choices: [fast, exact]}
+      labels: {type: int, list: true, nullable: true}
+```
+
+What the tool reads from the class:
+
+- The type comes from the annotation: `int`, `float`, `bool`, `str`, a `Literal[...]` or an `Enum` (type `enum` with its values as choices), a list, sequence or tuple of one of those (`list: true`). Anything else that JSON can carry is type `json`.
+- The default comes from the signature. A hyperparameter without one is `required`; a default of `None` makes it `nullable`, and such a spec carries no `default` key (`labels` above): its default is `None`.
+- The description is the first paragraph of the hyperparameter's entry in the docstring of the class or of `__init__` (numpy `Parameters` or Google `Args:`).
+- Hyperparameters of a base class are included while the subclass passes `**kwargs` on, except the ones the subclass sets itself in its `super().__init__(...)` call.
+
+Two class attributes steer the result where the signature cannot:
+
+```python
+class CustomNode(Node):
+    # Never offered: the constructor accepts it through **kwargs but this class ignores it.
+    HPARAM_EXCLUDE = ("legacy_scale",)
+    # Per hyperparameter: description, min, max, choices. Choices turn a str, int or float
+    # hyperparameter into an enum.
+    HPARAM_SPECS = {
+        "threshold": {"min": 0.0, "max": 1.0},
+        "kernel": {"choices": ["linear", "rbf"]},
+    }
+```
+
+State a range or a set of choices only where building the node refuses a value outside it, and
+state every one. Two tests hold that for the built-in nodes
+(`tests/plugins/test_builtin_manifest_sync.py`). One builds each node on its declared bounds and
+choices and expects the next value out to be refused. The other sets each hyperparameter to a few
+values its spec admits (0, -1, 1.5, an unknown word) and expects the node to build. A bound on a
+list hyperparameter holds for each item, and both tests move one item of the list. Bounds are
+inclusive, so a check such as `0 < x` on a float has no entry; such a hyperparameter, like one bound
+to another hyperparameter or to a format, gets a row with the reason in that test's
+`REFUSED_WITHIN_SPEC` table. Keep one text per hyperparameter: an `HPARAM_SPECS` description wins
+over the docstring entry.
+`HPARAM_EXCLUDE` cannot name a hyperparameter without a default, since nobody could pass it then.
+
+Regenerate a manifest after the node classes changed:
+
+```bash
+# this repository's own manifests, from the checkout (the tool writes YAML with ruamel.yaml,
+# which cuvis-ai-core lists in its dev extra only)
+uv run --with ruamel.yaml python -m scripts.emit_metadata --strict --manifest cuvis_ai/configs/plugins/cuvis_ai_builtin.yaml
+
+# an external plugin: installs the plugin at its pinned tag in a scratch environment first
+uv run python -m scripts.regenerate_plugin_manifests --plugin sam3
+```
+
+`--strict` fails on a class that does not import and on a hyperparameter that cannot be described.
+With `--check` nothing is written and a difference fails the run; CI does that for every plugin
+manifest whose repository is public (`.github/workflows/weights_compat.yml`). The specs of an
+external plugin are what its code at the pinned tag gives. A wrong description or range is
+corrected in the plugin and arrives with its next release, not by editing the manifest.
 
 ## Optional heavy dependencies
 
