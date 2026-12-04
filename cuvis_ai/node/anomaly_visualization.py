@@ -56,12 +56,18 @@ class ImageArtifactVizBase(Node):
     # stages only; inference pipelines prune them.
     EXECUTION_STAGES = {ExecutionStage.TRAIN, ExecutionStage.VAL, ExecutionStage.TEST}
 
+    # log_every_n_batches: enforced by `if int(log_every_n_batches) < 1` below; it is the
+    # modulus in `_should_log`.
+    HPARAM_SPECS = {"log_every_n_batches": {"min": 1}}
+
     def __init__(
         self,
         max_samples: int = 4,
         log_every_n_batches: int = 1,
         **kwargs,
     ) -> None:
+        if int(log_every_n_batches) < 1:
+            raise ValueError(f"log_every_n_batches must be >= 1; got {log_every_n_batches}")
         self.max_samples = max_samples
         self.log_every_n_batches = log_every_n_batches
         self._batch_counter = 0
@@ -1113,6 +1119,9 @@ class MaskOverlayNode(Node):
         ),
     }
 
+    # overlay_color: each channel is enforced by `_unit_rgb`.
+    HPARAM_SPECS = {"overlay_color": {"min": 0.0, "max": 1.0}}
+
     def __init__(
         self,
         alpha: float = 0.4,
@@ -1200,7 +1209,13 @@ class DecisionOutcomeOverlay(Node):
     }
 
     # alpha: enforced by `if not 0.0 <= float(alpha) <= 1.0: raise ValueError(...)` below.
-    HPARAM_SPECS = {"alpha": {"min": 0.0, "max": 1.0}}
+    # The three colours: each channel is enforced by `_unit_rgb`.
+    HPARAM_SPECS = {
+        "alpha": {"min": 0.0, "max": 1.0},
+        "hit_color": {"min": 0.0, "max": 1.0},
+        "false_alarm_color": {"min": 0.0, "max": 1.0},
+        "miss_color": {"min": 0.0, "max": 1.0},
+    }
 
     def __init__(
         self,

@@ -232,14 +232,14 @@ def test_two_stage_binary_decider_quantile_range_matches_constructor_check():
 
 
 def test_two_stage_binary_decider_top_k_fraction_range_matches_constructor_check():
-    """``top_k_fraction``'s (0, 1] bound in ``HPARAM_SPECS`` matches the constructor's own check.
+    """``top_k_fraction``'s upper bound in ``HPARAM_SPECS`` matches the constructor's own check.
 
-    The constructor raises outside ``(0.0, 1.0]`` (``if not 0.0 < top_k_fraction <= 1.0``); the
-    lower bound is open in the code, so the schema's inclusive ``min`` cannot state ``0.0``
-    itself (that would accept the refused value) and instead names the smallest value the schema
-    can carry above it. The exact code line is quoted above for a reviewer to compare.
+    The constructor raises outside ``(0.0, 1.0]`` (``if not 0.0 < top_k_fraction <= 1.0``). The
+    lower bound is open in the code and a ``min`` in a spec is inclusive, so ``0.0`` cannot be
+    one (it would admit the refused value): the spec carries ``max`` only.
     """
     spec = derive_hparam_specs(TwoStageBinaryDecider).specs["top_k_fraction"]
+    assert spec.min is None
     assert spec.max == 1.0
     with pytest.raises(ValueError, match="top_k_fraction"):
         TwoStageBinaryDecider(top_k_fraction=0.0)

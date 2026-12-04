@@ -293,7 +293,8 @@ REQUIRED_VALUES: dict[str, dict[str, object]] = {
 # A declared choice or bound that the constructor takes only together with another
 # parameter, keyed by (class, parameter, the choice or "min" / "max"). The spec says which
 # values a parameter knows; which combinations make sense is a rule across parameters that
-# no spec carries, so the tests below pass the companion along.
+# no spec carries, so the tests below pass the companion along. A row for a bound on a
+# list may also give the list itself, whose middle item the bound test then moves.
 _FUSION = "cuvis_ai.node.fusion.ScoreMapFusion"
 _PERCENTILE = "cuvis_ai.node.normalization.PercentileNormalizer"
 _POOLED = {"norm_mode": "statistical", "statistical_fit": "pooled"}
@@ -301,6 +302,17 @@ _OBJECT_MASK = "cuvis_ai.node.spectral_angle_mapper.SpectralObjectMask"
 COMPANION_VALUES: dict[tuple[str, str, object], dict[str, object]] = {
     (_FUSION, "mode", "wmean"): {"weights": [0.5, 0.5]},
     (_FUSION, "mode", "softmin"): {"beta": 1.0},
+    (_FUSION, "weights", "min"): {"mode": "wmean", "weights": [0.5, 0.5]},
+    ("cuvis_ai.node.channel_selector.SoftChannelSelector", "input_channels", "min"): {
+        "n_select": 0
+    },
+    ("cuvis_ai.node.channel_mixer.LearnableChannelMixer", "reduction_scheme", "min"): {
+        "reduction_scheme": [4, 2, 4]
+    },
+    ("cuvis_ai.node.pretreatments.savitzky_golay.SavitzkyGolay", "window_length", "min"): {
+        "polyorder": 0
+    },
+    ("cuvis_ai.node.blob_detector.BlobDetector", "max_area", "min"): {"min_area": 1},
     ("cuvis_ai.node.pretreatments.standardize.Standardize", "stats", "given"): {
         "mean": [0.0],
         "std": [1.0],
@@ -320,6 +332,7 @@ COMPANION_VALUES: dict[tuple[str, str, object], dict[str, object]] = {
 # `test_refused_within_spec_rows_still_hold` fails for a row no probe value is refused for.
 _OPEN = "an open bound: the limit itself is refused, and a bound in a spec is inclusive"
 _JOINT = "a rule across two parameters"
+_ORDER = "a rule on the order of the items of a list"
 REFUSED_WITHIN_SPEC: dict[tuple[str, str], str] = {
     ("DeepSVDDCenterTracker", "alpha"): _OPEN,
     ("DeepSVDDSoftBoundaryLoss", "nu"): _OPEN,
@@ -347,10 +360,26 @@ REFUSED_WITHIN_SPEC: dict[tuple[str, str], str] = {
     ("SpectralObjectMask", "otsu_ceiling_deg"): _JOINT,
     ("IntensityThresholdSegmenter", "low"): _JOINT,
     ("IntensityThresholdSegmenter", "high"): _JOINT,
-    ("BlobDetector", "max_area"): _JOINT,
-    ("SavitzkyGolay", "window_length"): "odd, and above polyorder",
     ("ToImage", "filename_pattern"): "a format: the name needs an image extension",
+    ("LearnableChannelMixer", "reduction_scheme"): _JOINT,
+    ("ScoreMapFusion", "weights"): _JOINT,
+    ("Standardize", "mean"): _JOINT,
+    ("Standardize", "std"): _JOINT,
+    ("MaskComposite", "levels"): _JOINT,
+    ("FastRGBSelector", "red_range"): _ORDER,
+    ("FastRGBSelector", "green_range"): _ORDER,
+    ("FastRGBSelector", "blue_range"): _ORDER,
+    ("RangeAverageFalseRGBSelector", "red_range"): _ORDER,
+    ("RangeAverageFalseRGBSelector", "green_range"): _ORDER,
+    ("RangeAverageFalseRGBSelector", "blue_range"): _ORDER,
+    ("MultiRangeSlicer", "edges"): _ORDER,
+    ("SpectralValidity", "roi_reference_hw"): "a length: height and width, two items",
 }
+
+# What counts as a constructor refusing a value: a check of the node's own (ValueError,
+# TypeError) or torch refusing a size (RuntimeError). Any other error is a crash, and a
+# test that meets one fails with it.
+_REFUSALS = (ValueError, TypeError, RuntimeError)
 
 
 def _node_class(class_name: str) -> type:
@@ -447,7 +476,6 @@ def _bound_cases() -> list[tuple[str, str, str]]:
         (class_name, name, side)
         for class_name in _buildable_classes()
         for name, spec in _derived(class_name).specs.items()
-        if not spec.is_list
         for side in ("min", "max")
         if getattr(spec, side) is not None
     ]
@@ -461,8 +489,9 @@ def test_declared_bound_is_the_one_the_constructor_enforces(
 
     Bounds are kept by hand in ``HPARAM_SPECS``. One that is wider than the constructor's
     check lets a form offer a value the node refuses; one the constructor does not check
-    at all hides valid values for no reason. Any error counts as a refusal: a negative
-    size fails in torch, not in a check of the node's own.
+    at all hides valid values for no reason. A refusal is one of ``_REFUSALS``: a negative
+    size fails in torch, not in a check of the node's own. A bound on a list holds for each
+    item, so there the middle item is moved and the others stay as the node is built with.
     """
     spec = _derived(class_name).specs[param]
     bound = getattr(spec, side)
@@ -474,24 +503,47 @@ def test_declared_bound_is_the_one_the_constructor_enforces(
     cls = _node_class(class_name)
     kwargs = _spec_kwargs(class_name, tmp_path)
     kwargs.update(COMPANION_VALUES.get((class_name, param, side), {}))
+    if spec.is_list:
+        items = list(kwargs[param] or [on_it, on_it])
+        middle = len(items) // 2
+        on_it, past_it = (
+            [*items[:middle], value, *items[middle + 1 :]] for value in (on_it, past_it)
+        )
 
     cls(**{**kwargs, param: on_it})  # must not raise
-    with pytest.raises(Exception):  # noqa: B017, PT011 - see the docstring
+    with pytest.raises(_REFUSALS):
         cls(**{**kwargs, param: past_it})
 
 
 _UNKNOWN_WORD = "not-a-choice"
 
 
-def _admitted_probe_values(spec) -> list:
-    """A few values the spec admits that a constructor check typically refuses."""
-    if spec.type in ("int", "float") and not spec.is_list:
+def _admitted_probe_values(spec, current: object) -> list:
+    """A few values the spec admits that a constructor check typically refuses.
+
+    For a list of numbers a probe takes the place of the first or of the last item of
+    ``current``, the value the construction test passes; where that is empty, the probe
+    stands alone and as a pair.
+    """
+    if spec.type in ("int", "float"):
         probes = [0, -1] if spec.type == "int" else [0.0, -1.0, 1.5]
-        return [
+        numbers = [
             value
             for value in probes
             if (spec.min is None or value >= spec.min) and (spec.max is None or value <= spec.max)
         ]
+        if not spec.is_list:
+            return numbers
+        items = list(current or [])
+        lists: list[list] = []
+        for number in numbers:
+            shapes = (
+                ([number, *items[1:]], [*items[:-1], number])
+                if items
+                else ([number], [number, number])
+            )
+            lists.extend(shape for shape in shapes if shape not in lists)
+        return lists
     if spec.type == "str":
         return [[_UNKNOWN_WORD]] if spec.is_list else [_UNKNOWN_WORD]
     return []
@@ -508,10 +560,10 @@ def refusals_of(tmp_path_factory):
         kwargs = _spec_kwargs(class_name, scratch)
         refused: dict[str, list[str]] = {}
         for name, spec in _derived(class_name).specs.items():
-            for value in _admitted_probe_values(spec):
+            for value in _admitted_probe_values(spec, kwargs.get(name)):
                 try:
                     cls(**{**kwargs, name: value})
-                except Exception as error:  # noqa: BLE001 - every refusal is reported
+                except _REFUSALS as error:
                     refused.setdefault(name, []).append(f"{value!r}: {error}")
         return refused
 
@@ -524,9 +576,9 @@ def test_constructor_takes_what_its_specs_admit(class_name: str, refusals_of) ->
 
     Each parameter in turn is set to 0 and -1 (a number), 1.5 (a float) or an unknown word
     (a string), where its spec admits the value, with every other parameter as the
-    construction test passes it. A refusal means a bound or a choice list is missing from
-    ``HPARAM_SPECS``, or, where no spec can say the rule, a row in ``REFUSED_WITHIN_SPEC``.
-    An upper bound on an int is not probed.
+    construction test passes it; in a list of numbers one item is set that way. A refusal
+    means a bound or a choice list is missing from ``HPARAM_SPECS``, or, where no spec can
+    say the rule, a row in ``REFUSED_WITHIN_SPEC``. An upper bound on an int is not probed.
     """
     explained = {
         param

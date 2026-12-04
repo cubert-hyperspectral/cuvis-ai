@@ -107,20 +107,8 @@ def test_missing_truetype_font_falls_back_to_default(monkeypatch: pytest.MonkeyP
     assert not torch.allclose(out, _frame())
 
 
-def test_font_size_below_one_is_refused_whatever_fonts_are_installed(
-    monkeypatch: pytest.MonkeyPatch,
-):
-    """PIL's default font takes any size, so without arial.ttf only the node's own check refuses."""
-    from cuvis_ai.node import compositing
-
-    real_truetype = compositing.ImageFont.truetype
-
-    def fake_truetype(font=None, *args: object, **kwargs: object):
-        # Fail only the named-font lookup; load_default's internal call passes a buffer.
-        if isinstance(font, str):
-            raise OSError("no truetype font")
-        return real_truetype(font, *args, **kwargs)
-
-    monkeypatch.setattr(compositing.ImageFont, "truetype", fake_truetype)
+@pytest.mark.parametrize("font_size", [0, -1])
+def test_font_size_below_one_is_refused(font_size: int):
+    """The node refuses the size before any font is loaded; PIL's default font takes any size."""
     with pytest.raises(ValueError, match="font_size"):
-        TitleOverlay(font_size=0)
+        TitleOverlay(font_size=font_size)

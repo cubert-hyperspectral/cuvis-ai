@@ -1157,6 +1157,10 @@ class MaskComposite(Node):
         ),
     }
 
+    # labels, levels: a bound on a list holds for each item; enforced by the two `any(...)`
+    # checks below. That both lists have one entry per mask is a rule across parameters.
+    HPARAM_SPECS = {"labels": {"min": 1}, "levels": {"min": 0.0}}
+
     def __init__(
         self, labels: list[int] | None = None, levels: list[float] | None = None, **kwargs: Any
     ) -> None:

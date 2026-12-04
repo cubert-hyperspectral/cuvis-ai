@@ -4023,6 +4023,10 @@ class SoftChannelSelector(Node):
 
     TRAINABLE_BUFFERS = ("channel_logits",)
 
+    # input_channels: the size of the logits (`torch.zeros(self._n_channels)` below), which
+    # torch refuses below zero. That `n_select` may not exceed it is a rule across parameters.
+    HPARAM_SPECS = {"input_channels": {"min": 0}}
+
     def __init__(
         self,
         n_select: int,

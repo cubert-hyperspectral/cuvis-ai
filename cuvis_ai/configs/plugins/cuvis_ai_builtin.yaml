@@ -471,7 +471,7 @@ capabilities:
   hparams:
     mask_overlay_alpha: {type: float, default: 0.4, description: 'Alpha value for red mask overlay on foreground pixels (default: 0.4).'}
     max_samples: {type: int, default: 4, description: 'Maximum number of batch elements to visualize (default: 4).'}
-    log_every_n_batches: {type: int, default: 1, description: 'Log every N-th batch (default: 1).'}
+    log_every_n_batches: {type: int, default: 1, min: 1.0, description: 'Log every N-th batch (default: 1).'}
 - class_name: cuvis_ai.node.anomaly_visualization.ChannelWeightsViz
   category: visualizer
   tags: [evaluation, hyperspectral, rgb, training]
@@ -495,7 +495,7 @@ capabilities:
       description: List of Artifact objects for TensorBoard
   doc_summary: Visualize channel mixer weights as a heatmap.
   hparams:
-    log_every_n_batches: {type: int, default: 1, description: 'Log every N-th batch (default: 1).'}
+    log_every_n_batches: {type: int, default: 1, min: 1.0, description: 'Log every N-th batch (default: 1).'}
     cell_height: {type: int, default: 60, description: 'Pixel height per matrix row (default: 60).'}
     cell_width: {type: int, default: 12, description: 'Pixel width per matrix column (default: 12).'}
 - class_name: cuvis_ai.node.anomaly_visualization.ImageArtifactVizBase
@@ -511,7 +511,7 @@ capabilities:
   doc_summary: Base class for visualization nodes that produce image artifacts.
   hparams:
     max_samples: {type: int, default: 4}
-    log_every_n_batches: {type: int, default: 1}
+    log_every_n_batches: {type: int, default: 1, min: 1.0}
 - class_name: cuvis_ai.node.anomaly_visualization.MaskOverlayNode
   category: visualizer
   tags: [mask, onnx, rgb]
@@ -540,6 +540,8 @@ capabilities:
       type: float
       list: true
       default: [1.0, 0.0, 0.0]
+      min: 0.0
+      max: 1.0
       description: 'RGB overlay colour in [0, 1] (default: red ``(1, 0, 0)``).'
 - class_name: cuvis_ai.node.anomaly_visualization.DecisionOutcomeOverlay
   category: visualizer
@@ -574,16 +576,22 @@ capabilities:
       type: float
       list: true
       default: [0.0, 1.0, 0.0]
+      min: 0.0
+      max: 1.0
       description: 'RGB colours in [0, 1] (defaults: green, red, yellow, the colours of the confusion overlay the anomaly mask visualizers draw).'
     false_alarm_color:
       type: float
       list: true
       default: [1.0, 0.0, 0.0]
+      min: 0.0
+      max: 1.0
       description: 'RGB colours in [0, 1] (defaults: green, red, yellow, the colours of the confusion overlay the anomaly mask visualizers draw).'
     miss_color:
       type: float
       list: true
       default: [1.0, 1.0, 0.0]
+      min: 0.0
+      max: 1.0
       description: 'RGB colours in [0, 1] (defaults: green, red, yellow, the colours of the confusion overlay the anomaly mask visualizers draw).'
 - class_name: cuvis_ai.node.anomaly_visualization.RGBAnomalyMask
   category: visualizer
@@ -780,7 +788,7 @@ capabilities:
       choices: [xavier, kaiming, pca, zeros]
       description: "How the weights start: 'xavier' (Xavier/Glorot uniform), 'kaiming' (Kaiming/He uniform), 'pca' (from PCA components, needs the statistical initialization) or 'zeros' (weights and bias at zero)."
     eps: {type: float, default: 1.0e-06, description: 'Small constant for numerical stability (default: 1e-6)'}
-    reduction_scheme: {type: int, list: true, nullable: true, description: 'Channel counts of a gradual reduction, one layer per step: [61, 16, 8, 3] builds three layers (61 to 16, 16 to 8, 8 to 3). It has to start with input_channels and end with output_channels. None reduces in a single layer.'}
+    reduction_scheme: {type: int, list: true, nullable: true, min: 0.0, description: 'Channel counts of a gradual reduction, one layer per step: [61, 16, 8, 3] builds three layers (61 to 16, 16 to 8, 8 to 3). It has to start with input_channels and end with output_channels. None reduces in a single layer.'}
 - class_name: cuvis_ai.node.colormap.ScalarHSVColormapNode
   category: visualizer
   tags: [onnx, rgb]
@@ -1344,7 +1352,7 @@ capabilities:
   doc_summary: Soft channel selector with temperature-based Gumbel-Softmax selection.
   hparams:
     n_select: {type: int, required: true, description: Number of channels to select}
-    input_channels: {type: int, required: true, description: Number of input channels}
+    input_channels: {type: int, required: true, min: 0.0, description: Number of input channels}
     init_method:
       type: enum
       default: uniform
@@ -1978,7 +1986,7 @@ capabilities:
       default: mean
       choices: [mean, min, max, wmean, gmean, first, softmin]
       description: '``"mean"`` (arithmetic mean), ``"min"`` (AND), ``"max"`` (OR), ``"wmean"`` (weighted mean with ``weights``, normalised to sum to one), ``"gmean"`` (geometric mean of the maps floored at 0; its gradient is not finite where a map is exactly 0, so train through ``mean`` or ``softmin`` instead), ``"first"`` (per frame, the first inbound map in connection order that is not all zero; the first map when all are) or ``"softmin"`` (the soft minimum ``-(1/beta) log(sum_i w_i exp(-beta x_i))`` with the weights normalised to sum to one, equal by default: at most ``log(N) / beta`` above the minimum for equal weights, and the weighted mean as ``beta`` goes to 0).'
-    weights: {type: float, list: true, nullable: true, description: 'One non-negative weight per inbound map with a positive sum: required for ``"wmean"``, optional for ``"softmin"``, rejected for the other modes. The count is checked against the inbound maps when the node runs.'}
+    weights: {type: float, list: true, nullable: true, min: 0.0, description: 'One non-negative weight per inbound map with a positive sum: required for ``"wmean"``, optional for ``"softmin"``, rejected for the other modes. The count is checked against the inbound maps when the node runs.'}
     beta: {type: float, nullable: true, description: 'Sharpness of the soft minimum (> 0), in the units of the maps; required for ``"softmin"``, rejected for the other modes.'}
 - class_name: cuvis_ai.node.fusion.DecisionFusion
   category: transform
@@ -3278,7 +3286,7 @@ capabilities:
   hparams:
     hsi_channels: {type: int, list: true, nullable: true, description: 'Channel indices to use for false-color RGB visualization of HSI input (default: [0, 20, 40] for a simple false-color representation)'}
     max_samples: {type: int, default: 4, description: 'Maximum number of samples to log per batch (default: 4)'}
-    log_every_n_batches: {type: int, default: 1, description: 'Log images every N batches to reduce TensorBoard size (default: 1, log every batch)'}
+    log_every_n_batches: {type: int, default: 1, min: 1.0, description: 'Log images every N batches to reduce TensorBoard size (default: 1, log every batch)'}
 - class_name: cuvis_ai.node.preprocessors.BBoxRoiCropNode
   category: transform
   tags: [bbox, numpy, preprocessing]
@@ -3850,7 +3858,7 @@ capabilities:
       description: Filtered hyperspectral cube [B, H, W, C]
   doc_summary: Savitzky-Golay smoothing / derivative filter over the spectral axis.
   hparams:
-    window_length: {type: int, default: 11, description: 'Length of the filter window in bands; must be odd (default: 11).'}
+    window_length: {type: int, default: 11, min: 1.0, description: 'Length of the filter window in bands; must be odd (default: 11).'}
     polyorder: {type: int, default: 2, description: 'Order of the fitted polynomial; must be less than ``window_length`` (default: 2).'}
     deriv: {type: int, default: 0, min: 0.0, description: 'Order of the derivative to compute; ``0`` smooths (default: 0).'}
     delta: {type: float, default: 1.0, description: 'Fallback sample spacing in nm, used for ``deriv > 0`` when the ``wavelengths`` port is not connected (default: 1.0).'}
@@ -4838,7 +4846,7 @@ capabilities:
     opening_kernel: {type: int, default: 3, description: Square structuring-element side for morphological opening (speckle removal); ``0`` or ``1`` disables. Default ``3``.}
     closing_kernel: {type: int, default: 3, description: Square side for morphological closing (hole fill); ``0`` or ``1`` disables. Default ``3``.}
     min_area: {type: int, default: 5, min: 1.0, description: Drop connected components with fewer than this many pixels. Default ``5``.}
-    max_area: {type: int, nullable: true, description: Drop components larger than this many pixels (``None`` disables).}
+    max_area: {type: int, nullable: true, min: 1.0, description: Drop components larger than this many pixels (``None`` disables).}
     keep_largest: {type: int, nullable: true, min: 1.0, description: 'After area filtering, keep only the ``keep_largest`` biggest components (``None`` disables). Stabilizes the blob count across re-scans: a fixed tray of ``N`` compartments yields exactly ``N`` groups even when a scan sprouts a spurious bright fragment. No effect if fewer than ``keep_largest`` components survive the area filter.'}
     connectivity:
       type: enum
@@ -5015,8 +5023,8 @@ capabilities:
       description: 'Level map [B, H, W, 1]: 0 where no mask is set, else the largest `levels` entry among the masks set there.'
   doc_summary: Merge N boolean masks [B, H, W, C] into one label map and one level map for display.
   hparams:
-    labels: {type: int, list: true, nullable: true, description: 'One positive integer label per inbound mask, in connection order (default ``[1, 2]``). Where masks overlap the largest label wins, so give the mask that should stay visible on top (e.g. a defect on an object) the largest one.'}
-    levels: {type: float, list: true, nullable: true, description: 'One non-negative level per inbound mask, in connection order (default ``[0.5, 1.0]``); where masks overlap the largest level wins.'}
+    labels: {type: int, list: true, nullable: true, min: 1.0, description: 'One positive integer label per inbound mask, in connection order (default ``[1, 2]``). Where masks overlap the largest label wins, so give the mask that should stay visible on top (e.g. a defect on an object) the largest one.'}
+    levels: {type: float, list: true, nullable: true, min: 0.0, description: 'One non-negative level per inbound mask, in connection order (default ``[0.5, 1.0]``); where masks overlap the largest level wins.'}
 - class_name: cuvis_ai.node.mask_ops.ScoreMapSuppression
   category: transform
   tags: [anomaly, mask, onnx, torch]

@@ -156,8 +156,8 @@ class LearnableChannelMixer(Node):
     }
 
     # init_method: the chosen weight start, mirrored for the manifest form.
-    # input_channels, output_channels: a negative size fails in torch when the layers are
-    # built below; nothing checks for zero.
+    # input_channels, output_channels and each item of reduction_scheme: a negative size
+    # fails in torch when the layers are built below; nothing checks for zero.
     HPARAM_SPECS = {
         "input_channels": {"min": 0},
         "output_channels": {"min": 0},
@@ -167,10 +167,11 @@ class LearnableChannelMixer(Node):
             "statistical initialization) or 'zeros' (weights and bias at zero)."
         },
         "reduction_scheme": {
+            "min": 0,
             "description": "Channel counts of a gradual reduction, one layer per step: "
             "[61, 16, 8, 3] builds three layers (61 to 16, 16 to 8, 8 to 3). It has to "
             "start with input_channels and end with output_channels. None reduces in a "
-            "single layer."
+            "single layer.",
         },
     }
 
