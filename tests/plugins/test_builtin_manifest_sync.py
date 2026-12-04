@@ -444,12 +444,12 @@ def test_node_constructs_from_its_own_specs(class_name: str, tmp_path: Path) -> 
 
 
 def _enum_choice_cases() -> list[tuple[str, str, object]]:
-    """Every (class, parameter, choice) of a buildable built-in class."""
+    """Every (class, parameter, choice) of a buildable built-in class, lists included."""
     return [
         (class_name, name, choice)
         for class_name in _buildable_classes()
         for name, spec in _derived(class_name).specs.items()
-        if spec.type == "enum" and not spec.is_list
+        if spec.type == "enum"
         for choice in spec.choices
     ]
 
@@ -465,9 +465,45 @@ def test_node_constructs_with_every_choice_its_spec_offers(
     """
     kwargs = _spec_kwargs(class_name, tmp_path)
     kwargs.update(COMPANION_VALUES.get((class_name, param, choice), {}))
-    kwargs[param] = choice
+    kwargs[param] = [choice] if _derived(class_name).specs[param].is_list else choice
 
     _node_class(class_name)(**kwargs)  # must not raise
+
+
+def _declares_choices(node_class: type, param: str) -> bool:
+    """Whether a class of the chain keeps a choice list for ``param`` by hand."""
+    return any(
+        "choices" in vars(klass).get("HPARAM_SPECS", {}).get(param, {})
+        for klass in node_class.__mro__
+    )
+
+
+def _declared_choice_cases() -> list[tuple[str, str]]:
+    """Every (class, parameter) of a buildable built-in class with a hand-kept choice list."""
+    return [
+        (class_name, name)
+        for class_name in _buildable_classes()
+        for name, spec in _derived(class_name).specs.items()
+        if spec.type == "enum" and _declares_choices(_node_class(class_name), name)
+    ]
+
+
+@pytest.mark.parametrize(("class_name", "param"), _declared_choice_cases(), ids=_short)
+def test_declared_choices_are_the_ones_the_constructor_enforces(
+    class_name: str, param: str, tmp_path: Path
+) -> None:
+    """A choice list in ``HPARAM_SPECS`` mirrors a check: a value outside it is refused.
+
+    For a list parameter the stranger stands next to a valid item. A choice list that comes
+    from a ``Literal`` or an ``Enum`` alone is the annotation's word and not checked here.
+    """
+    spec = _derived(class_name).specs[param]
+    numbers = [choice for choice in spec.choices if isinstance(choice, (int, float))]
+    stranger = max(numbers) + 1 if len(numbers) == len(spec.choices) else _UNKNOWN_WORD
+    value = [spec.choices[0], stranger] if spec.is_list else stranger
+
+    with pytest.raises(_REFUSALS):
+        _node_class(class_name)(**{**_spec_kwargs(class_name, tmp_path), param: value})
 
 
 def _bound_cases() -> list[tuple[str, str, str]]:

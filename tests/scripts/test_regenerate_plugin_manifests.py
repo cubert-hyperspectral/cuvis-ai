@@ -95,6 +95,14 @@ def test_read_pin_leaves_out_what_no_plugin_environment_can_regenerate(tmp_path,
     assert helper.read_pin(_write(tmp_path, stem, **document)) is None
 
 
+@pytest.mark.parametrize("missing", ["tag", "repo"])
+def test_read_pin_refuses_a_release_that_is_named_by_half(tmp_path, missing):
+    """A repo without a tag (or the reverse) is a mistake, not a manifest to leave out."""
+    path = _git_manifest(tmp_path, "sam3", **{missing: None})
+    with pytest.raises(ValueError, match=f"sam3.yaml.*{missing}"):
+        helper.read_pin(path)
+
+
 def test_read_pin_takes_the_logical_name_for_a_manifest_without_a_package_name(tmp_path):
     """A git manifest may leave ``package_name`` out; the package is then called like the plugin."""
     pin = helper.read_pin(_git_manifest(tmp_path, "sam3", package_name=None))
@@ -112,7 +120,13 @@ def test_external_node_manifests_are_sorted_by_file_name(tmp_path):
 
 # Manifests the drift workflow cannot check, each with its reason. A CI runner has no access
 # to a private repository; such a manifest is regenerated and checked on a developer machine.
-_NOT_CHECKED_IN_CI = {"wafer_thickness": "the plugin repository is private"}
+_NOT_CHECKED_IN_CI = {
+    "wafer_thickness": "the plugin repository is private",
+    "patchcore": (
+        "its manifest leaves the plugin's weights block out on purpose (the rows sit in a "
+        "gated repository), and the check reports a missing block as drift"
+    ),
+}
 
 
 def test_ci_checks_every_external_node_manifest_of_the_catalog():

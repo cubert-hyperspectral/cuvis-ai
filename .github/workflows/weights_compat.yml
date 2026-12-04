@@ -7,8 +7,10 @@ name: Weights Compatibility
 # node metadata (ports, tags, icon, constructor parameters as `hparams`) and its WEIGHTS
 # tuple with the committed manifest and names the drifted field.
 #
-# The matrix names every external node manifest whose repository is public; a test keeps it
-# in step with the catalog. The job runs when a manifest changes, when the lock file moves
+# The matrix names every external node manifest whose repository is public, except patchcore:
+# its manifest leaves the plugin's weights block out on purpose, which this check reports as
+# drift. A test keeps the matrix in step with the catalog and names the two that are left
+# out. The job runs when a manifest changes, when the lock file moves
 # the core version, when the helper or this workflow changes, and on demand, which is the
 # release runbook step before a cuvis-ai tag.
 
@@ -43,7 +45,6 @@ jobs:
           - deepeiou
           - dinomaly
           - efficientad
-          - patchcore
           - rfdetr
           - rtsam2
           - sam3

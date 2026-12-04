@@ -67,12 +67,19 @@ def read_pin(manifest_path: Path) -> Pin | None:
 
     None for a manifest with a local ``path`` source, for one without a node entry, and for
     this repository's own manifests. A git manifest may leave ``package_name`` out: the
-    package is then called like the plugin.
+    package is then called like the plugin. A release that is named by half, a ``repo``
+    without a ``tag`` or the reverse, is a mistake in the manifest and raises ``ValueError``:
+    left out, it would drop from the check without a word.
     """
     document = yaml.safe_load(manifest_path.read_text(encoding="utf-8")) or {}
     if document.get("path"):
         return None  # a local source, also while the release it stands in for is still named
     repo, tag = document.get("repo"), document.get("tag")
+    if bool(repo) != bool(tag):
+        missing = "tag" if repo else "repo"
+        raise ValueError(
+            f"{manifest_path.name}: a release needs a repo and a tag; this manifest has no {missing}"
+        )
     package = document.get("package_name") or document.get("name")
     if not (package and repo and tag) or package == _OWN_PACKAGE:
         return None
@@ -182,7 +189,10 @@ def main(
     plugins: tuple[str, ...], check: bool, core: str | None, envs_dir: Path | None, python: str
 ) -> None:
     """Regenerate, or with --check verify, the external plugin manifests."""
-    known = {pin.name: pin for pin in external_node_manifests()}
+    try:
+        known = {pin.name: pin for pin in external_node_manifests()}
+    except ValueError as error:
+        raise click.ClickException(str(error)) from error
     unknown = [name for name in plugins if name not in known]
     if unknown:
         raise click.ClickException(
