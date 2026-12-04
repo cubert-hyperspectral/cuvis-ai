@@ -16,6 +16,12 @@ With ``--check`` nothing is written: the run fails when a committed manifest dif
 its plugin gives. ``.github/workflows/weights_compat.yml`` runs that for every plugin whose
 repository is public.
 
+Two manifests take more than a public clone, so a run over all of them reports them as
+failed unless they are handled. cuvis-ai-wafer-thickness is a private repository: its run
+needs access to it. The patchcore manifest leaves the plugin's weights block out on purpose
+(its header says why): ``--check`` reports that as drift, and a run without ``--check``
+writes the block, which has to come out again before the manifest is committed.
+
 What a manifest says about a parameter is what the plugin's code at the pinned tag says. A
 wrong or missing description, range or choice is corrected in the plugin and arrives with its
 next release, never by editing the manifest by hand: the check would report it as drift.
