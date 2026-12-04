@@ -33,6 +33,12 @@ BUILTIN_MANIFEST_PATH = Path("cuvis_ai/configs/plugins/cuvis_ai_builtin.yaml")
 ONNX_MANIFEST_PATH = Path("cuvis_ai/configs/plugins/cuvis_ai_onnx.yaml")
 
 
+@cache
+def _manifest(manifest_path: Path):
+    """A manifest of this repository, parsed once per test session."""
+    return load_plugin_manifest(manifest_path)
+
+
 def _manifest_capability(class_name: str):
     """Return the built-in manifest capability entry for ``class_name``."""
     try:
@@ -66,7 +72,7 @@ def test_anomaly_data_node_ports_match_live_class(class_name: str) -> None:
 
 
 def _channel_selector_class_names() -> list[str]:
-    manifest = load_plugin_manifest(BUILTIN_MANIFEST_PATH)
+    manifest = _manifest(BUILTIN_MANIFEST_PATH)
     prefix = "cuvis_ai.node.channel_selector."
     return [cap.class_name for cap in manifest.capabilities if cap.class_name.startswith(prefix)]
 
@@ -163,7 +169,7 @@ def test_calibratable_decider_entries_match_the_live_class(class_name: str) -> N
 @cache
 def _capabilities_by_class() -> dict:
     """Every manifest capability keyed by class name, parsed once for the whole module."""
-    manifest = load_plugin_manifest(BUILTIN_MANIFEST_PATH)
+    manifest = _manifest(BUILTIN_MANIFEST_PATH)
     return {cap.class_name: cap for cap in manifest.capabilities}
 
 
@@ -194,7 +200,7 @@ def test_every_entry_port_names_match_the_live_class(class_name: str) -> None:
 @cache
 def _manifest_entries(manifest_path: Path) -> list:
     """Node capability entries of a manifest, parsed once per path."""
-    manifest = load_plugin_manifest(manifest_path)
+    manifest = _manifest(manifest_path)
     return [cap for cap in manifest.capabilities if cap.kind == "node"]
 
 
@@ -239,7 +245,7 @@ def test_onnx_entry_hparams_match_derive_hparam_specs(class_name: str) -> None:
     """Same guard as the builtin manifest, for cuvis_ai_onnx.yaml's one entry."""
     module_name, attr = class_name.rsplit(".", 1)
     cls = getattr(importlib.import_module(module_name), attr)
-    manifest = load_plugin_manifest(ONNX_MANIFEST_PATH)
+    manifest = _manifest(ONNX_MANIFEST_PATH)
     cap = next(c for c in manifest.capabilities if c.class_name == class_name)
     derived = derive_hparam_specs(cls)
 
@@ -684,7 +690,15 @@ def test_admitted_value_probes_write_nothing_where_the_tests_run(refusals_of) ->
     assert not Path(_UNKNOWN_WORD).exists()
 
 
-def test_the_builtin_manifest_is_parsed_once() -> None:
-    """Two lookups give the same entry object: one parse serves every test of this module."""
+def test_each_manifest_is_parsed_once() -> None:
+    """Every lookup of this module reads one cached parse per manifest file.
+
+    The built-in manifest is about 300 kB; parsed for each of its entries it took most of
+    this module's run time.
+    """
     class_name = "cuvis_ai.node.data.AnomalyDataNode"
     assert _manifest_capability(class_name) is _manifest_capability(class_name)
+    _manifest_entries(BUILTIN_MANIFEST_PATH)
+    _manifest_entries(ONNX_MANIFEST_PATH)
+    _channel_selector_class_names()
+    assert _manifest.cache_info().misses == 2  # the built-in and the ONNX manifest
