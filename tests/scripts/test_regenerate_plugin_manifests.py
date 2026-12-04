@@ -22,13 +22,13 @@ _NODE = {"class_name": "pkg.node.Thing"}
 _DATA_MODULE = {"kind": "data_module", "class_name": "pkg.data.Module", "data_module_name": "m"}
 
 
-def _write(catalog: Path, stem: str, **document: object) -> Path:
-    path = catalog / f"{stem}.yaml"
+def _write(plugins_dir: Path, stem: str, **document: object) -> Path:
+    path = plugins_dir / f"{stem}.yaml"
     path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
     return path
 
 
-def _git_manifest(catalog: Path, stem: str = "sam3", **overrides: object) -> Path:
+def _git_manifest(plugins_dir: Path, stem: str = "sam3", **overrides: object) -> Path:
     document: dict[str, object] = {
         "name": stem,
         "package_name": f"cuvis-ai-{stem}",
@@ -37,7 +37,7 @@ def _git_manifest(catalog: Path, stem: str = "sam3", **overrides: object) -> Pat
         "capabilities": [_NODE],
     }
     document.update(overrides)
-    return _write(catalog, stem, **document)
+    return _write(plugins_dir, stem, **document)
 
 
 def test_read_pin_of_a_git_sourced_node_manifest(tmp_path):
@@ -129,7 +129,7 @@ _NOT_CHECKED_IN_CI = {
 }
 
 
-def test_ci_checks_every_external_node_manifest_of_the_catalog():
+def test_ci_checks_every_external_node_manifest_of_the_plugins_directory():
     """The matrix of the drift workflow is kept by hand; it has to name every such manifest."""
     workflow = yaml.safe_load(
         Path(".github/workflows/weights_compat.yml").read_text(encoding="utf-8")
@@ -181,6 +181,17 @@ def test_core_requirement_refuses_a_folder_that_is_no_checkout(tmp_path):
         helper.core_requirement(str(outer), lock)
 
 
+@pytest.mark.parametrize("value", ["cuvis-ai-cor", "main", ""])
+def test_core_requirement_refuses_a_word_that_is_no_version(tmp_path, value):
+    """A mistyped folder name without a slash is no version to hand to uv either."""
+    with pytest.raises(click.ClickException, match="pyproject.toml"):
+        helper.core_requirement(value, tmp_path / "uv.lock")
+
+
+def test_core_requirement_takes_a_version_with_a_leading_v(tmp_path):
+    assert helper.core_requirement("v0.22.1", tmp_path / "uv.lock") == "cuvis-ai-core==v0.22.1"
+
+
 class _Recorder:
     """Stands in for subprocess.run: records each command and fails the ones it is told to."""
 
@@ -196,24 +207,24 @@ class _Recorder:
 
 
 def _run(monkeypatch, tmp_path, *arguments: str, fail_when: str | None = None):
-    catalog = tmp_path / "plugins"
-    catalog.mkdir()
-    _git_manifest(catalog, "alpha")
-    _git_manifest(catalog, "zeta")
+    plugins_dir = tmp_path / "plugins"
+    plugins_dir.mkdir()
+    _git_manifest(plugins_dir, "alpha")
+    _git_manifest(plugins_dir, "zeta")
     lock = tmp_path / "uv.lock"
     lock.write_text('[[package]]\nname = "cuvis-ai-core"\nversion = "0.21.0"\n', encoding="utf-8")
     recorder = _Recorder(fail_when)
     monkeypatch.setattr(helper.subprocess, "run", recorder)
-    monkeypatch.setattr(helper, "CATALOG", catalog)
+    monkeypatch.setattr(helper, "PLUGINS_DIR", plugins_dir)
     monkeypatch.setattr(helper, "LOCK", lock)
     result = CliRunner().invoke(
         helper.main, ["--envs-dir", str(tmp_path / "envs"), *arguments], catch_exceptions=False
     )
-    return result, recorder, catalog
+    return result, recorder, plugins_dir
 
 
 def test_one_environment_per_plugin_with_the_plugin_at_its_tag(monkeypatch, tmp_path):
-    result, recorder, catalog = _run(monkeypatch, tmp_path)
+    result, recorder, plugins_dir = _run(monkeypatch, tmp_path)
 
     assert result.exit_code == 0, result.output
     assert "2 of 2" in result.output
@@ -231,7 +242,7 @@ def test_one_environment_per_plugin_with_the_plugin_at_its_tag(monkeypatch, tmp_
     )
     assert "cuvis-ai-core==0.21.0" in install and "ruamel.yaml" in install
     assert emit[1:4] == ["-m", "scripts.emit_metadata", "--strict"]
-    assert emit[-2:] == ["--manifest", str(catalog / "alpha.yaml")]
+    assert emit[-2:] == ["--manifest", str(plugins_dir / "alpha.yaml")]
     assert "--check" not in emit
     assert all(env.get("UV_TORCH_BACKEND") == "cpu" for _, env in recorder.calls)
 

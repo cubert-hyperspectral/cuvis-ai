@@ -1,7 +1,7 @@
 """Regenerate the node metadata of external plugin manifests from the plugins themselves.
 
 A plugin manifest under ``cuvis_ai/configs/plugins/`` lists the plugin's nodes with their
-ports, tags, icon and constructor parameters (``hparams``). cuvis-ai-core's
+ports, tags, icon and hyperparameter specs (``hparams``). cuvis-ai-core's
 ``scripts.emit_metadata`` writes that block from the live node classes, so it needs the
 plugin installed. This helper does that for every manifest that names a plugin by ``repo`` and
 ``tag``: it builds one scratch environment per plugin (the plugin at its pinned tag, CPU
@@ -22,9 +22,9 @@ needs access to it. The patchcore manifest leaves the plugin's weights block out
 (its header says why): ``--check`` reports that as drift, and a run without ``--check``
 writes the block, which has to come out again before the manifest is committed.
 
-What a manifest says about a parameter is what the plugin's code at the pinned tag says. A
-wrong or missing description, range or choice is corrected in the plugin and arrives with its
-next release, never by editing the manifest by hand: the check would report it as drift.
+What a manifest says about a hyperparameter is what the plugin's code at the pinned tag says.
+A wrong or missing description, range or choice is corrected in the plugin and arrives with
+its next release, never by editing the manifest by hand: the check would report it as drift.
 
 Usage, from the repository root::
 
@@ -36,6 +36,7 @@ Usage, from the repository root::
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -47,7 +48,7 @@ from pathlib import Path
 import click
 import yaml
 
-CATALOG = Path("cuvis_ai/configs/plugins")
+PLUGINS_DIR = Path("cuvis_ai/configs/plugins")
 LOCK = Path("uv.lock")
 _OWN_PACKAGE = "cuvis-ai"
 _CORE_PACKAGE = "cuvis-ai-core"
@@ -95,9 +96,9 @@ def read_pin(manifest_path: Path) -> Pin | None:
     return Pin(name=manifest_path.stem, package=package, repo=repo, tag=tag)
 
 
-def external_node_manifests(catalog: Path | None = None) -> list[Pin]:
-    """Every manifest of the catalog that a plugin environment regenerates, by file name."""
-    pins = (read_pin(path) for path in sorted((catalog or CATALOG).glob("*.yaml")))
+def external_node_manifests(plugins_dir: Path | None = None) -> list[Pin]:
+    """Every manifest of the plugins directory that a plugin environment regenerates."""
+    pins = (read_pin(path) for path in sorted((plugins_dir or PLUGINS_DIR).glob("*.yaml")))
     return [pin for pin in pins if pin is not None]
 
 
@@ -116,12 +117,13 @@ def core_requirement(core: str | None, lock: Path | None = None) -> str:
     if core is None:
         return f"{_CORE_PACKAGE}=={locked_core_version(lock)}"
     checkout = Path(core)
-    if (checkout / "pyproject.toml").is_file():
+    if core and (checkout / "pyproject.toml").is_file():
         return f"{_CORE_PACKAGE} @ {checkout.resolve().as_uri()}"
-    if checkout.is_dir() or "/" in core or "\\" in core:
+    # A version starts with a digit (or with "v"); anything else is a mistyped path.
+    looks_like_a_version = re.match(r"v?\d", core) and "/" not in core and "\\" not in core
+    if not looks_like_a_version or checkout.is_dir():
         raise click.ClickException(
-            f"--core {core} is a path without a pyproject.toml. Give the checkout that "
-            "holds it, or a version."
+            f"--core {core!r} is neither a checkout (a folder with a pyproject.toml) nor a version."
         )
     return f"{_CORE_PACKAGE}=={core}"
 
@@ -145,7 +147,7 @@ def _regenerate(pin: Pin, *, core: str, envs_dir: Path, python: str, check: bool
     emit = [str(interpreter), "-m", "scripts.emit_metadata", "--strict"]
     if check:
         emit.append("--check")
-    emit += ["--manifest", str(CATALOG / f"{pin.name}.yaml")]
+    emit += ["--manifest", str(PLUGINS_DIR / f"{pin.name}.yaml")]
     steps = [
         ["uv", "venv", "--python", python, str(environment)],
         [
