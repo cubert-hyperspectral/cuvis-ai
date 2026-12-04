@@ -220,9 +220,11 @@ class PoissonOcclusionNode(OcclusionNodeBase):
     # static_bbox_scale/tol have an exclusive float lower bound (`<= 0` raises), not
     # representable.
     # input_key: enforced on the value that is not None by
-    # `input_key not in {"rgb_image", "cube"}` below.
+    # `input_key not in self._INPUT_KEYS` below. A subclass with fewer ports narrows the
+    # tuple and its own choice list.
+    _INPUT_KEYS: tuple[str, ...] = ("rgb_image", "cube")
     HPARAM_SPECS = {
-        "input_key": {"choices": ["rgb_image", "cube"]},
+        "input_key": {"choices": list(_INPUT_KEYS)},
         "occlusion_shape": {"choices": list(_VALID_SHAPES)},
         "bbox_mode": {"choices": list(_VALID_BBOX_MODES)},
         "static_bbox_padding_px": {"min": 0},
@@ -263,8 +265,8 @@ class PoissonOcclusionNode(OcclusionNodeBase):
             raise ValueError("max_iter must be > 0")
         if float(tol) <= 0:
             raise ValueError("tol must be > 0")
-        if input_key is not None and input_key not in {"rgb_image", "cube"}:
-            raise ValueError("input_key must be 'rgb_image', 'cube', or None")
+        if input_key is not None and input_key not in self._INPUT_KEYS:
+            raise ValueError(f"input_key must be one of {self._INPUT_KEYS} or None")
 
         self._use_poisson_fill = False
         if isinstance(fill_color, str):
@@ -491,6 +493,11 @@ class PoissonCubeOcclusionNode(PoissonOcclusionNode):
             description="Possibly occluded cube frame [1, H, W, C].",
         ),
     }
+
+    # input_key: this class has no rgb_image port, so the parent's check, which reads
+    # `_INPUT_KEYS`, refuses that choice here.
+    _INPUT_KEYS = ("cube",)
+    HPARAM_SPECS = {"input_key": {"choices": list(_INPUT_KEYS)}}
 
     @torch.no_grad()
     def forward(

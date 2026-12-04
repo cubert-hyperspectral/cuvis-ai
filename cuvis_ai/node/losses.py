@@ -12,7 +12,18 @@ from cuvis_ai_schemas.pipeline import PortSpec
 from loguru import logger
 from torch import Tensor
 
+from cuvis_ai.node._checks import require_eps
 from cuvis_ai_core.node import Node
+
+# The reductions a torch loss takes. torch checks the name only when the loss is computed,
+# so the nodes that pass one on check it when they are built.
+_TORCH_REDUCTIONS = ("none", "mean", "sum")
+
+
+def _require_reduction(reduction: str) -> None:
+    """Raise for a reduction no torch loss knows."""
+    if reduction not in _TORCH_REDUCTIONS:
+        raise ValueError(f"reduction must be one of {_TORCH_REDUCTIONS}, got {reduction!r}")
 
 
 class LossNode(Node):
@@ -124,6 +135,9 @@ class AnomalyBCEWithLogits(LossNode):
         "loss": PortSpec(dtype=torch.float32, shape=(), description="Scalar BCE loss value")
     }
 
+    # reduction: enforced by `_require_reduction` below.
+    HPARAM_SPECS = {"reduction": {"choices": list(_TORCH_REDUCTIONS)}}
+
     def __init__(
         self,
         weight: float = 1.0,
@@ -131,6 +145,7 @@ class AnomalyBCEWithLogits(LossNode):
         reduction: str = "mean",
         **kwargs,
     ) -> None:
+        _require_reduction(reduction)
         self.weight = weight
         self.pos_weight = pos_weight
         self.reduction = reduction
@@ -217,7 +232,11 @@ class MSEReconstructionLoss(LossNode):
         "loss": PortSpec(dtype=torch.float32, shape=(), description="Scalar MSE loss value")
     }
 
+    # reduction: enforced by `_require_reduction` below.
+    HPARAM_SPECS = {"reduction": {"choices": list(_TORCH_REDUCTIONS)}}
+
     def __init__(self, weight: float = 1.0, reduction: str = "mean", **kwargs) -> None:
+        _require_reduction(reduction)
         self.weight = weight
         self.reduction = reduction
         super().__init__(
@@ -304,7 +323,11 @@ class DistinctnessLoss(LossNode):
         )
     }
 
+    # eps: enforced by `require_eps` below.
+    HPARAM_SPECS = {"eps": {"min": 0.0}}
+
     def __init__(self, weight: float = 0.1, eps: float = 1e-6, **kwargs) -> None:
+        eps = require_eps(eps)
         self.weight = float(weight)
         self.eps = float(eps)
 
@@ -383,6 +406,9 @@ class SelectorEntropyRegularizer(LossNode):
         "loss": PortSpec(dtype=torch.float32, shape=(), description="Entropy regularization loss")
     }
 
+    # eps: enforced by `require_eps` below.
+    HPARAM_SPECS = {"eps": {"min": 0.0}}
+
     def __init__(
         self,
         weight: float = 0.01,
@@ -390,6 +416,7 @@ class SelectorEntropyRegularizer(LossNode):
         eps: float = 1e-6,
         **kwargs,
     ) -> None:
+        eps = require_eps(eps)
         self.weight = weight
         self.target_entropy = target_entropy
         self.eps = eps
@@ -767,7 +794,8 @@ class ForegroundContrastLoss(LossNode):
     }
 
     # Enforced by `if self.color_space not in (...): raise ValueError(...)` below.
-    HPARAM_SPECS = {"color_space": {"choices": ["rgb", "oklab"]}}
+    # eps: enforced by `require_eps` below.
+    HPARAM_SPECS = {"eps": {"min": 0.0}, "color_space": {"choices": ["rgb", "oklab"]}}
 
     def __init__(
         self,
@@ -779,6 +807,7 @@ class ForegroundContrastLoss(LossNode):
         assume_srgb: bool = True,
         **kwargs,
     ) -> None:
+        eps = require_eps(eps)
         self.weight = float(weight)
         self.compactness_weight = float(compactness_weight)
         self.anchor_weight = float(anchor_weight)
@@ -987,6 +1016,9 @@ class DiceLoss(LossNode):
     INPUT_SPECS = {"logits": _SEG_LOGITS_SPEC, "targets": _SEG_TARGETS_SPEC}
     OUTPUT_SPECS = {"loss": _SEG_LOSS_OUT_SPEC}
 
+    # eps: enforced by `require_eps` below.
+    HPARAM_SPECS = {"eps": {"min": 0.0}}
+
     def __init__(
         self,
         weight: float = 1.0,
@@ -995,6 +1027,7 @@ class DiceLoss(LossNode):
         eps: float = 1e-6,
         **kwargs,
     ) -> None:
+        eps = require_eps(eps)
         self.weight = float(weight)
         self.ignore_index = ignore_index
         self.include_background = bool(include_background)

@@ -37,6 +37,15 @@ from cuvis_ai_schemas.pipeline import PortSpec
 
 from cuvis_ai_core.node import Node
 
+# scikit-learn takes a seed of 32 bits and checks it only when the estimator is fitted.
+_SKLEARN_SEED_MAX = 2**32 - 1
+
+
+def _require_sklearn_seed(random_state: int) -> None:
+    """Raise for a seed scikit-learn refuses."""
+    if not 0 <= random_state <= _SKLEARN_SEED_MAX:
+        raise ValueError(f"random_state must be in [0, {_SKLEARN_SEED_MAX}], got {random_state}")
+
 
 class _StatisticalFitNode(Node):
     """Base for nodes fitted once during statistical initialization.

@@ -9,8 +9,13 @@ import numpy as np
 import pytest
 import torch
 
-from cuvis_ai.node.occlusion import PoissonOcclusionNode, SolidOcclusionNode
+from cuvis_ai.node.occlusion import (
+    PoissonCubeOcclusionNode,
+    PoissonOcclusionNode,
+    SolidOcclusionNode,
+)
 from cuvis_ai_core.data.rle import coco_rle_encode
+from cuvis_ai_core.utils.hparam_specs import derive_hparam_specs
 
 
 def _make_mask(h: int, w: int, y0: int, x0: int, y1: int, x1: int) -> np.ndarray:
@@ -402,6 +407,30 @@ def test_hparam_spec_declarations_match_the_constructor(tmp_path: Path) -> None:
             occlusion_end_frame=10,
             input_key=input_key,
         )
+
+
+def test_the_cube_only_node_offers_and_takes_the_cube_alone(tmp_path: Path) -> None:
+    """It has no ``rgb_image`` port, so that choice built and then failed on the first frame."""
+    mask = _make_mask(100, 200, 0, 0, 10, 10)
+    json_path = _make_tracking_json(tmp_path, {5: [(1, mask, [0, 0, 10, 10])]})
+    config = {
+        "tracking_json_path": str(json_path),
+        "track_ids": [1],
+        "occlusion_start_frame": 5,
+        "occlusion_end_frame": 10,
+    }
+
+    assert derive_hparam_specs(PoissonCubeOcclusionNode).specs["input_key"].choices == ["cube"]
+    with pytest.raises(ValueError, match="input_key"):
+        PoissonCubeOcclusionNode(**config, input_key="rgb_image")
+    for input_key in (None, "cube"):
+        PoissonCubeOcclusionNode(**config, input_key=input_key)
+    # the parent and its other alias keep both choices
+    assert derive_hparam_specs(SolidOcclusionNode).specs["input_key"].choices == [
+        "rgb_image",
+        "cube",
+    ]
+    SolidOcclusionNode(**config, input_key="rgb_image")
 
 
 def test_invalid_occlusion_config_raises(tmp_path: Path) -> None:

@@ -22,6 +22,7 @@ from loguru import logger
 from matplotlib.colors import hsv_to_rgb
 from torch import Tensor
 
+from cuvis_ai.node._checks import require_int
 from cuvis_ai.utils.vis_helpers import fig_to_array
 from cuvis_ai_core.node import Node
 
@@ -421,6 +422,9 @@ class PipelineComparisonVisualizer(Node):
         )
     }
 
+    # log_every_n_batches: enforced by `require_int` below; it is the modulus in `forward`.
+    HPARAM_SPECS = {"log_every_n_batches": {"min": 1}}
+
     def __init__(
         self,
         hsi_channels: list[int] | None = None,
@@ -428,6 +432,7 @@ class PipelineComparisonVisualizer(Node):
         log_every_n_batches: int = 1,
         **kwargs,
     ) -> None:
+        log_every_n_batches = require_int("log_every_n_batches", log_every_n_batches, 1)
         if hsi_channels is None:
             hsi_channels = [0, 20, 40]  # Default: use channels 0, 20, 40 for false-color RGB
         self.hsi_channels = hsi_channels

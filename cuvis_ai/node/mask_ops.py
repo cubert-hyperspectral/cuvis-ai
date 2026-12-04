@@ -37,6 +37,8 @@ from cuvis_ai.utils.connected_components import (
 )
 from cuvis_ai_core.node import Node
 
+_INT32_MAX = 2**31 - 1
+
 
 def _dilate(binary: torch.Tensor, kernel: int) -> torch.Tensor:
     """Binary dilation via max-pool. Input/output [B, H, W] bool."""
@@ -1159,7 +1161,8 @@ class MaskComposite(Node):
 
     # labels, levels: a bound on a list holds for each item; enforced by the two `any(...)`
     # checks below. That both lists have one entry per mask is a rule across parameters.
-    HPARAM_SPECS = {"labels": {"min": 1}, "levels": {"min": 0.0}}
+    # The label map is int32, which sets the largest label.
+    HPARAM_SPECS = {"labels": {"min": 1, "max": _INT32_MAX}, "levels": {"min": 0.0}}
 
     def __init__(
         self, labels: list[int] | None = None, levels: list[float] | None = None, **kwargs: Any
@@ -1183,8 +1186,13 @@ class MaskComposite(Node):
                 "MaskComposite: labels and levels need one entry per mask, "
                 f"got {labels!r} / {levels!r}."
             )
-        if any(isinstance(x, bool) or not isinstance(x, int) or x < 1 for x in labels):
-            raise ValueError(f"MaskComposite: labels must be integers >= 1, got {labels!r}.")
+        if any(
+            isinstance(x, bool) or not isinstance(x, int) or not 1 <= x <= _INT32_MAX
+            for x in labels
+        ):
+            raise ValueError(
+                f"MaskComposite: labels must be integers from 1 to {_INT32_MAX}, got {labels!r}."
+            )
         if any(
             isinstance(x, bool)
             or not isinstance(x, (int, float))

@@ -15,7 +15,14 @@ import torch
 from cuvis_ai_schemas.enums import NodeCategory, NodeTag
 from cuvis_ai_schemas.pipeline import PortSpec
 
-from cuvis_ai.node._statistical_fit import _StatisticalFitNode
+from cuvis_ai.node._statistical_fit import (
+    _SKLEARN_SEED_MAX,
+    _require_sklearn_seed,
+    _StatisticalFitNode,
+)
+
+# The initialisations of scikit-learn's KMeans that need no array of one's own.
+_INITS = ("k-means++", "random")
 
 
 class KMeansClusterer(_StatisticalFitNode):
@@ -96,6 +103,16 @@ class KMeansClusterer(_StatisticalFitNode):
         ),
     }
 
+    # scikit-learn checks these only when the node is fitted; `__init__` below refuses
+    # the same values when the node is built.
+    HPARAM_SPECS = {
+        "n_clusters": {"min": 1},
+        "init": {"choices": list(_INITS)},
+        "n_init": {"min": 1},
+        "max_iter": {"min": 1},
+        "random_state": {"min": 0, "max": _SKLEARN_SEED_MAX},
+    }
+
     def __init__(
         self,
         n_clusters: int = 8,
@@ -111,6 +128,12 @@ class KMeansClusterer(_StatisticalFitNode):
         self.n_init = int(n_init)
         self.max_iter = int(max_iter)
         self.random_state = int(random_state)
+        for name in ("n_clusters", "n_init", "max_iter"):
+            if getattr(self, name) < 1:
+                raise ValueError(f"{name} must be >= 1, got {getattr(self, name)}")
+        if self.init not in _INITS:
+            raise ValueError(f"init must be one of {_INITS}, got {self.init!r}")
+        _require_sklearn_seed(self.random_state)
         super().__init__(
             n_clusters=self.n_clusters,
             init=self.init,

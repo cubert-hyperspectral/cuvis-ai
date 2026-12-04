@@ -18,6 +18,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from collections.abc import Set as AbstractSet
 from typing import Any
 
 import numpy as np
@@ -27,6 +29,7 @@ from cuvis_ai_schemas.enums import NodeCategory, NodeTag
 from cuvis_ai_schemas.pipeline import PortSpec
 from PIL import Image, ImageDraw, ImageFont
 
+from cuvis_ai.node._checks import require_channels, require_length
 from cuvis_ai.utils.connected_components import label_connected_components
 from cuvis_ai_core.node import Node
 
@@ -560,7 +563,14 @@ class TitleOverlay(Node):
 
     # box_alpha: enforced by `if not 0.0 <= box_alpha <= 1.0: raise ValueError(...)` below.
     # font_size: enforced by `if int(font_size) < 1: raise ValueError(...)` below.
-    HPARAM_SPECS = {"box_alpha": {"min": 0.0, "max": 1.0}, "font_size": {"min": 1}}
+    # text_color, box_color: a bound on a list holds for each item; enforced by
+    # `require_channels` below.
+    HPARAM_SPECS = {
+        "box_alpha": {"min": 0.0, "max": 1.0},
+        "font_size": {"min": 1},
+        "text_color": {"min": 0, "max": 255},
+        "box_color": {"min": 0, "max": 255},
+    }
 
     def __init__(
         self,
@@ -577,10 +587,13 @@ class TitleOverlay(Node):
         # The named font refuses a size below 1; the fallback font takes any size.
         if int(font_size) < 1:
             raise ValueError(f"font_size must be >= 1; got {font_size}")
+        # The drawing adds its own alpha to both colours, and PIL takes no fifth channel.
+        require_channels((3,), (0, 255), text_color=text_color, box_color=box_color)
         self.text = str(text)
         self.pad_px = int(pad_px)
-        self.text_color = tuple(int(c) for c in text_color)
-        self.box_color = tuple(int(c) for c in box_color)
+        # float first: a channel may be a number written as text (`1e2`).
+        self.text_color = tuple(int(float(c)) for c in text_color)
+        self.box_color = tuple(int(float(c)) for c in box_color)
         self.box_alpha = float(box_alpha)
         super().__init__(
             text=self.text,
@@ -678,10 +691,12 @@ class LegendStrip(Node):
         Number of legend columns before wrapping to a new row (default 6).
     tile_height_px, swatch_width_px, text_padding_px, font_size : int
         Legend layout dimensions in pixels.
-    background_color : tuple[float, float, float]
-        Strip background colour in [0, 1].
-    text_color, dim_text_color : tuple[int, int, int]
-        Text colour for present / zero-count rows, in 0-255.
+    background_color : tuple[float, ...]
+        Strip background colour in [0, 1], RGB; an alpha channel is taken and ignored, since
+        the strip is drawn opaque.
+    text_color, dim_text_color : tuple[int, ...]
+        Text colour for present / zero-count rows, in 0-255, RGB; an alpha channel is taken
+        and ignored.
     """
 
     _category = NodeCategory.TRANSFORM
@@ -709,8 +724,18 @@ class LegendStrip(Node):
     }
 
     # n_columns, font_size: enforced by `if int(n_columns) < 1` and `if int(font_size) < 1`
-    # below.
-    HPARAM_SPECS = {"n_columns": {"min": 1}, "font_size": {"min": 1}}
+    # below. tile_height_px, swatch_width_px: enforced by the two checks after them.
+    # background_color, text_color, dim_text_color: a bound on a list holds for each item;
+    # enforced by `require_channels` below.
+    HPARAM_SPECS = {
+        "n_columns": {"min": 1},
+        "font_size": {"min": 1},
+        "tile_height_px": {"min": 4},
+        "swatch_width_px": {"min": 0},
+        "background_color": {"min": 0.0, "max": 1.0},
+        "text_color": {"min": 0, "max": 255},
+        "dim_text_color": {"min": 0, "max": 255},
+    }
 
     def __init__(
         self,
@@ -719,27 +744,53 @@ class LegendStrip(Node):
         tile_height_px: int = 22,
         swatch_width_px: int = 28,
         text_padding_px: int = 6,
-        background_color: tuple[float, float, float] = (0.08, 0.08, 0.08),
-        text_color: tuple[int, int, int] = (240, 240, 240),
-        dim_text_color: tuple[int, int, int] = (110, 110, 110),
+        background_color: tuple[float, ...] = (0.08, 0.08, 0.08),
+        text_color: tuple[int, ...] = (240, 240, 240),
+        dim_text_color: tuple[int, ...] = (110, 110, 110),
         font_size: int = 12,
         **kwargs: Any,
     ) -> None:
+        # Read once: the check below and the stored rows would otherwise each use up an
+        # iterator. Text, a mapping and a set have items but no rows, None and a number
+        # have none; each is refused below by name.
+        if isinstance(entries, (str, bytes, Mapping, AbstractSet)):
+            entries = []
+        try:
+            entries = list(entries)
+        except TypeError:
+            entries = []
         if not entries:
             raise ValueError("entries must be a non-empty list of (label, (r, g, b))")
+        for i, row in enumerate(entries):
+            require_length(f"entries[{i}]", row, 2)
         if int(n_columns) < 1:
             raise ValueError(f"n_columns must be >= 1; got {n_columns}")
         # The named font refuses a size below 1; the fallback font takes any size.
         if int(font_size) < 1:
             raise ValueError(f"font_size must be >= 1; got {font_size}")
-        self._entries = [(str(name), tuple(int(c) for c in rgb)) for name, rgb in entries]
+        # The swatch is 4 pixels shorter than its tile, and PIL draws no box whose far
+        # edge lies before its near one.
+        if int(tile_height_px) < 4:
+            raise ValueError(f"tile_height_px must be >= 4; got {tile_height_px}")
+        if int(swatch_width_px) < 0:
+            raise ValueError(f"swatch_width_px must be >= 0; got {swatch_width_px}")
+        # PIL draws an RGB or an RGBA colour on the strip. The background is given in [0, 1]
+        # and scaled to 0-255 when drawn; the text colours are given in 0-255.
+        require_channels((3, 4), (0.0, 1.0), background_color=background_color)
+        require_channels((3, 4), (0, 255), text_color=text_color, dim_text_color=dim_text_color)
+        # A class colour is matched against the RGB label image, so it has three channels.
+        require_channels(
+            (3,), (0, 255), **{f"entries[{i}]": rgb for i, (_, rgb) in enumerate(entries)}
+        )
+        # float first: a channel may be a number written as text (`1e2`).
+        self._entries = [(str(name), tuple(int(float(c)) for c in rgb)) for name, rgb in entries]
         self.n_columns = int(n_columns)
         self.tile_height_px = int(tile_height_px)
         self.swatch_width_px = int(swatch_width_px)
         self.text_padding_px = int(text_padding_px)
         self.background_color = tuple(float(c) for c in background_color)
-        self.text_color = tuple(int(c) for c in text_color)
-        self.dim_text_color = tuple(int(c) for c in dim_text_color)
+        self.text_color = tuple(int(float(c)) for c in text_color)
+        self.dim_text_color = tuple(int(float(c)) for c in dim_text_color)
         self.font_size = int(font_size)
         super().__init__(
             entries=[[name, list(rgb)] for name, rgb in self._entries],

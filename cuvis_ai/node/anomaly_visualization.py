@@ -22,6 +22,7 @@ from loguru import logger
 from PIL import Image, ImageDraw, ImageFont
 from torchmetrics.functional.classification import binary_average_precision
 
+from cuvis_ai.node._checks import require_finite, require_int
 from cuvis_ai.utils.torch_draw import (
     draw_box,
     draw_downward_triangle,
@@ -56,6 +57,10 @@ class ImageArtifactVizBase(Node):
     # stages only; inference pipelines prune them.
     EXECUTION_STAGES = {ExecutionStage.TRAIN, ExecutionStage.VAL, ExecutionStage.TEST}
 
+    # log_every_n_batches: enforced by `require_int` below; it is the modulus in
+    # `_should_log`.
+    HPARAM_SPECS = {"log_every_n_batches": {"min": 1}}
+
     def __init__(
         self,
         max_samples: int = 4,
@@ -63,9 +68,12 @@ class ImageArtifactVizBase(Node):
         **kwargs,
     ) -> None:
         self.max_samples = max_samples
-        self.log_every_n_batches = log_every_n_batches
+        self.log_every_n_batches = require_int("log_every_n_batches", log_every_n_batches, 1)
         self._batch_counter = 0
-        super().__init__(**kwargs)
+        # Passed on so the saved hyperparameters hold them and a rebuilt node logs as often.
+        super().__init__(
+            max_samples=max_samples, log_every_n_batches=self.log_every_n_batches, **kwargs
+        )
 
     def _should_log(self) -> bool:
         """Increment batch counter and return True if this batch should be logged."""
@@ -584,6 +592,11 @@ class ScoreHeatmapVisualizer(Node):
         up_to: int | None = 5,
         **kwargs,
     ) -> None:
+        # matplotlib refuses an unknown name only when the first heatmap is drawn. The
+        # names differ between its versions, so the spec carries no choice list. None
+        # (matplotlib's default colormap) and a colormap object pass through.
+        if isinstance(cmap, str) and cmap not in matplotlib.colormaps:
+            raise ValueError(f"cmap must name a matplotlib colormap, got {cmap!r}")
         self.normalize_scores = normalize_scores
         self.cmap = cmap
         self.up_to = up_to
@@ -1317,6 +1330,9 @@ class TrackingOverlayNode(Node):
         ),
     }
 
+    # alpha: enforced by `require_finite` and `if alpha > 1.0` below.
+    HPARAM_SPECS = {"alpha": {"min": 0.0, "max": 1.0}}
+
     def __init__(
         self,
         alpha: float = 0.4,
@@ -1325,7 +1341,12 @@ class TrackingOverlayNode(Node):
         text_scale: int = 2,
         **kwargs,
     ) -> None:
-        self.alpha = float(alpha)
+        # The blend refuses a factor outside [0, 1] on the first frame that holds a mask. A
+        # boolean is no factor (`alpha: true` was 1.0).
+        alpha = require_finite("alpha", alpha)
+        if alpha > 1.0:
+            raise ValueError(f"alpha must be in [0, 1], got {alpha}")
+        self.alpha = alpha
         self.draw_contours = bool(draw_contours)
         self.draw_ids = bool(draw_ids)
         self.text_scale = max(1, int(text_scale))
@@ -1758,6 +1779,9 @@ class ChannelWeightsViz(ImageArtifactVizBase):
         super().__init__(
             max_samples=max_samples,
             log_every_n_batches=log_every_n_batches,
+            # passed on so the saved hyperparameters hold them
+            cell_height=cell_height,
+            cell_width=cell_width,
             **kwargs,
         )
         self.cell_height = cell_height

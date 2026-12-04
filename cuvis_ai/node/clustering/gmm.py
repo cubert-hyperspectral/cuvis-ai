@@ -21,7 +21,12 @@ import torch
 from cuvis_ai_schemas.enums import NodeCategory, NodeTag
 from cuvis_ai_schemas.pipeline import PortSpec
 
-from cuvis_ai.node._statistical_fit import _StatisticalFitNode
+from cuvis_ai.node._checks import require_finite
+from cuvis_ai.node._statistical_fit import (
+    _SKLEARN_SEED_MAX,
+    _require_sklearn_seed,
+    _StatisticalFitNode,
+)
 
 
 class GaussianMixtureClusterer(_StatisticalFitNode):
@@ -108,7 +113,16 @@ class GaussianMixtureClusterer(_StatisticalFitNode):
 
     # covariance_type: enforced by `if self.covariance_type != "full": raise
     # ValueError(...)` below (single-value choice set).
-    HPARAM_SPECS = {"covariance_type": {"choices": ["full"]}}
+    # The other entries: scikit-learn checks them only when the node is fitted; `__init__`
+    # below refuses the same values when the node is built.
+    HPARAM_SPECS = {
+        "covariance_type": {"choices": ["full"]},
+        "n_components": {"min": 1},
+        "reg_covar": {"min": 0.0},
+        "max_iter": {"min": 0},
+        "n_init": {"min": 1},
+        "random_state": {"min": 0, "max": _SKLEARN_SEED_MAX},
+    }
 
     def __init__(
         self,
@@ -130,10 +144,14 @@ class GaussianMixtureClusterer(_StatisticalFitNode):
                 "differently shaped precisions_cholesky_ that the torch forward "
                 "cannot evaluate."
             )
-        self.reg_covar = float(reg_covar)
+        self.reg_covar = require_finite("reg_covar", reg_covar)
         self.max_iter = int(max_iter)
         self.n_init = int(n_init)
         self.random_state = int(random_state)
+        for name, floor in (("n_components", 1), ("max_iter", 0), ("n_init", 1)):
+            if getattr(self, name) < floor:
+                raise ValueError(f"{name} must be >= {floor}, got {getattr(self, name)}")
+        _require_sklearn_seed(self.random_state)
         super().__init__(
             n_components=self.n_components,
             covariance_type=self.covariance_type,

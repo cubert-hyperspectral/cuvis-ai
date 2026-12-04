@@ -11,6 +11,7 @@ from cuvis_ai_schemas.execution import InputStream
 from cuvis_ai_schemas.pipeline import PortSpec
 from torch import Tensor
 
+from cuvis_ai.node._checks import require_eps
 from cuvis_ai.utils.welford import WelfordAccumulator
 from cuvis_ai_core.node import Node
 
@@ -55,12 +56,16 @@ class PCA(Node):
         ),
     }
 
+    # eps: enforced by `require_eps` below.
+    HPARAM_SPECS = {"eps": {"min": 0.0}}
+
     def __init__(
         self,
         n_components: int,
         eps: float = 1e-6,
         **kwargs,
     ) -> None:
+        eps = require_eps(eps)
         self.n_components = int(n_components)
         self.eps = float(eps)
 

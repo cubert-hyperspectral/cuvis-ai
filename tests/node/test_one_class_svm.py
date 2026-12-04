@@ -95,13 +95,10 @@ def test_empty_stream_raises_and_stays_uninitialized() -> None:
 
 
 @torch.no_grad()
-def test_non_rbf_kernel_raises_at_fit() -> None:
-    """A non-rbf kernel is rejected at fit time."""
-    train = _gaussian_blob(50, 3, seed=6)
-    node = OneClassSVMDetector(kernel="linear", max_fit_pixels=0)
+def test_non_rbf_kernel_is_refused_when_built() -> None:
+    """A non-rbf kernel is rejected before any fit: the scoring in forward is RBF only."""
     with pytest.raises(ValueError, match="rbf"):
-        node.statistical_initialization([{"cube": _cube_from_pixels(train)}])
-    assert not node.is_initialized
+        OneClassSVMDetector(kernel="linear", max_fit_pixels=0)
 
 
 @torch.no_grad()

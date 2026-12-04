@@ -9,6 +9,7 @@ from cuvis_ai_schemas.enums import NodeCategory, NodeTag
 from cuvis_ai_schemas.pipeline import PortSpec
 from torch import Tensor
 
+from cuvis_ai.node._checks import require_channels
 from cuvis_ai_core.node import Node
 
 #: Tableau-20 palette (RGB 0-255) used when ``ClassMapToRGB`` gets no explicit palette.
@@ -163,15 +164,19 @@ class ClassMapToRGB(Node):
         colors = list(palette) if palette is not None else list(_TAB20)
         if not colors:
             raise ValueError("palette must be a non-empty list of (r, g, b)")
+        # The colours fill the RGB image of the label_rgb port, so each has three channels,
+        # and the port is in [0, 1], so each channel lies in 0-255.
+        require_channels((3,), (0, 255), **{f"palette[{i}]": rgb for i, rgb in enumerate(colors)})
         self.background_value = int(background_value)
+        # float first: a channel may be a number written as text (`1e2`). The lookup table
+        # takes the integers that are saved, which a LegendStrip entry matches too.
+        rgb_ints = [[int(float(c)) for c in rgb] for rgb in colors]
         super().__init__(
-            palette=[[int(c) for c in rgb] for rgb in colors],
+            palette=rgb_ints,
             background_value=self.background_value,
             **kwargs,
         )
-        self._lut = torch.tensor(
-            [[c / 255.0 for c in rgb] for rgb in colors], dtype=torch.float32
-        )  # [P, 3] in [0, 1]
+        self._lut = torch.tensor(rgb_ints, dtype=torch.float32) / 255.0  # [P, 3] in [0, 1]
 
     @torch.no_grad()
     def forward(self, class_map: Tensor, mask: Tensor | None = None, **_: Any) -> dict[str, Tensor]:

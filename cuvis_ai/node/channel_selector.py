@@ -63,6 +63,7 @@ from scipy.ndimage import laplace
 from sklearn.metrics import roc_auc_score
 from torch import Tensor
 
+from cuvis_ai.node._checks import require_eps, require_finite, require_numbers
 from cuvis_ai.node._running_bounds import (
     RunningBounds,
     normalize_with_bounds,
@@ -737,7 +738,7 @@ class _NormalizedDifferenceIndexBase(ChannelSelectorBase, ABC):
     _USES_BASE_NORMALIZATION = False
     _IGNORED_NORMALIZATION_DEFAULTS = {"norm_mode": NormMode.PER_FRAME, "apply_gamma": False}
     HPARAM_EXCLUDE = _BASE_NORMALIZATION_KEYS
-    # eps: enforced by `if eps < 0: raise ValueError(...)` below.
+    # eps: enforced by `require_eps` below.
     HPARAM_SPECS = {"eps": {"min": 0.0}}
 
     def __init__(
@@ -748,8 +749,7 @@ class _NormalizedDifferenceIndexBase(ChannelSelectorBase, ABC):
         band_tolerance_nm: float = 50.0,
         **kwargs: Any,
     ) -> None:
-        if eps < 0:
-            raise ValueError("eps must be >= 0")
+        eps = require_eps(eps)
         self._pop_ignored_normalization_settings(kwargs)
 
         # The shipped selectors derive primary_nm/secondary_nm from their own wavelength
@@ -1364,7 +1364,7 @@ class _VegetationIndexBase(ChannelSelectorBase, ABC):
     _USES_BASE_NORMALIZATION = False
     _IGNORED_NORMALIZATION_DEFAULTS = {"norm_mode": NormMode.PER_FRAME, "apply_gamma": False}
     HPARAM_EXCLUDE = _BASE_NORMALIZATION_KEYS
-    # eps: enforced by `if eps < 0: raise ValueError(...)` below. That colormap_max has to
+    # eps: enforced by `require_eps` below. That colormap_max has to
     # lie above colormap_min is a rule across parameters and has no entry.
     HPARAM_SPECS = {"eps": {"min": 0.0}}
 
@@ -1377,8 +1377,7 @@ class _VegetationIndexBase(ChannelSelectorBase, ABC):
         band_tolerance_nm: float = 50.0,
         **kwargs: Any,
     ) -> None:
-        if eps < 0:
-            raise ValueError("eps must be >= 0")
+        eps = require_eps(eps)
         if colormap_max <= colormap_min:
             raise ValueError("colormap_max must be greater than colormap_min")
         self._pop_ignored_normalization_settings(kwargs)
@@ -3529,16 +3528,19 @@ class SupervisedSelectorBase(ChannelSelectorBase):
         lambda_penalty: float = 0.5,
         **kwargs: Any,
     ) -> None:
+        # the fit takes one weight each for the Fisher score, the AUC and the mutual
+        # information
+        weights = require_numbers("score_weights", score_weights, 3)
         # Call super().__init__ FIRST so Serializable captures hparams correctly
         super().__init__(
             num_spectral_bands=num_spectral_bands,
-            score_weights=score_weights,
+            score_weights=weights,
             lambda_penalty=lambda_penalty,
             **kwargs,
         )
         # Then set instance attributes
         self.num_spectral_bands = num_spectral_bands
-        self.score_weights = score_weights
+        self.score_weights = tuple(weights)
         self.lambda_penalty = lambda_penalty
         # Initialize buffers with correct shapes (not empty)
         # selected_indices: always 3 for RGB
@@ -4025,7 +4027,9 @@ class SoftChannelSelector(Node):
 
     # input_channels: the size of the logits (`torch.zeros(self._n_channels)` below), which
     # torch refuses below zero. That `n_select` may not exceed it is a rule across parameters.
-    HPARAM_SPECS = {"input_channels": {"min": 0}}
+    # eps: enforced by `require_eps` below. temperature_init and temperature_min have to be
+    # above zero, open bounds without an entry.
+    HPARAM_SPECS = {"input_channels": {"min": 0}, "eps": {"min": 0.0}}
 
     def __init__(
         self,
@@ -4039,6 +4043,21 @@ class SoftChannelSelector(Node):
         eps: float = 1e-6,
         **kwargs,
     ) -> None:
+        # The weights divide the logits by the temperature and take the logarithm of
+        # eps: at zero or below every weight is NaN. The schedule never goes below
+        # temperature_min, whatever the decay, so a floor above zero keeps it there.
+        temperature_init = require_finite("temperature_init", temperature_init, positive=True)
+        temperature_min = require_finite("temperature_min", temperature_min, positive=True)
+        # The logits are float32: a temperature that rounds to 0 there divides by zero too.
+        for name, value in (
+            ("temperature_init", temperature_init),
+            ("temperature_min", temperature_min),
+        ):
+            if np.float32(value) == 0:
+                raise ValueError(
+                    f"{name} is 0 in float32, the precision of the logits; got {value!r}"
+                )
+        eps = require_eps(eps)
         self.n_select = n_select
         self.input_channels = input_channels
         self.init_method = init_method
@@ -4249,7 +4268,13 @@ class TopKIndices(Node):
         )
     }
 
+    # k: enforced by `if int(k) < 0` below.
+    HPARAM_SPECS = {"k": {"min": 0}}
+
     def __init__(self, k: int, **kwargs: Any) -> None:
+        # torch.topk refuses a negative count on the first weights it gets.
+        if int(k) < 0:
+            raise ValueError(f"k must be >= 0, got {k}")
         self.k = int(k)
         super().__init__(k=self.k, **kwargs)
 

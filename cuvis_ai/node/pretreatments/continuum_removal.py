@@ -12,6 +12,7 @@ import torch
 from cuvis_ai_schemas.enums import NodeCategory, NodeTag
 from cuvis_ai_schemas.pipeline import PortSpec
 
+from cuvis_ai.node._checks import require_eps
 from cuvis_ai_core.node import Node
 
 
@@ -58,7 +59,11 @@ class ContinuumRemoval(Node):
         )
     }
 
+    # eps: enforced by `require_eps` below.
+    HPARAM_SPECS = {"eps": {"min": 0.0}}
+
     def __init__(self, eps: float = 1e-8, **kwargs) -> None:
+        eps = require_eps(eps)
         self.eps = float(eps)
         super().__init__(eps=self.eps, **kwargs)
 

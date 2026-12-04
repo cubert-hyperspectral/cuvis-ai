@@ -18,6 +18,7 @@ from torchmetrics.classification import (
     BinaryRecall,
 )
 
+from cuvis_ai.node._checks import require_eps
 from cuvis_ai_core.node.metric_utils import subsample_hw, warn_below_vectorized_cutoff
 from cuvis_ai_core.node.node import Node
 
@@ -166,15 +167,22 @@ class AnomalyDetectionMetrics(Node):
     EXECUTION_STAGES = {ExecutionStage.VAL, ExecutionStage.TEST}
 
     # pixel_stride: enforced by `if pixel_stride < 1: raise ValueError(...)` below.
-    # ap_thresholds: a negative count fails in torch when the metric lays out its
-    # thresholds; nothing checks for zero.
-    HPARAM_SPECS = {"pixel_stride": {"min": 1}, "ap_thresholds": {"min": 0}}
+    # ap_thresholds: a count is enforced by the check on numbers below. torchmetrics also
+    # takes None (the exact curve) and a grid of thresholds; both pass through unchecked.
+    HPARAM_SPECS = {"pixel_stride": {"min": 1}, "ap_thresholds": {"min": 2}}
 
     def __init__(self, ap_thresholds: int = 200, pixel_stride: int = 1, **kwargs) -> None:
         if isinstance(pixel_stride, bool) or not isinstance(pixel_stride, int):
             raise ValueError(f"pixel_stride must be an int >= 1, got {type(pixel_stride).__name__}")
         if pixel_stride < 1:
             raise ValueError(f"pixel_stride must be an int >= 1, got {pixel_stride}")
+        # torchmetrics asks for more than one threshold, in a check validate_args=False
+        # switches off below: without any, a perfect ranking scored -0.0. A float is no count
+        # either, a whole one such as 3.0 included.
+        if isinstance(ap_thresholds, (int, float)) and (
+            isinstance(ap_thresholds, (bool, float)) or ap_thresholds < 2
+        ):
+            raise ValueError(f"ap_thresholds must be an int >= 2, got {ap_thresholds!r}")
 
         self.ap_thresholds = ap_thresholds
         self.pixel_stride = pixel_stride
@@ -506,7 +514,11 @@ class SelectorEntropyMetric(Node):
 
     EXECUTION_STAGES = {ExecutionStage.VAL, ExecutionStage.TEST}
 
+    # eps: enforced by `require_eps` below.
+    HPARAM_SPECS = {"eps": {"min": 0.0}}
+
     def __init__(self, eps: float = 1e-6, **kwargs) -> None:
+        eps = require_eps(eps)
         self.eps = eps
         super().__init__(eps=eps, **kwargs)
 
