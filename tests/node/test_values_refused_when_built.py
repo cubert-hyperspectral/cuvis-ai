@@ -10,8 +10,11 @@ import inspect
 
 import pytest
 import torch
+import yaml
 from matplotlib.colors import ListedColormap
 
+from cuvis_ai.node.anomaly.lad_detector import LADGlobal
+from cuvis_ai.node.anomaly.rx_detector import RXGlobal
 from cuvis_ai.node.anomaly_visualization import ScoreHeatmapVisualizer, TrackingOverlayNode
 from cuvis_ai.node.channel_mixer import ConcreteChannelMixer, LearnableChannelMixer
 from cuvis_ai.node.channel_selector import (
@@ -23,12 +26,25 @@ from cuvis_ai.node.channel_selector import (
 from cuvis_ai.node.clustering.gmm import GaussianMixtureClusterer
 from cuvis_ai.node.clustering.kmeans import KMeansClusterer
 from cuvis_ai.node.compositing import LegendStrip, TitleOverlay
-from cuvis_ai.node.losses import AnomalyBCEWithLogits, MSEReconstructionLoss
+from cuvis_ai.node.dimensionality_reduction import PCA
+from cuvis_ai.node.losses import (
+    AnomalyBCEWithLogits,
+    DiceLoss,
+    DistinctnessLoss,
+    ForegroundContrastLoss,
+    MSEReconstructionLoss,
+    SelectorEntropyRegularizer,
+)
 from cuvis_ai.node.mask_ops import MaskComposite
-from cuvis_ai.node.metrics import AnomalyDetectionMetrics
+from cuvis_ai.node.metrics import AnomalyDetectionMetrics, SelectorEntropyMetric
+from cuvis_ai.node.normalization import MinMaxNormalizer, PercentileNormalizer, PerPixelUnitNorm
 from cuvis_ai.node.occlusion import PoissonCubeOcclusionNode, PoissonOcclusionNode
 from cuvis_ai.node.preprocessors import BBoxRoiCropNode
+from cuvis_ai.node.pretreatments.continuum_removal import ContinuumRemoval
+from cuvis_ai.node.pretreatments.logarithm import Logarithm
 from cuvis_ai.node.pretreatments.savitzky_golay import SavitzkyGolay
+from cuvis_ai.node.pretreatments.standardize import Standardize
+from cuvis_ai.node.spectral_angle_mapper import SpectralAngleMapper
 from cuvis_ai.node.spectrum_plot import SpectraPlot, SpectrumPlotNode
 from cuvis_ai.node.svm import OneClassSVMDetector
 from cuvis_ai.node.unmixing.nmf import NMFUnmixing
@@ -64,10 +80,11 @@ REFUSED = [
     # the swatch is 4 pixels shorter than its tile, and PIL draws no negative box
     (LegendStrip, {"entries": ENTRIES, "tile_height_px": 3}, "tile_height_px"),
     (LegendStrip, {"entries": ENTRIES, "swatch_width_px": -1}, "swatch_width_px"),
-    # PIL takes a colour of three channels
+    # PIL draws a colour of three or four channels; TitleOverlay adds its own alpha, so it
+    # takes three
     (LegendStrip, {"entries": ENTRIES, "background_color": [0.1, 0.1]}, "background_color"),
     (LegendStrip, {"entries": ENTRIES, "text_color": [240, 240]}, "text_color"),
-    (LegendStrip, {"entries": ENTRIES, "dim_text_color": [110, 110, 110, 110]}, "dim_text_color"),
+    (LegendStrip, {"entries": ENTRIES, "dim_text_color": [110] * 5}, "dim_text_color"),
     (TitleOverlay, {"text_color": [255, 255]}, "text_color"),
     (TitleOverlay, {"box_color": [0, 0, 0, 0]}, "box_color"),
     # a negative crop side failed in torch on the first box, another count of sides when
@@ -83,8 +100,13 @@ REFUSED = [
     # the logarithm of a negative number: every output was NaN while training
     (ConcreteChannelMixer, {"input_channels": 4, "eps": -1.0}, "eps"),
     (SoftChannelSelector, {"n_select": 2, "input_channels": 4, "eps": -1.0}, "eps"),
-    # a division by the temperature
+    # a division by the temperature, at the start or once the schedule reaches its floor
     (SoftChannelSelector, {"n_select": 2, "input_channels": 4, "temperature_init": 0.0}, "temp"),
+    (
+        SoftChannelSelector,
+        {"n_select": 2, "input_channels": 4, "temperature_min": 0.0},
+        "temperature_min",
+    ),
     # scikit-learn checks its parameters when the node is fitted
     (KMeansClusterer, {"n_clusters": 0}, "n_clusters"),
     (KMeansClusterer, {"init": "no-such-init"}, "init"),
@@ -111,6 +133,8 @@ REFUSED = [
     (OneClassSVMDetector, {"nu": 1.0}, "nu"),
     (OneClassSVMDetector, {"gamma": "no-such-preset"}, "gamma"),
     (OneClassSVMDetector, {"gamma": -1.0}, "gamma"),
+    # an RBF kernel of gamma 0 is 1 for every pair: every pixel gets the same score
+    (OneClassSVMDetector, {"gamma": 0.0}, "gamma"),
     # the fit takes one weight each for the Fisher score, the AUC and the mutual information
     (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": [1.0, 1.0]}, "score_weights"),
     (SupervisedCIRSelector, {**BANDS, "score_weights": [1.0, 1.0, 1.0, 1.0]}, "score_weights"),
@@ -163,7 +187,12 @@ STILL_BUILDS = [
     (GaussianMixtureClusterer, {"n_components": 1, "reg_covar": 0.0, "max_iter": 0}),
     (NMFUnmixing, {"n_components": 1, "init": "nndsvdar", "max_iter": 1}),
     (OneClassSVMDetector, {"nu": 0.99, "gamma": "auto"}),
-    (OneClassSVMDetector, {"gamma": 0.0}),
+    (OneClassSVMDetector, {"gamma": 1e-3}),
+    (SoftChannelSelector, {"n_select": 2, "input_channels": 4, "temperature_min": 1e-3}),
+    # PIL and matplotlib take an alpha channel too
+    (LegendStrip, {"entries": ENTRIES, "background_color": [0.1, 0.1, 0.1, 1.0]}),
+    (LegendStrip, {"entries": ENTRIES, "text_color": [240, 240, 240, 255]}),
+    (SpectraPlot, {"palette": [[255, 0, 0, 128]]}),
     (SavitzkyGolay, {"polyorder": 0}),
     (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": [0.0, 0.0, 1.0]}),
     # the other ways matplotlib takes a colour: a hex code, a grey level
@@ -221,3 +250,63 @@ def test_the_lowest_dpi_still_draws_its_labels() -> None:
         frame_id=torch.tensor([7]),
     )
     assert spectra["rgb_image"].shape == tracked["rgb_image"].shape == (1, 32, 32, 3)
+
+
+# Every node whose eps check is new on this branch, with the arguments it needs.
+EPS_NODES = [
+    (LADGlobal, {"num_channels": 4}),
+    (RXGlobal, {"num_channels": 4}),
+    (LearnableChannelMixer, MIXER),
+    (ConcreteChannelMixer, {"input_channels": 4}),
+    (SoftChannelSelector, {"n_select": 2, "input_channels": 4}),
+    (PCA, {"n_components": 2}),
+    (DistinctnessLoss, {}),
+    (SelectorEntropyRegularizer, {}),
+    (ForegroundContrastLoss, {}),
+    (DiceLoss, {}),
+    (SelectorEntropyMetric, {}),
+    (MinMaxNormalizer, {}),
+    (PerPixelUnitNorm, {}),
+    (PercentileNormalizer, {"n_channels": 4}),
+    (ContinuumRemoval, {}),
+    (Logarithm, {}),
+    (Standardize, {}),
+    (SpectralAngleMapper, {}),
+]
+
+
+@pytest.mark.parametrize(("node_class", "kwargs"), EPS_NODES, ids=_case_id)
+def test_an_eps_written_without_a_decimal_point_is_checked_as_a_number(
+    node_class: type, kwargs: dict
+) -> None:
+    """PyYAML reads ``eps: 1e-8`` as text: it builds as before, and its negative is refused."""
+    written = yaml.safe_load("eps: 1e-8\nnegative: -1e-8")
+    assert isinstance(written["eps"], str)
+    node_class(**kwargs, eps=written["eps"])
+    with pytest.raises(ValueError, match="eps"):
+        node_class(**kwargs, eps=written["negative"])
+
+
+def test_legend_and_spectra_draw_a_colour_with_alpha() -> None:
+    frame = torch.full((1, 30, 120, 3), 0.2, dtype=torch.float32)
+    legend = LegendStrip(
+        entries=ENTRIES,
+        background_color=[0.1, 0.1, 0.1, 1.0],
+        text_color=[240, 240, 240, 255],
+        dim_text_color=[110, 110, 110, 255],
+    ).forward(frame=frame)
+    assert legend["frame"].shape[2] == 120
+    spectra = SpectraPlot(palette=[[255, 0, 0, 128]], plot_width=64, plot_height=64).forward(
+        signatures=torch.rand(1, 1, 3), wavelengths=torch.tensor([500, 700, 900])
+    )
+    assert spectra["rgb_image"].shape == (1, 64, 64, 3)
+
+
+def test_the_temperature_schedule_stays_above_zero() -> None:
+    """A floor above 0 keeps every weight finite, even when the decay drops to 0 at once."""
+    node = SoftChannelSelector(
+        n_select=2, input_channels=4, temperature_min=1e-3, temperature_decay=0.0
+    )
+    node.update_temperature(epoch=1)
+    assert node.temperature > 0
+    assert torch.isfinite(node.get_selection_weights()).all()

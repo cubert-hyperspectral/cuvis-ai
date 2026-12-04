@@ -748,6 +748,7 @@ class _NormalizedDifferenceIndexBase(ChannelSelectorBase, ABC):
         band_tolerance_nm: float = 50.0,
         **kwargs: Any,
     ) -> None:
+        eps = float(eps)
         if eps < 0:
             raise ValueError("eps must be >= 0")
         self._pop_ignored_normalization_settings(kwargs)
@@ -1377,6 +1378,7 @@ class _VegetationIndexBase(ChannelSelectorBase, ABC):
         band_tolerance_nm: float = 50.0,
         **kwargs: Any,
     ) -> None:
+        eps = float(eps)
         if eps < 0:
             raise ValueError("eps must be >= 0")
         if colormap_max <= colormap_min:
@@ -4029,8 +4031,8 @@ class SoftChannelSelector(Node):
 
     # input_channels: the size of the logits (`torch.zeros(self._n_channels)` below), which
     # torch refuses below zero. That `n_select` may not exceed it is a rule across parameters.
-    # eps: enforced by `if eps < 0` below. temperature_init has to be above zero, an open
-    # bound without an entry.
+    # eps: enforced by `if eps < 0` below. temperature_init and temperature_min have to be
+    # above zero, open bounds without an entry.
     HPARAM_SPECS = {"input_channels": {"min": 0}, "eps": {"min": 0.0}}
 
     def __init__(
@@ -4046,9 +4048,13 @@ class SoftChannelSelector(Node):
         **kwargs,
     ) -> None:
         # The weights divide the logits by the temperature and take the logarithm of
-        # eps: at zero or below every weight is NaN.
+        # eps: at zero or below every weight is NaN. The schedule never goes below
+        # temperature_min, whatever the decay, so a floor above zero keeps it there.
         if temperature_init <= 0:
             raise ValueError(f"temperature_init must be > 0, got {temperature_init}")
+        if temperature_min <= 0:
+            raise ValueError(f"temperature_min must be > 0, got {temperature_min}")
+        eps = float(eps)
         if eps < 0:
             raise ValueError("eps must be >= 0")
         self.n_select = n_select

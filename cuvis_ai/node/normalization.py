@@ -237,6 +237,7 @@ class MinMaxNormalizer(_NormalizerBase):
         max_initialization_frames: int | None = None,
         **kwargs,
     ) -> None:
+        eps = float(eps)
         if eps < 0:
             raise ValueError("eps must be >= 0")
         if max_initialization_frames is not None and max_initialization_frames <= 0:
@@ -512,6 +513,7 @@ class PerPixelUnitNorm(_NormalizerBase):
     HPARAM_SPECS = {"eps": {"min": 0.0}}
 
     def __init__(self, eps: float = 1e-8, center: bool = True, **kwargs) -> None:
+        eps = float(eps)
         if eps < 0:
             raise ValueError("eps must be >= 0")
         self.eps = float(eps)
@@ -697,6 +699,7 @@ class PercentileNormalizer(_NormalizerBase):
         invert: bool = False,
         **kwargs: Any,
     ) -> None:
+        eps = float(eps)
         if eps < 0:
             raise ValueError("eps must be >= 0")
         if isinstance(n_channels, bool) or not isinstance(n_channels, int) or n_channels < 1:

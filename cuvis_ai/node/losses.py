@@ -326,6 +326,7 @@ class DistinctnessLoss(LossNode):
     HPARAM_SPECS = {"eps": {"min": 0.0}}
 
     def __init__(self, weight: float = 0.1, eps: float = 1e-6, **kwargs) -> None:
+        eps = float(eps)
         if eps < 0:
             raise ValueError("eps must be >= 0")
         self.weight = float(weight)
@@ -416,6 +417,7 @@ class SelectorEntropyRegularizer(LossNode):
         eps: float = 1e-6,
         **kwargs,
     ) -> None:
+        eps = float(eps)
         if eps < 0:
             raise ValueError("eps must be >= 0")
         self.weight = weight
@@ -808,6 +810,7 @@ class ForegroundContrastLoss(LossNode):
         assume_srgb: bool = True,
         **kwargs,
     ) -> None:
+        eps = float(eps)
         if eps < 0:
             raise ValueError("eps must be >= 0")
         self.weight = float(weight)
@@ -1029,6 +1032,7 @@ class DiceLoss(LossNode):
         eps: float = 1e-6,
         **kwargs,
     ) -> None:
+        eps = float(eps)
         if eps < 0:
             raise ValueError("eps must be >= 0")
         self.weight = float(weight)

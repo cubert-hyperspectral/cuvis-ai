@@ -331,6 +331,7 @@ REFUSED_WITHIN_SPEC: dict[tuple[str, str], str] = {
     ("ToVideoNode", "frame_rate"): _OPEN,
     ("BandCrosstalkCorrector", "eps"): _OPEN,
     ("SoftChannelSelector", "temperature_init"): _OPEN,
+    ("SoftChannelSelector", "temperature_min"): _OPEN,
     ("OneClassSVMDetector", "nu"): _OPEN,
     ("ScalarHSVColormapNode", "value_min"): _JOINT,
     ("ScalarHSVColormapNode", "value_max"): _JOINT,

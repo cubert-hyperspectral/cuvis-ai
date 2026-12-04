@@ -176,8 +176,8 @@ class AnomalyDetectionMetrics(Node):
         if pixel_stride < 1:
             raise ValueError(f"pixel_stride must be an int >= 1, got {pixel_stride}")
         # torchmetrics asks for more than one threshold, in a check validate_args=False
-        # switches off below: without any, a perfect ranking scored -0.0. A fraction is no
-        # count either.
+        # switches off below: without any, a perfect ranking scored -0.0. A float is no count
+        # either, a whole one such as 3.0 included.
         if isinstance(ap_thresholds, (int, float)) and (
             isinstance(ap_thresholds, (bool, float)) or ap_thresholds < 2
         ):
@@ -517,6 +517,7 @@ class SelectorEntropyMetric(Node):
     HPARAM_SPECS = {"eps": {"min": 0.0}}
 
     def __init__(self, eps: float = 1e-6, **kwargs) -> None:
+        eps = float(eps)
         if eps < 0:
             raise ValueError("eps must be >= 0")
         self.eps = eps

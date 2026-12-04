@@ -31,11 +31,12 @@ from cuvis_ai.utils.connected_components import label_connected_components
 from cuvis_ai_core.node import Node
 
 
-def _require_rgb(**colours: Any) -> None:
-    """Raise for a colour that does not have three channels; PIL draws no other."""
+def _require_channels(counts: tuple[int, ...], **colours: Any) -> None:
+    """Raise for a colour whose number of channels is not one of ``counts``."""
     for name, colour in colours.items():
-        if len(colour) != 3:
-            raise ValueError(f"{name} must have 3 channels; got {tuple(colour)}")
+        if len(colour) not in counts:
+            allowed = " or ".join(str(count) for count in counts)
+            raise ValueError(f"{name} must have {allowed} channels; got {tuple(colour)}")
 
 
 class ROIZoomNode(Node):
@@ -584,7 +585,8 @@ class TitleOverlay(Node):
         # The named font refuses a size below 1; the fallback font takes any size.
         if int(font_size) < 1:
             raise ValueError(f"font_size must be >= 1; got {font_size}")
-        _require_rgb(text_color=text_color, box_color=box_color)
+        # The drawing adds its own alpha to both colours, and PIL takes no fifth channel.
+        _require_channels((3,), text_color=text_color, box_color=box_color)
         self.text = str(text)
         self.pad_px = int(pad_px)
         self.text_color = tuple(int(c) for c in text_color)
@@ -751,8 +753,12 @@ class LegendStrip(Node):
             raise ValueError(f"tile_height_px must be >= 4; got {tile_height_px}")
         if int(swatch_width_px) < 0:
             raise ValueError(f"swatch_width_px must be >= 0; got {swatch_width_px}")
-        _require_rgb(
-            background_color=background_color, text_color=text_color, dim_text_color=dim_text_color
+        # PIL draws an RGB or an RGBA colour on the strip.
+        _require_channels(
+            (3, 4),
+            background_color=background_color,
+            text_color=text_color,
+            dim_text_color=dim_text_color,
         )
         self._entries = [(str(name), tuple(int(c) for c in rgb)) for name, rgb in entries]
         self.n_columns = int(n_columns)

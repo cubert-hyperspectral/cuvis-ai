@@ -74,6 +74,7 @@ class SpectralAngleMapper(Node):
     HPARAM_SPECS = {"eps": {"min": 0.0}, "num_channels": {"min": 1}}
 
     def __init__(self, num_channels: int | None = None, eps: float = 1e-12, **kwargs: Any) -> None:
+        eps = float(eps)
         if eps < 0:
             raise ValueError("eps must be >= 0")
         if num_channels is not None and int(num_channels) <= 0:

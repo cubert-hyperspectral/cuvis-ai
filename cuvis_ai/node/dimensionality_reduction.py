@@ -64,6 +64,7 @@ class PCA(Node):
         eps: float = 1e-6,
         **kwargs,
     ) -> None:
+        eps = float(eps)
         if eps < 0:
             raise ValueError("eps must be >= 0")
         self.n_components = int(n_components)

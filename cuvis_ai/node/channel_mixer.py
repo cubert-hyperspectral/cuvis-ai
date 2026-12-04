@@ -197,6 +197,7 @@ class LearnableChannelMixer(Node):
             raise ValueError(f"input_channels must be >= 1, got {input_channels}")
         if int(output_channels) < 1:
             raise ValueError(f"output_channels must be >= 1, got {output_channels}")
+        eps = float(eps)
         if eps < 0:
             raise ValueError("eps must be >= 0")
         self.input_channels = input_channels
@@ -597,6 +598,7 @@ class ConcreteChannelMixer(Node):
         if self.tau_start <= 0.0 or self.tau_end <= 0.0:
             raise ValueError("tau_start and tau_end must be positive.")
         # The Gumbel noise takes the logarithm of eps: below zero every output is NaN.
+        eps = float(eps)
         if eps < 0:
             raise ValueError("eps must be >= 0")
 

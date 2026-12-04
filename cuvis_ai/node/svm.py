@@ -148,8 +148,9 @@ class OneClassSVMDetector(_StatisticalFitNode):
         if isinstance(self.gamma, str):
             if self.gamma not in ("scale", "auto"):
                 raise ValueError(f"gamma must be 'scale', 'auto' or a number, got {self.gamma!r}")
-        elif self.gamma < 0:
-            raise ValueError(f"gamma must be >= 0, got {self.gamma}")
+        elif self.gamma <= 0:
+            # An RBF kernel of gamma 0 is 1 for every pair: every pixel would score the same.
+            raise ValueError(f"gamma must be > 0, got {self.gamma}")
         super().__init__(
             kernel=self.kernel,
             nu=self.nu,

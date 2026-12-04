@@ -59,6 +59,7 @@ class Logarithm(Node):
     def __init__(
         self, mode: str = "log10", negate: bool = False, eps: float = 1e-8, **kwargs
     ) -> None:
+        eps = float(eps)
         if eps < 0:
             raise ValueError("eps must be >= 0")
         self.mode = str(mode)

@@ -62,6 +62,7 @@ class ContinuumRemoval(Node):
     HPARAM_SPECS = {"eps": {"min": 0.0}}
 
     def __init__(self, eps: float = 1e-8, **kwargs) -> None:
+        eps = float(eps)
         if eps < 0:
             raise ValueError("eps must be >= 0")
         self.eps = float(eps)

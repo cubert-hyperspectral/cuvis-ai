@@ -110,6 +110,7 @@ class LADGlobal(Node):
         use_numpy_laplacian: bool = True,
         **kwargs: Any,
     ) -> None:
+        eps = float(eps)
         if eps < 0:
             raise ValueError("eps must be >= 0")
         self.num_channels = int(num_channels)

@@ -201,6 +201,7 @@ class Standardize(Node):
         layout: str = "bhwc",
         **kwargs: Any,
     ) -> None:
+        eps = float(eps)
         if eps < 0:
             raise ValueError("eps must be >= 0")
         if layout not in _LAYOUTS:
