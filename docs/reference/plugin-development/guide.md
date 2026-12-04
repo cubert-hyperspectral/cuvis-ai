@@ -121,8 +121,9 @@ over the docstring entry.
 Regenerate a manifest after the node classes changed:
 
 ```bash
-# this repository's own manifests, from the checkout
-uv run python -m scripts.emit_metadata --strict --manifest cuvis_ai/configs/plugins/cuvis_ai_builtin.yaml
+# this repository's own manifests, from the checkout (the tool writes YAML with ruamel.yaml,
+# which cuvis-ai-core lists in its dev extra only)
+uv run --with ruamel.yaml python -m scripts.emit_metadata --strict --manifest cuvis_ai/configs/plugins/cuvis_ai_builtin.yaml
 
 # an external plugin: installs the plugin at its pinned tag in a scratch environment first
 uv run python -m scripts.regenerate_plugin_manifests --plugin sam3
