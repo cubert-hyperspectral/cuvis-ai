@@ -205,49 +205,26 @@ def _manifest_entries(manifest_path: Path) -> list:
     return [cap for cap in manifest.capabilities if cap.kind == "node"]
 
 
-def _entry_ids(manifest_path: Path) -> list[str]:
-    """Short class names of a manifest's node entries, for readable parametrize ids."""
-    return [cap.class_name.rsplit(".", 1)[1] for cap in _manifest_entries(manifest_path)]
+def _own_node_entries() -> list:
+    """One case per node entry of this repository's two manifests, named by its class."""
+    return [
+        pytest.param(cap, id=cap.class_name.rsplit(".", 1)[1])
+        for manifest_path in (BUILTIN_MANIFEST_PATH, ONNX_MANIFEST_PATH)
+        for cap in _manifest_entries(manifest_path)
+    ]
 
 
-@pytest.mark.parametrize(
-    "class_name",
-    [cap.class_name for cap in _manifest_entries(BUILTIN_MANIFEST_PATH)],
-    ids=_entry_ids(BUILTIN_MANIFEST_PATH),
-)
-def test_builtin_entry_hparams_match_derive_hparam_specs(class_name: str) -> None:
-    """A builtin manifest entry's ``hparams`` equal a fresh derivation of the live class.
+@pytest.mark.parametrize("cap", _own_node_entries())
+def test_entry_hparams_match_derive_hparam_specs(cap) -> None:
+    """A manifest entry's ``hparams`` equal a fresh derivation of the live class.
 
-    Checks the spec for each parameter name, in the same signature order, and that
-    deriving the class leaves no parameter undescribed.
+    Runs for every node entry of the built-in and the ONNX manifest. Checks the spec for
+    each hyperparameter name, in the same signature order, and that deriving the class
+    leaves no hyperparameter undescribed.
     """
+    class_name = cap.class_name
     module_name, attr = class_name.rsplit(".", 1)
     cls = getattr(importlib.import_module(module_name), attr)
-    cap = _manifest_capability(class_name)
-    derived = derive_hparam_specs(cls)
-
-    assert derived.not_described == (), (
-        f"{class_name}: derive_hparam_specs could not describe {derived.not_described}"
-    )
-    assert cap.hparams is not None, f"{class_name}: manifest entry has no 'hparams' key"
-    assert list(cap.hparams) == list(derived.specs), (
-        f"{class_name}: hparams out of order or out of sync with the live class"
-    )
-    for name, spec in derived.specs.items():
-        assert cap.hparams[name] == spec, f"{class_name}.{name}: manifest hparam spec differs"
-
-
-@pytest.mark.parametrize(
-    "class_name",
-    [cap.class_name for cap in _manifest_entries(ONNX_MANIFEST_PATH)],
-    ids=_entry_ids(ONNX_MANIFEST_PATH),
-)
-def test_onnx_entry_hparams_match_derive_hparam_specs(class_name: str) -> None:
-    """Same guard as the builtin manifest, for cuvis_ai_onnx.yaml's one entry."""
-    module_name, attr = class_name.rsplit(".", 1)
-    cls = getattr(importlib.import_module(module_name), attr)
-    manifest = _manifest(ONNX_MANIFEST_PATH)
-    cap = next(c for c in manifest.capabilities if c.class_name == class_name)
     derived = derive_hparam_specs(cls)
 
     assert derived.not_described == (), (
