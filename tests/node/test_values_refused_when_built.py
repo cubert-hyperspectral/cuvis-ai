@@ -228,9 +228,17 @@ REFUSED = [
     (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": [1, 1, "nan"]}, "score_weights"),
     (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": ["1e309", 1, 1]}, "score_weights"),
     (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": [True, 1, 1]}, "score_weights"),
+    # an integer too large for a float raised an OverflowError without the name
+    (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": [10**400, 1, 1]}, "score_weights"),
+    (ClassMapToRGB, {"palette": [[10**400, 0, 0]]}, "palette"),
     # None or a number failed in list() with a TypeError that did not name the parameter
     (LegendStrip, {"entries": None}, "entries"),
     (LegendStrip, {"entries": 5}, "entries"),
+    # text, a mapping or a row that is no (label, colour) pair failed to unpack, unnamed
+    (LegendStrip, {"entries": "ab"}, "entries"),
+    (LegendStrip, {"entries": {"a": [255, 0, 0]}}, "entries"),
+    (LegendStrip, {"entries": [["a"]]}, "entries"),
+    (LegendStrip, {"entries": [["a", [255, 0, 0], "x"]]}, "entries"),
     # finite in Python, but infinity or 0 in the float32 of the fitted model: every score
     # was NaN, or every pixel scored the same
     (OneClassSVMDetector, {"gamma": 1e40}, "gamma"),
@@ -259,7 +267,8 @@ REFUSED = [
 
 
 def _case_id(value: object) -> str:
-    return getattr(value, "__name__", str(value))
+    # cut, since an integer too large for a float has 401 digits
+    return getattr(value, "__name__", str(value)[:80])
 
 
 @pytest.mark.parametrize(("node_class", "kwargs", "named"), REFUSED, ids=_case_id)
@@ -410,12 +419,24 @@ def test_an_eps_written_without_a_decimal_point_is_checked_as_a_number(
 
 @pytest.mark.parametrize(("node_class", "kwargs"), EPS_NODES, ids=_case_id)
 @pytest.mark.parametrize(
-    "eps", ["nan", "1e309", float("nan"), float("inf"), "small", None, True, False]
+    "eps",
+    [
+        "nan",
+        "1e309",
+        float("nan"),
+        float("inf"),
+        "small",
+        None,
+        True,
+        False,
+        pytest.param(10**400, id="int-past-float"),
+    ],
 )
 def test_an_eps_that_is_no_finite_number_is_refused(node_class: type, kwargs: dict, eps) -> None:
     """``nan`` and ``1e309`` convert to NaN and infinity, which pass a check for a negative.
 
-    A boolean converts too, ``eps: true`` to 1.0.
+    A boolean converts too, ``eps: true`` to 1.0. An integer too large for a float raised
+    an ``OverflowError`` that did not name the parameter.
     """
     with pytest.raises(ValueError, match="eps"):
         node_class(**kwargs, eps=eps)
@@ -472,6 +493,13 @@ def test_the_logging_interval_survives_a_rebuild_from_the_hyperparameters() -> N
         assert node.hparams["log_every_n_batches"] == 2
         rebuilt = node_class(**node.hparams)
         assert (rebuilt.log_every_n_batches, rebuilt.max_samples) == (2, 3)
+
+
+def test_the_weights_heatmap_keeps_its_cell_size_through_a_rebuild() -> None:
+    """``ChannelWeightsViz`` kept neither cell size in its hyperparameters either."""
+    node = ChannelWeightsViz(cell_height=20, cell_width=5)
+    rebuilt = ChannelWeightsViz(**node.hparams)
+    assert (rebuilt.cell_height, rebuilt.cell_width) == (20, 5)
 
 
 def test_a_whole_number_is_stored_as_an_integer() -> None:

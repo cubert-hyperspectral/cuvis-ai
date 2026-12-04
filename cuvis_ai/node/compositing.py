@@ -18,6 +18,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from collections.abc import Set as AbstractSet
 from typing import Any
 
 import numpy as np
@@ -27,7 +29,7 @@ from cuvis_ai_schemas.enums import NodeCategory, NodeTag
 from cuvis_ai_schemas.pipeline import PortSpec
 from PIL import Image, ImageDraw, ImageFont
 
-from cuvis_ai.node._checks import require_channels
+from cuvis_ai.node._checks import require_channels, require_length
 from cuvis_ai.utils.connected_components import label_connected_components
 from cuvis_ai_core.node import Node
 
@@ -749,13 +751,18 @@ class LegendStrip(Node):
         **kwargs: Any,
     ) -> None:
         # Read once: the check below and the stored rows would otherwise each use up an
-        # iterator. None or a number is no list, and is refused below by name.
+        # iterator. Text, a mapping and a set have items but no rows, None and a number
+        # have none; each is refused below by name.
+        if isinstance(entries, (str, bytes, Mapping, AbstractSet)):
+            entries = []
         try:
             entries = list(entries)
         except TypeError:
             entries = []
         if not entries:
             raise ValueError("entries must be a non-empty list of (label, (r, g, b))")
+        for i, row in enumerate(entries):
+            require_length(f"entries[{i}]", row, 2)
         if int(n_columns) < 1:
             raise ValueError(f"n_columns must be >= 1; got {n_columns}")
         # The named font refuses a size below 1; the fallback font takes any size.

@@ -1779,6 +1779,9 @@ class ChannelWeightsViz(ImageArtifactVizBase):
         super().__init__(
             max_samples=max_samples,
             log_every_n_batches=log_every_n_batches,
+            # passed on so the saved hyperparameters hold them
+            cell_height=cell_height,
+            cell_width=cell_width,
             **kwargs,
         )
         self.cell_height = cell_height

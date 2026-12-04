@@ -16,7 +16,8 @@ def require_finite(name: str, value: Any, *, positive: bool = False) -> float:
     ``1e-8`` as text (PyYAML reads a float only with a decimal point), so the
     value is converted first. ``nan`` and ``1e309`` convert too, to NaN and
     infinity, which a check for a negative value alone lets pass, and so does a
-    boolean (``true`` is 1.0). The message names ``name``.
+    boolean (``true`` is 1.0). An integer too large for a float is refused as well. The
+    message names ``name``.
     """
     bound = "> 0" if positive else ">= 0"
     message = f"{name} must be a finite number {bound}, got {value!r}"
@@ -24,7 +25,7 @@ def require_finite(name: str, value: Any, *, positive: bool = False) -> float:
         raise ValueError(message)
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ValueError(message) from None
     if not math.isfinite(number) or number < 0 or (positive and number == 0):
         raise ValueError(message)
@@ -48,13 +49,14 @@ def _item_count(value: Any) -> int | None:
 def _is_number_within(value: Any, low: float, high: float) -> bool:
     """Whether ``value`` is a number from ``low`` to ``high``; a boolean is none.
 
-    A number written as text counts (PyYAML reads ``1e-1`` as text); other text does not.
+    A number written as text counts (PyYAML reads ``1e-1`` as text); other text does not,
+    and neither does an integer too large for a float.
     """
     if isinstance(value, bool):
         return False
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return False
     return low <= number <= high
 
