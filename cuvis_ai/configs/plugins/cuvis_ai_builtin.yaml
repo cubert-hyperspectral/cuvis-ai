@@ -681,7 +681,7 @@ capabilities:
       description: RGB frame with coloured mask overlays [1, H, W, 3] in [0, 1].
   doc_summary: Alpha-blend per-object coloured masks onto RGB frames.
   hparams:
-    alpha: {type: float, default: 0.4, description: Blend factor for the overlay colour (default 0.4).}
+    alpha: {type: float, default: 0.4, min: 0.0, max: 1.0, description: Blend factor for the overlay colour (default 0.4).}
     draw_contours: {type: bool, default: true, description: Draw contour outlines on mask edges (default True).}
     draw_ids: {type: bool, default: true, description: Render numeric object-ID labels above each mask (default True).}
     text_scale: {type: int, default: 2, description: Integer scale of the object-ID label font (default 2). Use 1 for smaller ids on small frames with many objects.}
@@ -925,8 +925,8 @@ capabilities:
   hparams:
     entries: {type: json, required: true, description: 'Ordered ``(label, (r, g, b))`` legend rows; colours in 0-255.'}
     n_columns: {type: int, default: 6, min: 1.0, description: Number of legend columns before wrapping to a new row (default 6).}
-    tile_height_px: {type: int, default: 22, description: Legend layout dimensions in pixels.}
-    swatch_width_px: {type: int, default: 28, description: Legend layout dimensions in pixels.}
+    tile_height_px: {type: int, default: 22, min: 4.0, description: Legend layout dimensions in pixels.}
+    swatch_width_px: {type: int, default: 28, min: 0.0, description: Legend layout dimensions in pixels.}
     text_padding_px: {type: int, default: 6, description: Legend layout dimensions in pixels.}
     background_color:
       type: float
@@ -1589,7 +1589,7 @@ capabilities:
       description: Top-k channel indices
   doc_summary: Utility node that surfaces the top-k channel indices from selector weights.
   hparams:
-    k: {type: int, required: true, description: Number of top indices to return}
+    k: {type: int, required: true, min: 0.0, description: Number of top indices to return}
 - class_name: cuvis_ai.node.compositing.InsetComposer
   category: transform
   tags: [image, numpy, preprocessing]
@@ -2283,7 +2283,11 @@ capabilities:
   hparams:
     weight: {type: float, default: 1.0, description: 'Overall weight for this loss component (default: 1.0)'}
     pos_weight: {type: float, nullable: true, description: 'Weight for positive class (anomaly) to handle class imbalance (default: None)'}
-    reduction: {type: str, default: mean, description: "Reduction method: 'mean', 'sum', or 'none' (default: 'mean')"}
+    reduction:
+      type: enum
+      default: mean
+      choices: [none, mean, sum]
+      description: "Reduction method: 'mean', 'sum', or 'none' (default: 'mean')"
 - class_name: cuvis_ai.node.losses.CrossEntropyLoss
   category: loss
   tags: [differentiable, onnx, segmentation, torch, training]
@@ -2475,7 +2479,11 @@ capabilities:
   doc_summary: Mean squared error reconstruction loss.
   hparams:
     weight: {type: float, default: 1.0, description: 'Weight for this loss component (default: 1.0)'}
-    reduction: {type: str, default: mean, description: "Reduction method: 'mean', 'sum', or 'none' (default: 'mean')"}
+    reduction:
+      type: enum
+      default: mean
+      choices: [none, mean, sum]
+      description: "Reduction method: 'mean', 'sum', or 'none' (default: 'mean')"
 - class_name: cuvis_ai.node.losses.OrthogonalityLoss
   category: regularizer
   tags: [differentiable, onnx, torch, training]
@@ -2666,7 +2674,7 @@ capabilities:
       description: List of Metric objects
   doc_summary: Compute anomaly detection metrics (precision, recall, F1, etc.).
   hparams:
-    ap_thresholds: {type: int, default: 200, min: 0.0}
+    ap_thresholds: {type: int, default: 200, min: 2.0}
     pixel_stride: {type: int, default: 1, min: 1.0}
 - class_name: cuvis_ai.node.metrics.AnomalyPixelStatisticsMetric
   category: metric
@@ -3079,7 +3087,7 @@ capabilities:
     input_key:
       type: enum
       nullable: true
-      choices: [rgb_image, cube]
+      choices: [cube]
     max_iter: {type: int, default: 1000, min: 1.0}
     tol: {type: float, default: 1.0e-06}
     occlusion_shape:
@@ -3314,6 +3322,7 @@ capabilities:
       type: int
       list: true
       default: [256, 128]
+      min: 0.0
       description: Target crop size ``(H, W)`` for roi_align. Exactly 2 values.
     aligned: {type: bool, default: true, description: Use sub-pixel aligned roi_align (recommended).}
 - class_name: cuvis_ai.node.preprocessors.BandpassByWavelength
@@ -5023,7 +5032,7 @@ capabilities:
       description: 'Level map [B, H, W, 1]: 0 where no mask is set, else the largest `levels` entry among the masks set there.'
   doc_summary: Merge N boolean masks [B, H, W, C] into one label map and one level map for display.
   hparams:
-    labels: {type: int, list: true, nullable: true, min: 1.0, description: 'One positive integer label per inbound mask, in connection order (default ``[1, 2]``). Where masks overlap the largest label wins, so give the mask that should stay visible on top (e.g. a defect on an object) the largest one.'}
+    labels: {type: int, list: true, nullable: true, min: 1.0, max: 2147483647.0, description: 'One positive integer label per inbound mask, in connection order (default ``[1, 2]``). Where masks overlap the largest label wins, so give the mask that should stay visible on top (e.g. a defect on an object) the largest one.'}
     levels: {type: float, list: true, nullable: true, min: 0.0, description: 'One non-negative level per inbound mask, in connection order (default ``[0.5, 1.0]``); where masks overlap the largest level wins.'}
 - class_name: cuvis_ai.node.mask_ops.ScoreMapSuppression
   category: transform

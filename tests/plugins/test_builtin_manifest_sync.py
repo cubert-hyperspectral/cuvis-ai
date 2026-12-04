@@ -358,6 +358,16 @@ REFUSED_WITHIN_SPEC: dict[tuple[str, str], str] = {
     ("RangeAverageFalseRGBSelector", "blue_range"): _ORDER,
     ("MultiRangeSlicer", "edges"): _ORDER,
     ("SpectralValidity", "roi_reference_hw"): "a length: height and width, two items",
+    # A declared bound the node builds on only together with another parameter.
+    ("PercentileNormalizer", "fit_subsample"): _JOINT,
+    ("PercentileNormalizer", "max_fit_values"): _JOINT,
+    ("SpectralObjectMask", "otsu_floor_deg"): _JOINT,
+    ("SavitzkyGolay", "window_length"): "odd, and above polyorder",
+    ("BlobDetector", "max_area"): _JOINT,
+    ("MaskComposite", "labels"): _JOINT,
+    ("ScoreHeatmapVisualizer", "cmap"): (
+        "a name out of matplotlib's colormap registry, which differs between its versions"
+    ),
 }
 
 # What counts as a constructor refusing a value: a check of the node's own (ValueError,
@@ -541,17 +551,22 @@ _UNKNOWN_WORD = "not-a-choice"
 def _admitted_probe_values(spec, current: object) -> list:
     """A few values the spec admits that a constructor check typically refuses.
 
-    For a list of numbers a probe takes the place of the first or of the last item of
-    ``current``, the value the construction test passes; where that is empty, the probe
-    stands alone and as a pair.
+    A declared bound is such a value too: the spec admits it, and where the node builds on
+    it only together with another parameter, that rule needs its row. For a list of numbers
+    a probe takes the place of the first or of the last item of ``current``, the value the
+    construction test passes; where that is empty, the probe stands alone and as a pair.
     """
     if spec.type in ("int", "float"):
+        cast = int if spec.type == "int" else float
         probes = [0, -1] if spec.type == "int" else [0.0, -1.0, 1.5]
-        numbers = [
-            value
-            for value in probes
-            if (spec.min is None or value >= spec.min) and (spec.max is None or value <= spec.max)
-        ]
+        probes += [cast(bound) for bound in (spec.min, spec.max) if bound is not None]
+        numbers: list = []
+        for value in probes:
+            admitted = (spec.min is None or value >= spec.min) and (
+                spec.max is None or value <= spec.max
+            )
+            if admitted and value not in numbers:
+                numbers.append(value)
         if not spec.is_list:
             return numbers
         items = list(current or [])
@@ -598,9 +613,10 @@ def refusals_of(tmp_path_factory):
 def test_constructor_takes_what_its_specs_admit(class_name: str, refusals_of) -> None:
     """A node builds with any value its specs admit, as far as a few probes can tell.
 
-    Each parameter in turn is set to 0 and -1 (a number), 1.5 (a float) or an unknown word
-    (a string), where its spec admits the value, with every other parameter as the
-    construction test passes it; in a list of numbers one item is set that way. A refusal
+    Each parameter in turn is set to 0 and -1 (a number), 1.5 (a float), its own declared
+    bounds or an unknown word (a string), where its spec admits the value, with every other
+    parameter as the construction test passes it; in a list of numbers one item is set that
+    way. A refusal
     means a bound or a choice list is missing from ``HPARAM_SPECS``, or, where no spec can
     say the rule, a row in ``REFUSED_WITHIN_SPEC``. An upper bound on an int is not probed.
     """

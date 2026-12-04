@@ -492,6 +492,15 @@ class PoissonCubeOcclusionNode(PoissonOcclusionNode):
         ),
     }
 
+    # input_key: this class has no rgb_image port, so `__init__` below refuses that choice
+    # of the parent.
+    HPARAM_SPECS = {"input_key": {"choices": ["cube"]}}
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        if self.input_key == "rgb_image":
+            raise ValueError("input_key must be 'cube' or None: this node takes the cube only")
+
     @torch.no_grad()
     def forward(
         self,

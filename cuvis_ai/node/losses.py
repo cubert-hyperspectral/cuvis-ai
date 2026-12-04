@@ -14,6 +14,16 @@ from torch import Tensor
 
 from cuvis_ai_core.node import Node
 
+# The reductions a torch loss takes. torch checks the name only when the loss is computed,
+# so the nodes that pass one on check it when they are built.
+_TORCH_REDUCTIONS = ("none", "mean", "sum")
+
+
+def _require_reduction(reduction: str) -> None:
+    """Raise for a reduction no torch loss knows."""
+    if reduction not in _TORCH_REDUCTIONS:
+        raise ValueError(f"reduction must be one of {_TORCH_REDUCTIONS}, got {reduction!r}")
+
 
 class LossNode(Node):
     """Base class for loss nodes that restricts execution to training stages.
@@ -124,6 +134,9 @@ class AnomalyBCEWithLogits(LossNode):
         "loss": PortSpec(dtype=torch.float32, shape=(), description="Scalar BCE loss value")
     }
 
+    # reduction: enforced by `_require_reduction` below.
+    HPARAM_SPECS = {"reduction": {"choices": list(_TORCH_REDUCTIONS)}}
+
     def __init__(
         self,
         weight: float = 1.0,
@@ -131,6 +144,7 @@ class AnomalyBCEWithLogits(LossNode):
         reduction: str = "mean",
         **kwargs,
     ) -> None:
+        _require_reduction(reduction)
         self.weight = weight
         self.pos_weight = pos_weight
         self.reduction = reduction
@@ -217,7 +231,11 @@ class MSEReconstructionLoss(LossNode):
         "loss": PortSpec(dtype=torch.float32, shape=(), description="Scalar MSE loss value")
     }
 
+    # reduction: enforced by `_require_reduction` below.
+    HPARAM_SPECS = {"reduction": {"choices": list(_TORCH_REDUCTIONS)}}
+
     def __init__(self, weight: float = 1.0, reduction: str = "mean", **kwargs) -> None:
+        _require_reduction(reduction)
         self.weight = weight
         self.reduction = reduction
         super().__init__(

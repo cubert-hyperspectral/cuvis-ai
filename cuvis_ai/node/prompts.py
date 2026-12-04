@@ -44,6 +44,8 @@ class TextPromptSpec:
 
 def parse_spatial_prompt_spec(spec: str, order: int = 0) -> SpatialPromptSpec:
     """Parse ``<object_id>:<detection_id>@<frame_id>`` into a spatial prompt spec."""
+    if not isinstance(spec, str):
+        raise ValueError(f"Prompt spec must be a string, got {type(spec).__name__}.")
     match = _PROMPT_SPEC_RE.fullmatch(spec)
     if match is None:
         raise ValueError(
@@ -602,11 +604,13 @@ class MaskPrompt(Node):
         **kwargs: Any,
     ) -> None:
         self.json_path = Path(json_path)
-        self._prompt_specs = [str(spec) for spec in (prompt_specs or [])]
+        # Parsed as given, so that an item that is no string is refused as one.
+        specs = list(prompt_specs or [])
         self._masks_by_frame, self._frame_hw_by_id, self._default_hw = load_mask_prompt_schedule(
             self.json_path,
-            self._prompt_specs,
+            specs,
         )
+        self._prompt_specs = [str(spec) for spec in specs]
         super().__init__(json_path=str(self.json_path), prompt_specs=self._prompt_specs, **kwargs)
 
     def forward(
@@ -687,11 +691,13 @@ class BBoxPrompt(Node):
         **kwargs: Any,
     ) -> None:
         self.json_path = Path(json_path)
-        self._prompt_specs = [str(spec) for spec in (prompt_specs or [])]
+        # Parsed as given, so that an item that is no string is refused as one.
+        specs = list(prompt_specs or [])
         self._prompts_by_frame, self._frame_hw_by_id, self._default_hw = load_bbox_prompt_schedule(
             self.json_path,
-            self._prompt_specs,
+            specs,
         )
+        self._prompt_specs = [str(spec) for spec in specs]
         super().__init__(json_path=str(self.json_path), prompt_specs=self._prompt_specs, **kwargs)
 
     def forward(

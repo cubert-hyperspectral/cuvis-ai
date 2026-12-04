@@ -204,6 +204,22 @@ def test_mask_prompt_rejects_missing_segmentation(tmp_path: Path) -> None:
         MaskPrompt(json_path=str(json_path), prompt_specs=["3:1@12"])
 
 
+@pytest.mark.parametrize("node_class", [MaskPrompt, BBoxPrompt])
+@pytest.mark.parametrize("prompt_specs", [[None], [42], ["3:1@12", None]])
+def test_spatial_prompt_refuses_an_item_that_is_no_string(
+    node_class: type, prompt_specs: list, tmp_path: Path
+) -> None:
+    """The refusal names the type, not the text the item would turn into."""
+    json_path = _write_detection_json(
+        tmp_path,
+        images={12: (4, 5)},
+        annotations=[_ann(ann_id=1, frame_id=12, score=0.7, mask=np.ones((4, 5), dtype=np.uint8))],
+    )
+
+    with pytest.raises(ValueError, match="must be a string"):
+        node_class(json_path=str(json_path), prompt_specs=prompt_specs)
+
+
 def test_mask_prompt_rejects_empty_segmentation_mask(tmp_path: Path) -> None:
     json_path = _write_detection_json(
         tmp_path,

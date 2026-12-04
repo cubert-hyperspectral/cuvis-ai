@@ -709,8 +709,13 @@ class LegendStrip(Node):
     }
 
     # n_columns, font_size: enforced by `if int(n_columns) < 1` and `if int(font_size) < 1`
-    # below.
-    HPARAM_SPECS = {"n_columns": {"min": 1}, "font_size": {"min": 1}}
+    # below. tile_height_px, swatch_width_px: enforced by the two checks after them.
+    HPARAM_SPECS = {
+        "n_columns": {"min": 1},
+        "font_size": {"min": 1},
+        "tile_height_px": {"min": 4},
+        "swatch_width_px": {"min": 0},
+    }
 
     def __init__(
         self,
@@ -732,6 +737,12 @@ class LegendStrip(Node):
         # The named font refuses a size below 1; the fallback font takes any size.
         if int(font_size) < 1:
             raise ValueError(f"font_size must be >= 1; got {font_size}")
+        # The swatch is 4 pixels shorter than its tile, and PIL draws no box whose far
+        # edge lies before its near one.
+        if int(tile_height_px) < 4:
+            raise ValueError(f"tile_height_px must be >= 4; got {tile_height_px}")
+        if int(swatch_width_px) < 0:
+            raise ValueError(f"swatch_width_px must be >= 0; got {swatch_width_px}")
         self._entries = [(str(name), tuple(int(c) for c in rgb)) for name, rgb in entries]
         self.n_columns = int(n_columns)
         self.tile_height_px = int(tile_height_px)

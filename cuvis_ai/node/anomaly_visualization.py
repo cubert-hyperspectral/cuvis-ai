@@ -584,6 +584,10 @@ class ScoreHeatmapVisualizer(Node):
         up_to: int | None = 5,
         **kwargs,
     ) -> None:
+        # matplotlib refuses an unknown name only when the first heatmap is drawn. The
+        # names differ between its versions, so the spec carries no choice list.
+        if cmap not in matplotlib.colormaps:
+            raise ValueError(f"cmap must name a matplotlib colormap, got {cmap!r}")
         self.normalize_scores = normalize_scores
         self.cmap = cmap
         self.up_to = up_to
@@ -1317,6 +1321,9 @@ class TrackingOverlayNode(Node):
         ),
     }
 
+    # alpha: enforced by `if not 0.0 <= float(alpha) <= 1.0` below.
+    HPARAM_SPECS = {"alpha": {"min": 0.0, "max": 1.0}}
+
     def __init__(
         self,
         alpha: float = 0.4,
@@ -1325,6 +1332,9 @@ class TrackingOverlayNode(Node):
         text_scale: int = 2,
         **kwargs,
     ) -> None:
+        # The blend refuses a factor outside [0, 1] on the first frame that holds a mask.
+        if not 0.0 <= float(alpha) <= 1.0:
+            raise ValueError(f"alpha must be in [0, 1], got {alpha}")
         self.alpha = float(alpha)
         self.draw_contours = bool(draw_contours)
         self.draw_ids = bool(draw_ids)

@@ -107,7 +107,9 @@ class CustomNode(Node):
 ```
 
 State a range or a set of choices only where building the node refuses a value outside it, and
-state every one. Two tests hold that for the built-in nodes
+state every one. Check a parameter when the node is built, not when it first runs: a value that
+torch or a drawing library would refuse on the first batch is refused by the constructor, so
+that the limit can be declared. Two tests hold the declarations for the built-in nodes
 (`tests/plugins/test_builtin_manifest_sync.py`). One builds each node on its declared bounds and
 choices and expects the next value out to be refused. The other sets each hyperparameter to a few
 values its spec admits (0, -1, 1.5, an unknown word) and expects the node to build. A bound on a

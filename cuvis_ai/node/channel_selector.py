@@ -4249,7 +4249,13 @@ class TopKIndices(Node):
         )
     }
 
+    # k: enforced by `if int(k) < 0` below.
+    HPARAM_SPECS = {"k": {"min": 0}}
+
     def __init__(self, k: int, **kwargs: Any) -> None:
+        # torch.topk refuses a negative count on the first weights it gets.
+        if int(k) < 0:
+            raise ValueError(f"k must be >= 0, got {k}")
         self.k = int(k)
         super().__init__(k=self.k, **kwargs)
 
