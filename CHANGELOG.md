@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.11 - 2026-12-04
+
+- `GLOSSARY.md` at the repo root defines the terms of cuvis-ai, cuvis-ai-core and cuvis-ai-schemas, each once and with the words to avoid; `README.md` and `CLAUDE.md` point to it. Prose, docs and new names use these words; existing code names stay.
+
 ## 0.22.10 - 2026-12-01
 
 - The rfdetr, steervit and patchcore manifests pin the plugin releases that removed their copies of cuvis-ai built-ins: cuvis-ai-rfdetr `v0.6.0` (without `ScoreFusion`, `ScoreIntersection` and `FixedPCAProjection`; with the new metric node `RFDETRMapMetric` and the optional `ema_outputs` output of `RFDETRTrainable`), cuvis-ai-steervit `v0.4.0` (without `JointPercentileStretch`, `ImageTiler` and `GridStitcher`) and cuvis-ai-patchcore `v0.5.1` (`PatchCoreDetector` only: the fourteen score, mask and gate nodes and `MaskPersistence` are gone). A pipeline that still names a removed class loads after `migrate-plugin-nodes` rewrites it to the built-in; `ScoreFusion` in `gmean` or `wmean` mode and `MaskPersistence` need a rewrite by hand. The capabilities are regenerated with `emit_metadata`, and no packaged pipeline used a removed class.
