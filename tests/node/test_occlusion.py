@@ -425,6 +425,12 @@ def test_the_cube_only_node_offers_and_takes_the_cube_alone(tmp_path: Path) -> N
         PoissonCubeOcclusionNode(**config, input_key="rgb_image")
     for input_key in (None, "cube"):
         PoissonCubeOcclusionNode(**config, input_key=input_key)
+    # the parent and its other alias keep both choices
+    assert derive_hparam_specs(SolidOcclusionNode).specs["input_key"].choices == [
+        "rgb_image",
+        "cube",
+    ]
+    SolidOcclusionNode(**config, input_key="rgb_image")
 
 
 def test_invalid_occlusion_config_raises(tmp_path: Path) -> None:

@@ -50,7 +50,7 @@ class OneClassSVMDetector(_StatisticalFitNode):
         ``"rbf"``).
     nu : float, optional
         Upper bound on the fraction of training outliers and lower bound on the
-        fraction of support vectors, in ``(0, 1]`` (default: ``0.5``).
+        fraction of support vectors, above 0 and below 1 (default: ``0.5``).
     gamma : str or float, optional
         RBF kernel coefficient. Either a positive float or one of scikit-learn's
         string presets (``"scale"`` / ``"auto"``); the numeric value sklearn
@@ -104,6 +104,12 @@ class OneClassSVMDetector(_StatisticalFitNode):
         ),
     }
 
+    # kernel: the scoring in forward is written for the RBF kernel. nu lies above 0 and
+    # below 1, two open bounds that have no entry: scikit-learn takes a nu of 1 as well and
+    # then finds no finite offset, whatever the data. Both, and gamma, are enforced in
+    # `__init__` below; scikit-learn would refuse them only when the node is fitted.
+    HPARAM_SPECS = {"kernel": {"choices": ["rbf"]}}
+
     def __init__(
         self,
         kernel: str = "rbf",
@@ -120,7 +126,7 @@ class OneClassSVMDetector(_StatisticalFitNode):
             scikit-learn kernel; only ``"rbf"`` is supported at inference
             (default: ``"rbf"``).
         nu : float, optional
-            One-class SVM ``nu`` in ``(0, 1]`` (default: ``0.5``).
+            One-class SVM ``nu``, above 0 and below 1 (default: ``0.5``).
         gamma : str or float, optional
             RBF kernel coefficient or a string preset (default: ``"scale"``).
         chunk_size : int, optional
@@ -133,6 +139,17 @@ class OneClassSVMDetector(_StatisticalFitNode):
         self.nu = float(nu)
         self.gamma = gamma if isinstance(gamma, str) else float(gamma)
         self.chunk_size = int(chunk_size)
+        if self.kernel != "rbf":
+            raise ValueError(
+                f"{type(self).__name__} only supports kernel='rbf'; got kernel={self.kernel!r}."
+            )
+        if not 0.0 < self.nu < 1.0:
+            raise ValueError(f"nu must be above 0 and below 1, got {self.nu}")
+        if isinstance(self.gamma, str):
+            if self.gamma not in ("scale", "auto"):
+                raise ValueError(f"gamma must be 'scale', 'auto' or a number, got {self.gamma!r}")
+        elif self.gamma < 0:
+            raise ValueError(f"gamma must be >= 0, got {self.gamma}")
         super().__init__(
             kernel=self.kernel,
             nu=self.nu,
@@ -155,19 +172,7 @@ class OneClassSVMDetector(_StatisticalFitNode):
         ----------
         pixels : torch.Tensor
             Background pixel matrix ``[N, C]`` collected by the base.
-
-        Raises
-        ------
-        ValueError
-            If ``kernel`` is not ``"rbf"`` (the only kernel the torch forward
-            pass implements).
         """
-        if self.kernel != "rbf":
-            raise ValueError(
-                f"{type(self).__name__} only supports kernel='rbf' at inference; "
-                f"got kernel={self.kernel!r}."
-            )
-
         from sklearn.svm import OneClassSVM
 
         model = OneClassSVM(kernel=self.kernel, nu=self.nu, gamma=self.gamma)

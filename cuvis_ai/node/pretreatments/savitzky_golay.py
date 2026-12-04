@@ -58,8 +58,8 @@ class SavitzkyGolay(Node):
     window_length : int, optional
         Length of the filter window in bands; must be odd (default: 11).
     polyorder : int, optional
-        Order of the fitted polynomial; must be less than ``window_length``
-        (default: 2).
+        Order of the fitted polynomial, 0 or more; must be less than
+        ``window_length`` (default: 2).
     deriv : int, optional
         Order of the derivative to compute; ``0`` smooths (default: 0).
     delta : float, optional
@@ -97,6 +97,7 @@ class SavitzkyGolay(Node):
     }
 
     # mode: enforced by `if self.mode not in _PAD_MODE` below.
+    # polyorder: enforced by `if self.polyorder < 0` below.
     # deriv: a negative order fails when the filter coefficients are computed below.
     # window_length: 0 fails the odd check below and a negative window fails when the
     # coefficients are computed, whatever polyorder is. That it has to be odd and above
@@ -104,6 +105,7 @@ class SavitzkyGolay(Node):
     HPARAM_SPECS = {
         "mode": {"choices": sorted(_PAD_MODE)},
         "deriv": {"min": 0},
+        "polyorder": {"min": 0},
         "window_length": {"min": 1},
     }
 
@@ -120,6 +122,9 @@ class SavitzkyGolay(Node):
         if self.window_length % 2 == 0:
             raise ValueError(f"window_length must be odd, got {self.window_length}")
         self.polyorder = int(polyorder)
+        if self.polyorder < 0:
+            # a polynomial without a term fits nothing: the filter returned zeros
+            raise ValueError(f"polyorder must be >= 0, got {self.polyorder}")
         self.deriv = int(deriv)
         self.delta = float(delta)
         self.mode = str(mode)

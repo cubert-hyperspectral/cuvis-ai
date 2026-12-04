@@ -166,7 +166,8 @@ class AnomalyDetectionMetrics(Node):
     EXECUTION_STAGES = {ExecutionStage.VAL, ExecutionStage.TEST}
 
     # pixel_stride: enforced by `if pixel_stride < 1: raise ValueError(...)` below.
-    # ap_thresholds: enforced by `if int(ap_thresholds) < 2` below.
+    # ap_thresholds: a count is enforced by the check on numbers below. torchmetrics also
+    # takes None (the exact curve) and a grid of thresholds; both pass through unchecked.
     HPARAM_SPECS = {"pixel_stride": {"min": 1}, "ap_thresholds": {"min": 2}}
 
     def __init__(self, ap_thresholds: int = 200, pixel_stride: int = 1, **kwargs) -> None:
@@ -175,9 +176,12 @@ class AnomalyDetectionMetrics(Node):
         if pixel_stride < 1:
             raise ValueError(f"pixel_stride must be an int >= 1, got {pixel_stride}")
         # torchmetrics asks for more than one threshold, in a check validate_args=False
-        # switches off below: without any, a perfect ranking scored -0.0.
-        if int(ap_thresholds) < 2:
-            raise ValueError(f"ap_thresholds must be >= 2, got {ap_thresholds}")
+        # switches off below: without any, a perfect ranking scored -0.0. A fraction is no
+        # count either.
+        if isinstance(ap_thresholds, (int, float)) and (
+            isinstance(ap_thresholds, (bool, float)) or ap_thresholds < 2
+        ):
+            raise ValueError(f"ap_thresholds must be an int >= 2, got {ap_thresholds!r}")
 
         self.ap_thresholds = ap_thresholds
         self.pixel_stride = pixel_stride
@@ -509,7 +513,12 @@ class SelectorEntropyMetric(Node):
 
     EXECUTION_STAGES = {ExecutionStage.VAL, ExecutionStage.TEST}
 
+    # eps: enforced by `if eps < 0` below.
+    HPARAM_SPECS = {"eps": {"min": 0.0}}
+
     def __init__(self, eps: float = 1e-6, **kwargs) -> None:
+        if eps < 0:
+            raise ValueError("eps must be >= 0")
         self.eps = eps
         super().__init__(eps=eps, **kwargs)
 

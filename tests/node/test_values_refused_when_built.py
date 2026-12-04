@@ -1,4 +1,4 @@
-"""Values that built a node and then failed, or misled, on its first batch.
+"""Values that built a node and then failed, or misled, when the node was fitted or run.
 
 Each is refused when the node is built, so a pipeline that carries one stops at load and
 not in the middle of a run, and the manifest can state the limit a form has to keep.
@@ -6,27 +6,49 @@ not in the middle of a run, and the manifest can state the limit a form has to k
 
 from __future__ import annotations
 
+import inspect
+
 import pytest
 import torch
+from matplotlib.colors import ListedColormap
 
 from cuvis_ai.node.anomaly_visualization import ScoreHeatmapVisualizer, TrackingOverlayNode
-from cuvis_ai.node.channel_selector import TopKIndices
-from cuvis_ai.node.compositing import LegendStrip
+from cuvis_ai.node.channel_mixer import ConcreteChannelMixer, LearnableChannelMixer
+from cuvis_ai.node.channel_selector import (
+    SoftChannelSelector,
+    SupervisedCIRSelector,
+    SupervisedFullSpectrumSelector,
+    TopKIndices,
+)
+from cuvis_ai.node.clustering.gmm import GaussianMixtureClusterer
+from cuvis_ai.node.clustering.kmeans import KMeansClusterer
+from cuvis_ai.node.compositing import LegendStrip, TitleOverlay
 from cuvis_ai.node.losses import AnomalyBCEWithLogits, MSEReconstructionLoss
 from cuvis_ai.node.mask_ops import MaskComposite
 from cuvis_ai.node.metrics import AnomalyDetectionMetrics
+from cuvis_ai.node.occlusion import PoissonCubeOcclusionNode, PoissonOcclusionNode
 from cuvis_ai.node.preprocessors import BBoxRoiCropNode
+from cuvis_ai.node.pretreatments.savitzky_golay import SavitzkyGolay
+from cuvis_ai.node.spectrum_plot import SpectraPlot, SpectrumPlotNode
+from cuvis_ai.node.svm import OneClassSVMDetector
+from cuvis_ai.node.unmixing.nmf import NMFUnmixing
 
 pytestmark = pytest.mark.unit
 
 ENTRIES = [["a", [255, 0, 0]], ["b", [0, 255, 0]]]
 INT32_MAX = 2**31 - 1
+SEED_MAX = 2**32 - 1
+MIXER = {"input_channels": 4, "output_channels": 3}
+BANDS = {"num_spectral_bands": 5}
+PLOT = {"wavelengths": [500.0, 700.0, 900.0], "reference_wavelengths": [500.0, 700.0, 900.0]}
 
 # class, the keyword arguments, the parameter the refusal has to name
 REFUSED = [
     # no thresholds: a perfect ranking scored an average precision of -0.0
     (AnomalyDetectionMetrics, {"ap_thresholds": 0}, "ap_thresholds"),
     (AnomalyDetectionMetrics, {"ap_thresholds": 1}, "ap_thresholds"),
+    # a fraction got past the count check and failed inside torchmetrics
+    (AnomalyDetectionMetrics, {"ap_thresholds": 2.9}, "ap_thresholds"),
     # torch.topk refused the count on the first weights it saw
     (TopKIndices, {"k": -1}, "k"),
     # torch checks a loss's reduction only when the loss is computed
@@ -42,9 +64,69 @@ REFUSED = [
     # the swatch is 4 pixels shorter than its tile, and PIL draws no negative box
     (LegendStrip, {"entries": ENTRIES, "tile_height_px": 3}, "tile_height_px"),
     (LegendStrip, {"entries": ENTRIES, "swatch_width_px": -1}, "swatch_width_px"),
-    # a negative crop size failed in torch on the first box
+    # PIL takes a colour of three channels
+    (LegendStrip, {"entries": ENTRIES, "background_color": [0.1, 0.1]}, "background_color"),
+    (LegendStrip, {"entries": ENTRIES, "text_color": [240, 240]}, "text_color"),
+    (LegendStrip, {"entries": ENTRIES, "dim_text_color": [110, 110, 110, 110]}, "dim_text_color"),
+    (TitleOverlay, {"text_color": [255, 255]}, "text_color"),
+    (TitleOverlay, {"box_color": [0, 0, 0, 0]}, "box_color"),
+    # a negative crop side failed in torch on the first box, another count of sides when
+    # the size was unpacked
     (BBoxRoiCropNode, {"output_size": [-1, 128]}, "output_size"),
     (BBoxRoiCropNode, {"output_size": [256, -1]}, "output_size"),
+    (BBoxRoiCropNode, {"output_size": [256]}, "output_size"),
+    (BBoxRoiCropNode, {"output_size": [256, 128, 64]}, "output_size"),
+    # a layer without channels built and failed in the first convolution
+    (LearnableChannelMixer, {**MIXER, "output_channels": 0}, "output_channels"),
+    (LearnableChannelMixer, {**MIXER, "input_channels": 0}, "input_channels"),
+    (LearnableChannelMixer, {**MIXER, "reduction_scheme": [4, 0, 3]}, "reduction_scheme"),
+    # the logarithm of a negative number: every output was NaN while training
+    (ConcreteChannelMixer, {"input_channels": 4, "eps": -1.0}, "eps"),
+    (SoftChannelSelector, {"n_select": 2, "input_channels": 4, "eps": -1.0}, "eps"),
+    # a division by the temperature
+    (SoftChannelSelector, {"n_select": 2, "input_channels": 4, "temperature_init": 0.0}, "temp"),
+    # scikit-learn checks its parameters when the node is fitted
+    (KMeansClusterer, {"n_clusters": 0}, "n_clusters"),
+    (KMeansClusterer, {"init": "no-such-init"}, "init"),
+    (KMeansClusterer, {"n_init": 0}, "n_init"),
+    (KMeansClusterer, {"max_iter": 0}, "max_iter"),
+    (KMeansClusterer, {"random_state": -1}, "random_state"),
+    (KMeansClusterer, {"random_state": SEED_MAX + 1}, "random_state"),
+    (GaussianMixtureClusterer, {"n_components": 0}, "n_components"),
+    (GaussianMixtureClusterer, {"reg_covar": -1.0}, "reg_covar"),
+    (GaussianMixtureClusterer, {"max_iter": -1}, "max_iter"),
+    (GaussianMixtureClusterer, {"n_init": 0}, "n_init"),
+    (GaussianMixtureClusterer, {"random_state": -1}, "random_state"),
+    (NMFUnmixing, {"n_components": 0}, "n_components"),
+    (NMFUnmixing, {"init": "custom"}, "init"),
+    # the solver the node uses takes the Frobenius loss alone
+    (NMFUnmixing, {"beta_loss": "kullback-leibler"}, "beta_loss"),
+    (NMFUnmixing, {"max_iter": 0}, "max_iter"),
+    (NMFUnmixing, {"random_state": -1}, "random_state"),
+    # the scoring in forward is written for the RBF kernel
+    (OneClassSVMDetector, {"kernel": "linear"}, "kernel"),
+    (OneClassSVMDetector, {"nu": 0.0}, "nu"),
+    (OneClassSVMDetector, {"nu": 1.5}, "nu"),
+    # scikit-learn takes a nu of 1 and then finds no finite offset, whatever the data
+    (OneClassSVMDetector, {"nu": 1.0}, "nu"),
+    (OneClassSVMDetector, {"gamma": "no-such-preset"}, "gamma"),
+    (OneClassSVMDetector, {"gamma": -1.0}, "gamma"),
+    # the fit takes one weight each for the Fisher score, the AUC and the mutual information
+    (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": [1.0, 1.0]}, "score_weights"),
+    (SupervisedCIRSelector, {**BANDS, "score_weights": [1.0, 1.0, 1.0, 1.0]}, "score_weights"),
+    # below 4 dots per inch a label of 10 points has no pixel, and matplotlib could not
+    # set its font on the first frame
+    (SpectraPlot, {"dpi": 3}, "dpi"),
+    (SpectrumPlotNode, {**PLOT, "dpi": 3}, "dpi"),
+    # matplotlib refused the colour when the first frame was drawn
+    (SpectrumPlotNode, {**PLOT, "tracked_color": "no-such-colour"}, "tracked_color"),
+    (SpectrumPlotNode, {**PLOT, "reference_color": "no-such-colour"}, "reference_color"),
+    (SpectrumPlotNode, {**PLOT, "bg_color": "no-such-colour"}, "bg_color"),
+    (SpectraPlot, {"fg_color": "no-such-colour"}, "fg_color"),
+    (SpectraPlot, {"palette": [[255, 0]]}, "palette"),
+    (SpectraPlot, {"palette": [[256, 0, 0]]}, "palette"),
+    # a polynomial without a term: the filter returned a cube of zeros
+    (SavitzkyGolay, {"polyorder": -1}, "polyorder"),
 ]
 
 
@@ -60,10 +142,41 @@ def test_a_value_that_failed_on_the_first_batch_is_refused_when_built(
         node_class(**kwargs)
 
 
-def test_the_loss_reductions_torch_knows_all_build() -> None:
-    for reduction in ("none", "mean", "sum"):
-        AnomalyBCEWithLogits(reduction=reduction)
-        MSEReconstructionLoss(reduction=reduction)
+# class, keyword arguments that have to keep building
+STILL_BUILDS = [
+    (AnomalyBCEWithLogits, {"reduction": "none"}),
+    (AnomalyBCEWithLogits, {"reduction": "sum"}),
+    (MSEReconstructionLoss, {"reduction": "none"}),
+    (MSEReconstructionLoss, {"reduction": "sum"}),
+    (AnomalyDetectionMetrics, {"ap_thresholds": 2}),
+    # the forms torchmetrics takes besides a count: exact curve, and a grid of one's own
+    (AnomalyDetectionMetrics, {"ap_thresholds": None}),
+    (AnomalyDetectionMetrics, {"ap_thresholds": [0.0, 0.5, 1.0]}),
+    # matplotlib's default colormap, and a colormap object
+    (ScoreHeatmapVisualizer, {"cmap": None}),
+    (ScoreHeatmapVisualizer, {"cmap": ListedColormap(["black", "white"])}),
+    (LearnableChannelMixer, {"input_channels": 1, "output_channels": 1}),
+    (LearnableChannelMixer, {**MIXER, "reduction_scheme": [4, 1, 3]}),
+    (ConcreteChannelMixer, {"input_channels": 4, "eps": 0.0}),
+    (KMeansClusterer, {"n_clusters": 1, "init": "random", "n_init": 1, "max_iter": 1}),
+    (KMeansClusterer, {"random_state": SEED_MAX}),
+    (GaussianMixtureClusterer, {"n_components": 1, "reg_covar": 0.0, "max_iter": 0}),
+    (NMFUnmixing, {"n_components": 1, "init": "nndsvdar", "max_iter": 1}),
+    (OneClassSVMDetector, {"nu": 0.99, "gamma": "auto"}),
+    (OneClassSVMDetector, {"gamma": 0.0}),
+    (SavitzkyGolay, {"polyorder": 0}),
+    (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": [0.0, 0.0, 1.0]}),
+    # the other ways matplotlib takes a colour: a hex code, a grey level
+    (SpectrumPlotNode, {**PLOT, "tracked_color": "#ff8800", "bg_color": "0.2"}),
+    (SpectraPlot, {"palette": [[0, 0, 0], [255, 255, 255]], "fg_color": "#202020"}),
+]
+
+
+@pytest.mark.parametrize(("node_class", "kwargs"), STILL_BUILDS, ids=_case_id)
+def test_a_value_on_the_limit_or_of_another_form_still_builds(
+    node_class: type, kwargs: dict
+) -> None:
+    node_class(**kwargs)
 
 
 def test_top_k_of_zero_still_returns_no_index() -> None:
@@ -83,5 +196,28 @@ def test_the_smallest_legend_tile_and_swatch_still_draw() -> None:
     assert out["frame"].shape[2] == 120
 
 
-def test_two_thresholds_are_the_fewest_the_average_precision_takes() -> None:
-    assert AnomalyDetectionMetrics(ap_thresholds=2).ap_thresholds == 2
+def test_a_mixer_of_one_channel_per_layer_still_runs() -> None:
+    node = LearnableChannelMixer(input_channels=4, output_channels=1, reduction_scheme=[4, 1, 1])
+    out = node.forward(data=torch.rand(1, 2, 2, 4))
+    assert out["rgb"].shape[-1] == 1
+
+
+def test_the_cube_only_occlusion_node_keeps_its_parents_signature() -> None:
+    """Tools that read a constructor's parameters have to see the same names on both."""
+    own = inspect.signature(PoissonCubeOcclusionNode.__init__).parameters
+    parent = inspect.signature(PoissonOcclusionNode.__init__).parameters
+    assert list(own) == list(parent)
+    assert "tracking_json_path" in own
+
+
+def test_the_lowest_dpi_still_draws_its_labels() -> None:
+    size = {"dpi": 4, "plot_width": 32, "plot_height": 32}
+    spectra = SpectraPlot(title="spectra", **size).forward(
+        signatures=torch.rand(1, 2, 3), wavelengths=torch.tensor([500, 700, 900])
+    )
+    tracked = SpectrumPlotNode(**PLOT, tracked_label="a", reference_label="b", **size).forward(
+        tracked_spectrum=torch.rand(1, 3),
+        reference_spectrum=torch.rand(1, 1, 1, 3),
+        frame_id=torch.tensor([7]),
+    )
+    assert spectra["rgb_image"].shape == tracked["rgb_image"].shape == (1, 32, 32, 3)

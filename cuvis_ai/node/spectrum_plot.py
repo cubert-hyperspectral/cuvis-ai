@@ -19,6 +19,19 @@ from cuvis_ai_schemas.pipeline import PortSpec
 from cuvis_ai.utils.vis_helpers import fig_to_array
 from cuvis_ai_core.node import Node
 
+# Below this a label of 10 points has less than half a pixel and matplotlib cannot set
+# its font: the render fails on the first frame.
+_MIN_DPI = 4
+
+
+def _require_colors(**colors: str) -> None:
+    """Raise for a colour matplotlib does not know; it would refuse it on the first frame."""
+    from matplotlib.colors import is_color_like
+
+    for name, color in colors.items():
+        if not is_color_like(color):
+            raise ValueError(f"{name} is no colour matplotlib knows: {color!r}")
+
 
 def _new_figure(width_px: int, height_px: int, dpi: int, bg_color: str) -> tuple[Any, Any]:
     """A figure and axes of the given pixel size with the background colour applied."""
@@ -73,7 +86,7 @@ class SpectrumPlotNode(Node):
     plot_width, plot_height : int
         Pixel dimensions of the rendered frame.  Default 960 x 720.
     dpi : int
-        Figure dpi.  Default 150.
+        Figure dpi, 4 or more.  Default 150.
     xlabel, ylabel : str
         Axis labels.
     tracked_label, reference_label : str
@@ -133,14 +146,13 @@ class SpectrumPlotNode(Node):
 
     # plot_width/plot_height: enforced by `if plot_width < 32 or plot_height < 32: raise
     # ValueError(...)` below.
-    # dpi: enforced by `if dpi <= 0: raise ValueError(...)` below; exclusive `> 0` on an
-    # int is inclusive `min: 1`.
+    # dpi: enforced by `if dpi < _MIN_DPI: raise ValueError(...)` below.
     # y_num_ticks/tracked_hold_frames: enforced by `if y_num_ticks < 2: raise
     # ValueError(...)` and `if tracked_hold_frames < 0: raise ValueError(...)` below.
     HPARAM_SPECS = {
         "plot_width": {"min": 32},
         "plot_height": {"min": 32},
-        "dpi": {"min": 1},
+        "dpi": {"min": _MIN_DPI},
         "y_num_ticks": {"min": 2},
         "tracked_hold_frames": {"min": 0},
     }
@@ -167,12 +179,18 @@ class SpectrumPlotNode(Node):
     ) -> None:
         if plot_width < 32 or plot_height < 32:
             raise ValueError("plot dimensions must be >= 32 px")
-        if dpi <= 0:
-            raise ValueError("dpi must be > 0")
+        if dpi < _MIN_DPI:
+            raise ValueError(f"dpi must be >= {_MIN_DPI}")
         if y_num_ticks < 2:
             raise ValueError("y_num_ticks must be >= 2")
         if tracked_hold_frames < 0:
             raise ValueError("tracked_hold_frames must be >= 0")
+        _require_colors(
+            tracked_color=str(tracked_color),
+            reference_color=str(reference_color),
+            bg_color=str(bg_color),
+            fg_color=str(fg_color),
+        )
 
         self._wavelengths = np.asarray(wavelengths, dtype=np.float32).ravel()
         self._ref_wavelengths = np.asarray(reference_wavelengths, dtype=np.float32).ravel()
@@ -352,7 +370,7 @@ class SpectraPlot(Node):
     plot_width, plot_height : int
         Pixel dimensions of the rendered frame (default 720 x 540).
     dpi : int
-        Figure dpi (default 150).
+        Figure dpi, 4 or more (default 150).
     linewidth : float
         Line width for each spectrum (default 1.0).
     bg_color, fg_color : str
@@ -390,9 +408,12 @@ class SpectraPlot(Node):
 
     # plot_width/plot_height: enforced by `if plot_width < 32 or plot_height < 32: raise
     # ValueError(...)` below.
-    # dpi: enforced by `if dpi <= 0: raise ValueError(...)` below; exclusive `> 0` on an
-    # int is inclusive `min: 1`.
-    HPARAM_SPECS = {"plot_width": {"min": 32}, "plot_height": {"min": 32}, "dpi": {"min": 1}}
+    # dpi: enforced by `if dpi < _MIN_DPI: raise ValueError(...)` below.
+    HPARAM_SPECS = {
+        "plot_width": {"min": 32},
+        "plot_height": {"min": 32},
+        "dpi": {"min": _MIN_DPI},
+    }
 
     def __init__(
         self,
@@ -410,14 +431,17 @@ class SpectraPlot(Node):
     ) -> None:
         if plot_width < 32 or plot_height < 32:
             raise ValueError("plot dimensions must be >= 32 px")
-        if dpi <= 0:
-            raise ValueError("dpi must be > 0")
+        if dpi < _MIN_DPI:
+            raise ValueError(f"dpi must be >= {_MIN_DPI}")
         from cuvis_ai.node.colormap import _TAB20
 
         colors = list(palette) if palette is not None else list(_TAB20)
         if not colors:
             raise ValueError("palette must be a non-empty list of (r, g, b)")
         self._palette = [tuple(int(c) for c in rgb) for rgb in colors]
+        if any(len(rgb) != 3 or min(rgb) < 0 or max(rgb) > 255 for rgb in self._palette):
+            raise ValueError("palette entries must be (r, g, b) with values from 0 to 255")
+        _require_colors(bg_color=str(bg_color), fg_color=str(fg_color))
         self.title = str(title)
         self.xlabel = str(xlabel)
         self.ylabel = str(ylabel)

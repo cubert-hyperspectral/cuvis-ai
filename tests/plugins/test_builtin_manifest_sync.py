@@ -317,6 +317,7 @@ COMPANION_VALUES: dict[tuple[str, str, object], dict[str, object]] = {
 _OPEN = "an open bound: the limit itself is refused, and a bound in a spec is inclusive"
 _JOINT = "a rule across two parameters"
 _ORDER = "a rule on the order of the items of a list"
+_COLOUR = "a colour matplotlib knows: a name, a hex code or a grey level"
 REFUSED_WITHIN_SPEC: dict[tuple[str, str], str] = {
     ("DeepSVDDCenterTracker", "alpha"): _OPEN,
     ("DeepSVDDSoftBoundaryLoss", "nu"): _OPEN,
@@ -329,6 +330,8 @@ REFUSED_WITHIN_SPEC: dict[tuple[str, str], str] = {
     ("SpectralSignatureExtractor", "trim_fraction"): _OPEN,
     ("ToVideoNode", "frame_rate"): _OPEN,
     ("BandCrosstalkCorrector", "eps"): _OPEN,
+    ("SoftChannelSelector", "temperature_init"): _OPEN,
+    ("OneClassSVMDetector", "nu"): _OPEN,
     ("ScalarHSVColormapNode", "value_min"): _JOINT,
     ("ScalarHSVColormapNode", "value_max"): _JOINT,
     ("NDVISelector", "colormap_min"): _JOINT,
@@ -368,6 +371,12 @@ REFUSED_WITHIN_SPEC: dict[tuple[str, str], str] = {
     ("ScoreHeatmapVisualizer", "cmap"): (
         "a name out of matplotlib's colormap registry, which differs between its versions"
     ),
+    ("SpectrumPlotNode", "tracked_color"): _COLOUR,
+    ("SpectrumPlotNode", "reference_color"): _COLOUR,
+    ("SpectrumPlotNode", "bg_color"): _COLOUR,
+    ("SpectrumPlotNode", "fg_color"): _COLOUR,
+    ("SpectraPlot", "bg_color"): _COLOUR,
+    ("SpectraPlot", "fg_color"): _COLOUR,
 }
 
 # What counts as a constructor refusing a value: a check of the node's own (ValueError,
@@ -616,9 +625,9 @@ def test_constructor_takes_what_its_specs_admit(class_name: str, refusals_of) ->
     Each parameter in turn is set to 0 and -1 (a number), 1.5 (a float), its own declared
     bounds or an unknown word (a string), where its spec admits the value, with every other
     parameter as the construction test passes it; in a list of numbers one item is set that
-    way. A refusal
-    means a bound or a choice list is missing from ``HPARAM_SPECS``, or, where no spec can
-    say the rule, a row in ``REFUSED_WITHIN_SPEC``. An upper bound on an int is not probed.
+    way. A refusal means a bound or a choice list is missing from ``HPARAM_SPECS``, or,
+    where no spec can say the rule, a row in ``REFUSED_WITHIN_SPEC``. No probe looks for an
+    upper bound that is not declared (a large int).
     """
     explained = {
         param

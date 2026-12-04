@@ -55,7 +55,12 @@ class RXBase(Node):
         )
     }
 
+    # eps: enforced by `if eps < 0` below.
+    HPARAM_SPECS = {"eps": {"min": 0.0}}
+
     def __init__(self, eps: float = 1e-6, **kwargs) -> None:
+        if eps < 0:
+            raise ValueError("eps must be >= 0")
         self.eps = eps
         super().__init__(eps=eps, **kwargs)
 

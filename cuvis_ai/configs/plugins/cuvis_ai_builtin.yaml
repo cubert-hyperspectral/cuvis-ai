@@ -107,7 +107,7 @@ capabilities:
   doc_summary: Laplacian Anomaly Detector (global), variant 'C' (Cauchy), port-based.
   hparams:
     num_channels: {type: int, required: true, min: 0.0}
-    eps: {type: float, default: 1.0e-08, description: Small epsilon value for numerical stability in Laplacian construction.}
+    eps: {type: float, default: 1.0e-08, min: 0.0, description: Small epsilon value for numerical stability in Laplacian construction.}
     normalize_laplacian: {type: bool, default: true, description: 'If True, applies symmetric normalization: L = D^{-1/2} (D - A) D^{-1/2}. If False, uses unnormalized Laplacian: L = D - A.'}
     use_numpy_laplacian: {type: bool, default: true, description: 'If True, constructs the Laplacian matrix using NumPy (float64, 1e-12 eps) for parity with reference implementations. If False, uses pure PyTorch.'}
 - class_name: cuvis_ai.node.anomaly.rx_detector.RXBase
@@ -128,7 +128,7 @@ capabilities:
       description: Anomaly scores per pixel (BHW1 format)
   doc_summary: Base class for RX anomaly detectors.
   hparams:
-    eps: {type: float, default: 1.0e-06}
+    eps: {type: float, default: 1.0e-06, min: 0.0}
 - class_name: cuvis_ai.node.anomaly.rx_detector.RXGlobal
   category: model
   tags: [anomaly, hyperspectral, learnable, numpy]
@@ -148,7 +148,7 @@ capabilities:
   doc_summary: RX anomaly detector with global background statistics.
   hparams:
     num_channels: {type: int, required: true, min: 0.0, description: Number of spectral channels in input data}
-    eps: {type: float, default: 1.0e-06, description: 'Small constant added to covariance diagonal for numerical stability (default: 1e-6)'}
+    eps: {type: float, default: 1.0e-06, min: 0.0, description: 'Small constant added to covariance diagonal for numerical stability (default: 1e-6)'}
     cache_inverse: {type: bool, default: true, description: 'If True, precompute and cache Σ⁻¹ for faster inference (default: True)'}
 - class_name: cuvis_ai.node.anomaly.rx_detector.RXPerBatch
   category: model
@@ -168,7 +168,7 @@ capabilities:
       description: Anomaly scores per pixel (BHW1 format)
   doc_summary: Computes μ, Σ per image in the batch on the fly; no fit/finalize.
   hparams:
-    eps: {type: float, default: 1.0e-06}
+    eps: {type: float, default: 1.0e-06, min: 0.0}
 - class_name: cuvis_ai.node.deciders.binary_decider.BinaryDecider
   category: transform
   tags: [calibration, classification, numpy, postprocessing]
@@ -747,7 +747,7 @@ capabilities:
     tau_end: {type: float, default: 0.1, description: 'Final temperature for Gumbel-Softmax (default: 0.1).'}
     max_epochs: {type: int, default: 20, description: 'Number of epochs over which to exponentially anneal :math:`\tau` from ``tau_start`` to ``tau_end`` (default: 20).'}
     use_hard_inference: {type: bool, default: true, description: 'If True, uses hard argmax selection at inference/validation time (one-hot weights). If False, uses softmax over logits (default: True).'}
-    eps: {type: float, default: 1.0e-06, description: 'Small constant for numerical stability (default: 1e-6).'}
+    eps: {type: float, default: 1.0e-06, min: 0.0, description: 'Small constant for numerical stability (default: 1e-6).'}
 - class_name: cuvis_ai.node.channel_mixer.LearnableChannelMixer
   category: model
   tags: [dim_reduction, hyperspectral, learnable, preprocessing, torch]
@@ -771,8 +771,8 @@ capabilities:
       description: Last-layer mixing weights [output_channels, hidden_dim]
   doc_summary: Learnable channel mixer for hyperspectral data reduction (DRCNN-style).
   hparams:
-    input_channels: {type: int, required: true, min: 0.0, description: 'Number of input spectral channels (e.g., 61 for hyperspectral cube)'}
-    output_channels: {type: int, required: true, min: 0.0, description: 'Number of output channels (e.g., 3 for RGB compatibility)'}
+    input_channels: {type: int, required: true, min: 1.0, description: 'Number of input spectral channels (e.g., 61 for hyperspectral cube)'}
+    output_channels: {type: int, required: true, min: 1.0, description: 'Number of output channels (e.g., 3 for RGB compatibility)'}
     leaky_relu_negative_slope: {type: float, default: 0.01, description: 'Negative slope for Leaky ReLU activation (default: 0.01, as per DRCNN paper)'}
     use_bias: {type: bool, default: true, description: 'Whether to use bias parameters (default: True, as per DRCNN paper)'}
     use_activation: {type: bool, default: true, description: 'Whether to apply Leaky ReLU activation (default: True, as per DRCNN paper)'}
@@ -787,8 +787,8 @@ capabilities:
       default: xavier
       choices: [xavier, kaiming, pca, zeros]
       description: "How the weights start: 'xavier' (Xavier/Glorot uniform), 'kaiming' (Kaiming/He uniform), 'pca' (from PCA components, needs the statistical initialization) or 'zeros' (weights and bias at zero)."
-    eps: {type: float, default: 1.0e-06, description: 'Small constant for numerical stability (default: 1e-6)'}
-    reduction_scheme: {type: int, list: true, nullable: true, min: 0.0, description: 'Channel counts of a gradual reduction, one layer per step: [61, 16, 8, 3] builds three layers (61 to 16, 16 to 8, 8 to 3). It has to start with input_channels and end with output_channels. None reduces in a single layer.'}
+    eps: {type: float, default: 1.0e-06, min: 0.0, description: 'Small constant for numerical stability (default: 1e-6)'}
+    reduction_scheme: {type: int, list: true, nullable: true, min: 1.0, description: 'Channel counts of a gradual reduction, one layer per step: [61, 16, 8, 3] builds three layers (61 to 16, 16 to 8, 8 to 3). It has to start with input_channels and end with output_channels. None reduces in a single layer.'}
 - class_name: cuvis_ai.node.colormap.ScalarHSVColormapNode
   category: visualizer
   tags: [onnx, rgb]
@@ -1362,7 +1362,7 @@ capabilities:
     temperature_min: {type: float, default: 0.1, description: 'Minimum temperature (default: 0.1)'}
     temperature_decay: {type: float, default: 0.9, description: 'Temperature decay factor per epoch (default: 0.9)'}
     hard: {type: bool, default: false, description: 'If True, use hard selection at inference (default: False)'}
-    eps: {type: float, default: 1.0e-06, description: 'Small constant for numerical stability (default: 1e-6)'}
+    eps: {type: float, default: 1.0e-06, min: 0.0, description: 'Small constant for numerical stability (default: 1e-6)'}
 - class_name: cuvis_ai.node.channel_selector.SupervisedCIRSelector
   category: model
   tags: [dim_reduction, hyperspectral, learnable, preprocessing, torch]
@@ -1905,7 +1905,7 @@ capabilities:
   doc_summary: Project each frame independently onto its principal components.
   hparams:
     n_components: {type: int, required: true}
-    eps: {type: float, default: 1.0e-06}
+    eps: {type: float, default: 1.0e-06, min: 0.0}
 - class_name: cuvis_ai.node.dimensionality_reduction.FixedPCAProjection
   category: transform
   tags: [dim_reduction, hyperspectral, preprocessing, stateful, torch]
@@ -1929,7 +1929,7 @@ capabilities:
     clamp01: {type: bool, default: true, description: 'clamp the projection to [0, 1] (default True).'}
     input_global_minmax: {type: bool, default: true, description: 'min-max each cube to [0, 1] over all its values before projecting (default True).'}
     whiten: {type: bool, default: false}
-    eps: {type: float, default: 1.0e-06}
+    eps: {type: float, default: 1.0e-06, min: 0.0}
 - class_name: cuvis_ai.node.dimensionality_reduction.TrainablePCA
   category: model
   tags: [dim_reduction, hyperspectral, learnable, onnx, preprocessing, stateful, torch]
@@ -1961,7 +1961,7 @@ capabilities:
     num_channels: {type: int, required: true, min: 0.0}
     n_components: {type: int, required: true, min: 0.0}
     whiten: {type: bool, default: false}
-    eps: {type: float, default: 1.0e-06}
+    eps: {type: float, default: 1.0e-06, min: 0.0}
 - class_name: cuvis_ai.node.fusion.ScoreMapFusion
   category: transform
   tags: [anomaly, differentiable, onnx, postprocessing, torch]
@@ -2365,7 +2365,7 @@ capabilities:
     weight: {type: float, default: 1.0, description: 'Scalar multiplier applied to the loss, for combining several losses (default: 1.0)'}
     ignore_index: {type: int, nullable: true, description: 'Target value excluded from both prediction and target, or ``None`` to use every pixel (default: None)'}
     include_background: {type: bool, default: true, description: 'Whether class 0 contributes to the per-class Dice mean; multiclass only (default: True). Disabling it is the standard choice for heavily imbalanced segmentation, where the background Dice term is saturated and dilutes the foreground signal.'}
-    eps: {type: float, default: 1.0e-06, description: 'Smoothing constant for the Dice ratio (default: 1e-6)'}
+    eps: {type: float, default: 1.0e-06, min: 0.0, description: 'Smoothing constant for the Dice ratio (default: 1e-6)'}
 - class_name: cuvis_ai.node.losses.DistinctnessLoss
   category: loss
   tags: [differentiable, onnx, torch, training]
@@ -2385,7 +2385,7 @@ capabilities:
   doc_summary: Repulsion loss encouraging different selectors to choose different bands.
   hparams:
     weight: {type: float, default: 0.1, description: 'Overall weight for this loss component (default: 0.1).'}
-    eps: {type: float, default: 1.0e-06, description: 'Small constant for numerical stability when normalizing (default: 1e-6).'}
+    eps: {type: float, default: 1.0e-06, min: 0.0, description: 'Small constant for numerical stability when normalizing (default: 1e-6).'}
 - class_name: cuvis_ai.node.losses.ForegroundContrastLoss
   category: loss
   tags: [differentiable, torch, training]
@@ -2412,7 +2412,7 @@ capabilities:
     weight: {type: float, default: 1.0, description: 'Overall weight for this loss component (default: 1.0).'}
     compactness_weight: {type: float, default: 0.0, description: 'Weight for foreground variance penalty (default: 0.0, disabled).'}
     anchor_weight: {type: float, default: 0.0, description: 'Anti-gaming penalty that keeps fg/bg means near the image mean, discouraging extreme color pushes (default: 0.0, disabled).'}
-    eps: {type: float, default: 1.0e-06, description: 'Small constant for numerical stability in sqrt (default: 1e-6).'}
+    eps: {type: float, default: 1.0e-06, min: 0.0, description: 'Small constant for numerical stability in sqrt (default: 1e-6).'}
     color_space:
       type: enum
       default: rgb
@@ -2542,7 +2542,7 @@ capabilities:
   hparams:
     weight: {type: float, default: 0.01, description: 'Weight for entropy regularization (default: 0.01) Positive weight encourages exploration (maximizes entropy) Negative weight encourages exploitation (minimizes entropy)'}
     target_entropy: {type: float, nullable: true, description: 'Target entropy for regularization (default: None, no target) If set, uses squared error: (entropy - target)^2'}
-    eps: {type: float, default: 1.0e-06, description: 'Small constant for numerical stability (default: 1e-6)'}
+    eps: {type: float, default: 1.0e-06, min: 0.0, description: 'Small constant for numerical stability (default: 1e-6)'}
 - class_name: cuvis_ai.node.mask_ops.MaskRobustifier
   category: transform
   tags: [mask, numpy, postprocessing, segmentation]
@@ -2807,7 +2807,7 @@ capabilities:
       description: List of Metric objects
   doc_summary: Track entropy of channel selection distribution.
   hparams:
-    eps: {type: float, default: 1.0e-06}
+    eps: {type: float, default: 1.0e-06, min: 0.0}
 - class_name: cuvis_ai.node.monitor.TensorBoardMonitorNode
   category: sink
   tags: [evaluation, metadata, training]
@@ -2885,7 +2885,7 @@ capabilities:
       description: Normalized output tensor
   doc_summary: Min-max normalization per sample and channel (keeps gradients).
   hparams:
-    eps: {type: float, default: 1.0e-06, description: 'Small constant for numerical stability, prevents division by zero (default: 1e-6)'}
+    eps: {type: float, default: 1.0e-06, min: 0.0, description: 'Small constant for numerical stability, prevents division by zero (default: 1e-6)'}
     use_running_stats: {type: bool, default: true, description: 'If True, use global min/max from statistical_initialization(). If False, compute min/max per batch during forward pass (default: True)'}
     max_initialization_frames: {type: int, nullable: true, min: 1.0, description: 'Cap on the number of frames (batch elements) consumed by statistical_initialization(): the final batch is sliced to the cap and the input stream is not iterated further. None uses the entire training stream (default: None)'}
 - class_name: cuvis_ai.node.normalization.PercentileNormalizer
@@ -2916,7 +2916,7 @@ capabilities:
     running_warmup_frames: {type: int, default: 10, min: 0.0, description: Frames to normalize per-frame while accumulating bounds. Default ``10``.}
     quantile_low: {type: float, default: 0.005, min: 0.0, description: Percentile bounds (fractions) for ``running`` / ``statistical`` modes. Default ``0.005`` / ``0.995``.}
     quantile_high: {type: float, default: 0.995, max: 1.0, description: Percentile bounds (fractions) for ``running`` / ``statistical`` modes. Default ``0.005`` / ``0.995``.}
-    eps: {type: float, default: 1.0e-08, description: Floor for the ``(max - min)`` denominator. Default ``1e-8``.}
+    eps: {type: float, default: 1.0e-08, min: 0.0, description: Floor for the ``(max - min)`` denominator. Default ``1e-8``.}
     per_frame_quantiles: {type: bool, default: false, description: "``per_frame`` only: bounds from the frame's ``quantile_low`` / ``quantile_high`` quantiles (linear interpolation, numpy's default method) instead of its min and max. Default ``False``."}
     joint_channels: {type: bool, default: false, description: '``per_frame`` only: one pair of bounds per frame over all channels together instead of one pair per channel. Default ``False``.'}
     quantize_levels: {type: int, nullable: true, min: 1.0, description: 'Truncate the output to this many levels, ``floor(x * levels) / levels``, exactly as casting a ``[0, 1]`` image to ``uint8`` does for ``255``; any mode. Default ``None`` keeps the float values.'}
@@ -2952,7 +2952,7 @@ capabilities:
       description: Normalized output tensor
   doc_summary: Per-pixel L2 normalization across channels, with or without mean-centering.
   hparams:
-    eps: {type: float, default: 1.0e-08, description: 'Floor for the L2 norm in the denominator. It keeps the division finite for a spectrum whose norm is zero: a constant spectrum with ``center=True``, an all-zero spectrum with ``center=False`` (default: 1e-8).'}
+    eps: {type: float, default: 1.0e-08, min: 0.0, description: 'Floor for the L2 norm in the denominator. It keeps the division finite for a spectrum whose norm is zero: a constant spectrum with ``center=True``, an all-zero spectrum with ``center=False`` (default: 1e-8).'}
     center: {type: bool, default: true, description: "Subtract each pixel's mean over the channels before the division (default: True)."}
 - class_name: cuvis_ai.node.normalization.SigmoidNormalizer
   category: transform
@@ -3521,7 +3521,7 @@ capabilities:
   doc_summary: Compute per-pixel spectral angle against one or more reference spectra.
   hparams:
     num_channels: {type: int, nullable: true, min: 1.0, description: Channel count ``C`` the cube must have; ``None`` (default) accepts any count.}
-    eps: {type: float, default: 1.0e-12, description: Guard against division by a zero mean or norm (default 1e-12).}
+    eps: {type: float, default: 1.0e-12, min: 0.0, description: Guard against division by a zero mean or norm (default 1e-12).}
 - class_name: cuvis_ai.node.spectral_angle_mapper.SpectralObjectMask
   category: transform
   tags: [hyperspectral, mask, segmentation, torch]
@@ -3704,7 +3704,7 @@ capabilities:
     reference_wavelengths: {type: json, required: true, description: 'Wavelength grid for the reference line in nm, shape ``[C_ref]``.'}
     plot_width: {type: int, default: 960, min: 32.0, description: Pixel dimensions of the rendered frame. Default 960 x 720.}
     plot_height: {type: int, default: 720, min: 32.0, description: Pixel dimensions of the rendered frame. Default 960 x 720.}
-    dpi: {type: int, default: 150, min: 1.0, description: Figure dpi. Default 150.}
+    dpi: {type: int, default: 150, min: 4.0, description: 'Figure dpi, 4 or more. Default 150.'}
     xlabel: {type: str, default: 'wavelength in [nm]', description: Axis labels.}
     ylabel: {type: str, default: 'spectral radiance in [W/m²/sr/µm]', description: Axis labels.}
     tracked_label: {type: str, default: '', description: Legend labels.}
@@ -3755,7 +3755,7 @@ capabilities:
     ylabel: {type: str, default: value, description: Axis title and labels.}
     plot_width: {type: int, default: 720, min: 32.0, description: Pixel dimensions of the rendered frame (default 720 x 540).}
     plot_height: {type: int, default: 540, min: 32.0, description: Pixel dimensions of the rendered frame (default 720 x 540).}
-    dpi: {type: int, default: 150, min: 1.0, description: Figure dpi (default 150).}
+    dpi: {type: int, default: 150, min: 4.0, description: 'Figure dpi, 4 or more (default 150).'}
     linewidth: {type: float, default: 1.0, description: Line width for each spectrum (default 1.0).}
     bg_color: {type: str, default: white, description: 'Background / foreground (axis, text) colours.'}
     fg_color: {type: str, default: black, description: 'Background / foreground (axis, text) colours.'}
@@ -3868,7 +3868,7 @@ capabilities:
   doc_summary: Savitzky-Golay smoothing / derivative filter over the spectral axis.
   hparams:
     window_length: {type: int, default: 11, min: 1.0, description: 'Length of the filter window in bands; must be odd (default: 11).'}
-    polyorder: {type: int, default: 2, description: 'Order of the fitted polynomial; must be less than ``window_length`` (default: 2).'}
+    polyorder: {type: int, default: 2, min: 0.0, description: 'Order of the fitted polynomial, 0 or more; must be less than ``window_length`` (default: 2).'}
     deriv: {type: int, default: 0, min: 0.0, description: 'Order of the derivative to compute; ``0`` smooths (default: 0).'}
     delta: {type: float, default: 1.0, description: 'Fallback sample spacing in nm, used for ``deriv > 0`` when the ``wavelengths`` port is not connected (default: 1.0).'}
     mode:
@@ -3899,7 +3899,7 @@ capabilities:
       description: Continuum-removed cube [B, H, W, C]
   doc_summary: Per-pixel continuum (upper convex hull) removal across the spectral axis.
   hparams:
-    eps: {type: float, default: 1.0e-08, description: 'Lower clamp on the hull before division, guarding against division by zero (default: 1e-8).'}
+    eps: {type: float, default: 1.0e-08, min: 0.0, description: 'Lower clamp on the hull before division, guarding against division by zero (default: 1e-8).'}
 - class_name: cuvis_ai.node.pretreatments.spectral_derivative.SpectralDerivative
   category: transform
   tags: [hyperspectral, preprocessing, torch]
@@ -3948,7 +3948,7 @@ capabilities:
       choices: [log10, ln]
       description: '``"log10"`` (default) for base-10, or ``"ln"`` for the natural log.'
     negate: {type: bool, default: false, description: 'Negate the result so reflectance maps to absorbance (default: False).'}
-    eps: {type: float, default: 1.0e-08, description: 'Lower clamp applied before the logarithm (default: 1e-8).'}
+    eps: {type: float, default: 1.0e-08, min: 0.0, description: 'Lower clamp applied before the logarithm (default: 1e-8).'}
 - class_name: cuvis_ai.node.pretreatments.standardize.Standardize
   category: transform
   tags: [hyperspectral, normalization, onnx, preprocessing, torch]
@@ -3987,7 +3987,7 @@ capabilities:
       default: 1
       choices: [0, 1]
       description: Delta degrees of freedom, 0 or 1 (default 1).
-    eps: {type: float, default: 1.0e-08, description: Keeps the division finite (default 1e-8); how it applies is set by ``eps_mode``.}
+    eps: {type: float, default: 1.0e-08, min: 0.0, description: Keeps the division finite (default 1e-8); how it applies is set by ``eps_mode``.}
     eps_mode:
       type: enum
       default: floor
@@ -4523,11 +4523,19 @@ capabilities:
       description: 1-based argmax abundance per pixel [B, H, W]
   doc_summary: 'Blind unmixing: learn endmembers by NMF, then solve per-pixel abundances.'
   hparams:
-    n_components: {type: int, default: 3, description: 'Number of endmembers ``K`` to learn (default: 3).'}
-    init: {type: str, default: nndsvda, description: 'sklearn NMF initialization scheme (default: ``"nndsvda"``).'}
-    beta_loss: {type: str, default: frobenius, description: 'sklearn NMF beta-divergence loss (default: ``"frobenius"``).'}
-    max_iter: {type: int, default: 300, description: 'Maximum sklearn NMF solver iterations at fit time (default: 300).'}
-    random_state: {type: int, default: 0, description: 'Seed for the sklearn NMF solver (default: 0).'}
+    n_components: {type: int, default: 3, min: 1.0, description: 'Number of endmembers ``K`` to learn (default: 3).'}
+    init:
+      type: enum
+      default: nndsvda
+      choices: [random, nndsvd, nndsvda, nndsvdar]
+      description: 'sklearn NMF initialization scheme (default: ``"nndsvda"``).'
+    beta_loss:
+      type: enum
+      default: frobenius
+      choices: [frobenius]
+      description: 'sklearn NMF beta-divergence loss (default: ``"frobenius"``).'
+    max_iter: {type: int, default: 300, min: 1.0, description: 'Maximum sklearn NMF solver iterations at fit time (default: 300).'}
+    random_state: {type: int, default: 0, min: 0.0, max: 4294967295.0, description: 'Seed for the sklearn NMF solver (default: 0).'}
     max_fit_pixels: {type: int, default: 20000, description: 'Upper bound on training pixels gathered by ``_collect_pixels``; ``0`` disables subsampling. Bounds memory and keeps sklearn fits tractable on full hyperspectral frames (default: 20000).'}
     fit_seed: {type: int, default: 0, description: 'Seed for the subsample permutation, for reproducible fits (default: 0).'}
 - class_name: cuvis_ai.node.morphology.ShapeMorphology
@@ -4604,11 +4612,15 @@ capabilities:
       description: Fitted cluster centroids [K, 1, 1, C], in the reference layout SpectralAngleMapper.spectral_signature reads, so they can be wired in directly as spectral angle references.
   doc_summary: Partition pixel spectra into ``n_clusters`` groups by nearest centroid.
   hparams:
-    n_clusters: {type: int, default: 8, description: 'Number of clusters to fit (default: 8).'}
-    init: {type: str, default: k-means++, description: 'scikit-learn ``KMeans`` initialization method (default: "k-means++").'}
-    n_init: {type: int, default: 10, description: 'Number of seeded re-initializations sklearn runs at fit (default: 10).'}
-    max_iter: {type: int, default: 300, description: 'Maximum Lloyd iterations per run (default: 300).'}
-    random_state: {type: int, default: 0, description: 'Seed for the sklearn fit, for reproducible centroids (default: 0).'}
+    n_clusters: {type: int, default: 8, min: 1.0, description: 'Number of clusters to fit (default: 8).'}
+    init:
+      type: enum
+      default: k-means++
+      choices: [k-means++, random]
+      description: 'scikit-learn ``KMeans`` initialization method (default: "k-means++").'
+    n_init: {type: int, default: 10, min: 1.0, description: 'Number of seeded re-initializations sklearn runs at fit (default: 10).'}
+    max_iter: {type: int, default: 300, min: 1.0, description: 'Maximum Lloyd iterations per run (default: 300).'}
+    random_state: {type: int, default: 0, min: 0.0, max: 4294967295.0, description: 'Seed for the sklearn fit, for reproducible centroids (default: 0).'}
     max_fit_pixels: {type: int, default: 20000, description: 'Upper bound on training pixels gathered by ``_collect_pixels``; ``0`` disables subsampling. Bounds memory and keeps sklearn fits tractable on full hyperspectral frames (default: 20000).'}
     fit_seed: {type: int, default: 0, description: 'Seed for the subsample permutation, for reproducible fits (default: 0).'}
 - class_name: cuvis_ai.node.clustering.gmm.GaussianMixtureClusterer
@@ -4644,16 +4656,16 @@ capabilities:
       description: Per-pixel mixture log-likelihood [B, H, W, 1]
   doc_summary: Cluster pixel spectra with a Gaussian mixture model.
   hparams:
-    n_components: {type: int, default: 3, description: 'Number of mixture components (default: 3).'}
+    n_components: {type: int, default: 3, min: 1.0, description: 'Number of mixture components (default: 3).'}
     covariance_type:
       type: enum
       default: full
       choices: [full]
       description: 'scikit-learn covariance parametrization; only ``"full"`` is supported and any other value raises ``ValueError`` (default: "full").'
-    reg_covar: {type: float, default: 1.0e-06, description: 'Non-negative regularization added to the covariance diagonals at fit for numerical stability (default: 1e-6).'}
-    max_iter: {type: int, default: 100, description: 'Maximum EM iterations at fit (default: 100).'}
-    n_init: {type: int, default: 1, description: 'Number of seeded EM re-initializations at fit (default: 1).'}
-    random_state: {type: int, default: 0, description: 'Seed for the sklearn fit, for reproducible parameters (default: 0).'}
+    reg_covar: {type: float, default: 1.0e-06, min: 0.0, description: 'Non-negative regularization added to the covariance diagonals at fit for numerical stability (default: 1e-6).'}
+    max_iter: {type: int, default: 100, min: 0.0, description: 'Maximum EM iterations at fit (default: 100).'}
+    n_init: {type: int, default: 1, min: 1.0, description: 'Number of seeded EM re-initializations at fit (default: 1).'}
+    random_state: {type: int, default: 0, min: 0.0, max: 4294967295.0, description: 'Seed for the sklearn fit, for reproducible parameters (default: 0).'}
     max_fit_pixels: {type: int, default: 20000, description: 'Upper bound on training pixels gathered by ``_collect_pixels``; ``0`` disables subsampling. Bounds memory and keeps sklearn fits tractable on full hyperspectral frames (default: 20000).'}
     fit_seed: {type: int, default: 0, description: 'Seed for the subsample permutation, for reproducible fits (default: 0).'}
 - class_name: cuvis_ai.node.svm.OneClassSVMDetector
@@ -4679,8 +4691,12 @@ capabilities:
       description: Outlier mask [B, H, W, 1]; True where decision function < 0
   doc_summary: One-class SVM novelty detector (sklearn fit, pure-torch RBF forward).
   hparams:
-    kernel: {type: str, default: rbf, description: 'scikit-learn kernel; only ``"rbf"`` is supported at inference (default: ``"rbf"``).'}
-    nu: {type: float, default: 0.5, description: 'One-class SVM ``nu`` in ``(0, 1]`` (default: ``0.5``).'}
+    kernel:
+      type: enum
+      default: rbf
+      choices: [rbf]
+      description: 'scikit-learn kernel; only ``"rbf"`` is supported at inference (default: ``"rbf"``).'
+    nu: {type: float, default: 0.5, description: 'One-class SVM ``nu``, above 0 and below 1 (default: ``0.5``).'}
     gamma: {type: json, default: scale, description: 'RBF kernel coefficient or a string preset (default: ``"scale"``).'}
     chunk_size: {type: int, default: 65536, description: 'Pixels scored per chunk in ``forward`` (default: ``65536``).'}
     max_fit_pixels: {type: int, default: 20000, description: 'Upper bound on training pixels gathered by ``_collect_pixels``; ``0`` disables subsampling. Bounds memory and keeps sklearn fits tractable on full hyperspectral frames (default: 20000).'}

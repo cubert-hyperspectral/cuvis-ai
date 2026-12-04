@@ -280,7 +280,10 @@ class BBoxRoiCropNode(Node):
         aligned: bool = True,
         **kwargs: Any,
     ) -> None:
-        # A negative side fails in torch when the first crop is laid out.
+        # forward unpacks the size into height and width, and a negative side fails in
+        # torch when the first crop is laid out.
+        if len(output_size) != 2:
+            raise ValueError(f"output_size must be (height, width), got {tuple(output_size)}")
         if any(int(side) < 0 for side in output_size):
             raise ValueError(f"output_size sides must be >= 0, got {tuple(output_size)}")
         self.output_size = tuple(output_size)

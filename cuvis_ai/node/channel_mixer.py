@@ -156,18 +156,20 @@ class LearnableChannelMixer(Node):
     }
 
     # init_method: the chosen weight start, mirrored for the manifest form.
-    # input_channels, output_channels and each item of reduction_scheme: a negative size
-    # fails in torch when the layers are built below; nothing checks for zero.
+    # input_channels, output_channels and each item of reduction_scheme: enforced by the
+    # `< 1` checks below; a layer without channels fails in its first convolution.
+    # eps: enforced by `if eps < 0` below.
     HPARAM_SPECS = {
-        "input_channels": {"min": 0},
-        "output_channels": {"min": 0},
+        "input_channels": {"min": 1},
+        "output_channels": {"min": 1},
+        "eps": {"min": 0.0},
         "init_method": {
             "description": "How the weights start: 'xavier' (Xavier/Glorot uniform), "
             "'kaiming' (Kaiming/He uniform), 'pca' (from PCA components, needs the "
             "statistical initialization) or 'zeros' (weights and bias at zero)."
         },
         "reduction_scheme": {
-            "min": 0,
+            "min": 1,
             "description": "Channel counts of a gradual reduction, one layer per step: "
             "[61, 16, 8, 3] builds three layers (61 to 16, 16 to 8, 8 to 3). It has to "
             "start with input_channels and end with output_channels. None reduces in a "
@@ -191,6 +193,12 @@ class LearnableChannelMixer(Node):
         reduction_scheme: list[int] | None = None,
         **kwargs,
     ) -> None:
+        if int(input_channels) < 1:
+            raise ValueError(f"input_channels must be >= 1, got {input_channels}")
+        if int(output_channels) < 1:
+            raise ValueError(f"output_channels must be >= 1, got {output_channels}")
+        if eps < 0:
+            raise ValueError("eps must be >= 0")
         self.input_channels = input_channels
         self.output_channels = output_channels
         self.leaky_relu_negative_slope = leaky_relu_negative_slope
@@ -227,6 +235,8 @@ class LearnableChannelMixer(Node):
                 raise ValueError(
                     f"reduction_scheme must have at least 2 elements, got {len(reduction_scheme)}"
                 )
+            if any(int(size) < 1 for size in reduction_scheme):
+                raise ValueError(f"reduction_scheme sizes must be >= 1, got {reduction_scheme}")
 
         self.reduction_scheme = reduction_scheme
         self.num_layers = len(reduction_scheme) - 1  # Number of reduction layers
@@ -555,7 +565,11 @@ class ConcreteChannelMixer(Node):
     # ValueError(...)` and `if self.input_channels <= 0: raise ValueError(...)` below.
     # tau_start/tau_end have an exclusive float lower bound (`<= 0.0` raises), not
     # representable.
-    HPARAM_SPECS = {"output_channels": {"min": 1}, "input_channels": {"min": 1}}
+    HPARAM_SPECS = {
+        "output_channels": {"min": 1},
+        "input_channels": {"min": 1},
+        "eps": {"min": 0.0},
+    }
 
     def __init__(
         self,
@@ -582,6 +596,9 @@ class ConcreteChannelMixer(Node):
             raise ValueError(f"input_channels must be positive, got {input_channels}")
         if self.tau_start <= 0.0 or self.tau_end <= 0.0:
             raise ValueError("tau_start and tau_end must be positive.")
+        # The Gumbel noise takes the logarithm of eps: below zero every output is NaN.
+        if eps < 0:
+            raise ValueError("eps must be >= 0")
 
         super().__init__(
             input_channels=self.input_channels,

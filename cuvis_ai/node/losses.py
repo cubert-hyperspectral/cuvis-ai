@@ -322,7 +322,12 @@ class DistinctnessLoss(LossNode):
         )
     }
 
+    # eps: enforced by `if eps < 0` below.
+    HPARAM_SPECS = {"eps": {"min": 0.0}}
+
     def __init__(self, weight: float = 0.1, eps: float = 1e-6, **kwargs) -> None:
+        if eps < 0:
+            raise ValueError("eps must be >= 0")
         self.weight = float(weight)
         self.eps = float(eps)
 
@@ -401,6 +406,9 @@ class SelectorEntropyRegularizer(LossNode):
         "loss": PortSpec(dtype=torch.float32, shape=(), description="Entropy regularization loss")
     }
 
+    # eps: enforced by `if eps < 0` below.
+    HPARAM_SPECS = {"eps": {"min": 0.0}}
+
     def __init__(
         self,
         weight: float = 0.01,
@@ -408,6 +416,8 @@ class SelectorEntropyRegularizer(LossNode):
         eps: float = 1e-6,
         **kwargs,
     ) -> None:
+        if eps < 0:
+            raise ValueError("eps must be >= 0")
         self.weight = weight
         self.target_entropy = target_entropy
         self.eps = eps
@@ -785,7 +795,8 @@ class ForegroundContrastLoss(LossNode):
     }
 
     # Enforced by `if self.color_space not in (...): raise ValueError(...)` below.
-    HPARAM_SPECS = {"color_space": {"choices": ["rgb", "oklab"]}}
+    # eps: enforced by `if eps < 0` below.
+    HPARAM_SPECS = {"eps": {"min": 0.0}, "color_space": {"choices": ["rgb", "oklab"]}}
 
     def __init__(
         self,
@@ -797,6 +808,8 @@ class ForegroundContrastLoss(LossNode):
         assume_srgb: bool = True,
         **kwargs,
     ) -> None:
+        if eps < 0:
+            raise ValueError("eps must be >= 0")
         self.weight = float(weight)
         self.compactness_weight = float(compactness_weight)
         self.anchor_weight = float(anchor_weight)
@@ -1005,6 +1018,9 @@ class DiceLoss(LossNode):
     INPUT_SPECS = {"logits": _SEG_LOGITS_SPEC, "targets": _SEG_TARGETS_SPEC}
     OUTPUT_SPECS = {"loss": _SEG_LOSS_OUT_SPEC}
 
+    # eps: enforced by `if eps < 0` below.
+    HPARAM_SPECS = {"eps": {"min": 0.0}}
+
     def __init__(
         self,
         weight: float = 1.0,
@@ -1013,6 +1029,8 @@ class DiceLoss(LossNode):
         eps: float = 1e-6,
         **kwargs,
     ) -> None:
+        if eps < 0:
+            raise ValueError("eps must be >= 0")
         self.weight = float(weight)
         self.ignore_index = ignore_index
         self.include_background = bool(include_background)

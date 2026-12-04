@@ -3529,6 +3529,10 @@ class SupervisedSelectorBase(ChannelSelectorBase):
         lambda_penalty: float = 0.5,
         **kwargs: Any,
     ) -> None:
+        if len(score_weights) != 3:
+            # the fit takes one weight each for the Fisher score, the AUC and the mutual
+            # information
+            raise ValueError(f"score_weights takes 3 values, got {len(score_weights)}")
         # Call super().__init__ FIRST so Serializable captures hparams correctly
         super().__init__(
             num_spectral_bands=num_spectral_bands,
@@ -4025,7 +4029,9 @@ class SoftChannelSelector(Node):
 
     # input_channels: the size of the logits (`torch.zeros(self._n_channels)` below), which
     # torch refuses below zero. That `n_select` may not exceed it is a rule across parameters.
-    HPARAM_SPECS = {"input_channels": {"min": 0}}
+    # eps: enforced by `if eps < 0` below. temperature_init has to be above zero, an open
+    # bound without an entry.
+    HPARAM_SPECS = {"input_channels": {"min": 0}, "eps": {"min": 0.0}}
 
     def __init__(
         self,
@@ -4039,6 +4045,12 @@ class SoftChannelSelector(Node):
         eps: float = 1e-6,
         **kwargs,
     ) -> None:
+        # The weights divide the logits by the temperature and take the logarithm of
+        # eps: at zero or below every weight is NaN.
+        if temperature_init <= 0:
+            raise ValueError(f"temperature_init must be > 0, got {temperature_init}")
+        if eps < 0:
+            raise ValueError("eps must be >= 0")
         self.n_select = n_select
         self.input_channels = input_channels
         self.init_method = init_method

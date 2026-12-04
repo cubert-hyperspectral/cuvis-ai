@@ -175,7 +175,9 @@ class Standardize(Node):
     # eps_mode: enforced by `if eps_mode not in _EPS_MODES: raise ValueError(...)` below.
     # max_initialization_frames: the value that is not None has to be a positive integer,
     # checked below.
+    # eps: enforced by `if eps < 0` below.
     HPARAM_SPECS = {
+        "eps": {"min": 0.0},
         "max_initialization_frames": {"min": 1},
         "layout": {"choices": list(_LAYOUTS)},
         "stats": {"choices": list(_STATS)},
@@ -199,6 +201,8 @@ class Standardize(Node):
         layout: str = "bhwc",
         **kwargs: Any,
     ) -> None:
+        if eps < 0:
+            raise ValueError("eps must be >= 0")
         if layout not in _LAYOUTS:
             raise ValueError(f"layout must be one of {_LAYOUTS}, got {layout!r}")
         axis = self._check_axis(axis)

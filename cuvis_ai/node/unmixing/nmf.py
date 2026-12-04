@@ -16,13 +16,21 @@ import torch
 from cuvis_ai_schemas.enums import NodeCategory, NodeTag
 from cuvis_ai_schemas.pipeline import PortSpec
 
-from cuvis_ai.node._statistical_fit import _StatisticalFitNode
+from cuvis_ai.node._statistical_fit import (
+    _SKLEARN_SEED_MAX,
+    _require_sklearn_seed,
+    _StatisticalFitNode,
+)
 from cuvis_ai.node.unmixing._solve import nnls_batch, reconstruction_residual
 
 #: Projected-gradient iteration budget for the per-pixel abundance solve at
 #: inference. Independent of the sklearn fit's ``max_iter`` so a small fit budget
 #: never starves the abundance recovery against the frozen endmembers.
 _FORWARD_NNLS_ITERS = 2000
+# The initialisations of scikit-learn's NMF that need no arrays of one's own, and the loss
+# its default solver (coordinate descent, which the fit uses) can minimise.
+_INITS = ("random", "nndsvd", "nndsvda", "nndsvdar")
+_BETA_LOSSES = ("frobenius",)
 
 
 class NMFUnmixing(_StatisticalFitNode):
@@ -82,6 +90,16 @@ class NMFUnmixing(_StatisticalFitNode):
         ),
     }
 
+    # scikit-learn checks these only when the node is fitted; `__init__` below refuses
+    # the same values when the node is built.
+    HPARAM_SPECS = {
+        "n_components": {"min": 1},
+        "init": {"choices": list(_INITS)},
+        "beta_loss": {"choices": list(_BETA_LOSSES)},
+        "max_iter": {"min": 1},
+        "random_state": {"min": 0, "max": _SKLEARN_SEED_MAX},
+    }
+
     def __init__(
         self,
         n_components: int = 3,
@@ -96,6 +114,14 @@ class NMFUnmixing(_StatisticalFitNode):
         self.beta_loss = str(beta_loss)
         self.max_iter = int(max_iter)
         self.random_state = int(random_state)
+        for name in ("n_components", "max_iter"):
+            if getattr(self, name) < 1:
+                raise ValueError(f"{name} must be >= 1, got {getattr(self, name)}")
+        if self.init not in _INITS:
+            raise ValueError(f"init must be one of {_INITS}, got {self.init!r}")
+        if self.beta_loss not in _BETA_LOSSES:
+            raise ValueError(f"beta_loss must be one of {_BETA_LOSSES}, got {self.beta_loss!r}")
+        _require_sklearn_seed(self.random_state)
         super().__init__(
             n_components=self.n_components,
             init=self.init,
