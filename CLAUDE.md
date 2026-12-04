@@ -1,6 +1,6 @@
 # cuvis-ai
 
-The **node/operator library** of the Cuvis.AI ecosystem, built on `cuvis-ai-core`. Ships the
+The **node library** of the Cuvis.AI ecosystem, built on `cuvis-ai-core`. Ships the
 concrete processing nodes (channel selectors/mixers, false-RGB, normalization, anomaly
 detectors, spectral angle mapper, conversion/decision nodes, mask/compositing ops, video and
 JSON writers, visualization helpers) plus ready-to-run pipeline and plugin configs.

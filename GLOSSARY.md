@@ -85,7 +85,8 @@ it needs.
 _Avoid_: recipe, graph file
 
 **Hyperparameter**:
-A setting of a node, given when the node is built and never learned.
+A setting of a node, given when the node is built. Gradient training does not change it; threshold
+calibration can set a decider's thresholds.
 _Avoid_: parameter (alone), argument, setting
 
 **Hyperparameter spec**:
@@ -98,7 +99,7 @@ When a node runs: in training, validation, testing, inference, or in all of them
 _Avoid_: phase, mode, stage (alone)
 
 **Built-in node**:
-A node that ships with cuvis-ai or cuvis-ai-core, not with a plugin.
+A node that ships with cuvis-ai or cuvis-ai-core, not with a separately installed plugin.
 _Avoid_: core node
 
 **Preset**:
@@ -111,7 +112,8 @@ A preset that CuvisNEXT runs on the frame a view shows; it reads no session and 
 ### Plugins
 
 **Plugin**:
-A package of nodes or data modules outside cuvis-ai, declared by its plugin manifest.
+A package of nodes or data modules that a pipeline names and a plugin manifest declares. Most are installed
+separately; cuvis-ai declares its own nodes as one too.
 _Avoid_: extension, add-on
 
 **Plugin manifest**:
