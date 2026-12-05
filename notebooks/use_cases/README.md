@@ -14,6 +14,11 @@ builds a pipeline, runs it on a Hugging Face dataset, and renders a result
 | [`lentils_simple_routes.ipynb`](./lentils_simple_routes.ipynb) | Two plain foreign-object routes from built-in nodes, a spectral angle to three k-means reference spectra and RX: fitted on normal frames by the statistical trainer, threshold calibrated on the validation split, pixel and frame metrics on the test split, every test frame written to a video | none (builtin nodes) | `XMR_Industrial_Foreign_Object_Detection_Lentils` (~57 GB) | recommended |
 | [`channel_selector_lentils.ipynb`](./channel_selector_lentils.ipynb) | Learn the 3-band custom selector: a Gumbel-Softmax `ConcreteChannelMixer` trained through frozen AdaCLIP on the full lentils split (multi-hour GPU training; ~57 GB download plus ~155 GB of converted frames) | `cuvis-ai-adaclip` + `cuvis-ai-dinomaly` (AUROC metric node) | `XMR_Industrial_Foreign_Object_Detection_Lentils` (~57 GB) | yes |
 
+`channel_selector_lentils` also needs the pretrained AdaCLIP head and its CLIP backbone. They
+sit on gated Hugging Face mirrors, so they are not downloaded automatically: request access and
+provision them first, as
+[Model Weights](../../docs/workflows/model-weights.md#adaclip-gated-weights) describes.
+
 Seven of the eight notebooks read `.cu3s` sessions, so they need the
 **`cuvis-ai-dataloader` plugin** (the cu3s reader + the cuvis SDK binding);
 `metal_scrap_classification` reads SWIR TIFFs through the same plugin's `[tiff]`

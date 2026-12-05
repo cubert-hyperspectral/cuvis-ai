@@ -6,7 +6,7 @@
 - The adaclip manifest pins cuvis-ai-adaclip v0.6.2 (was v0.6.1). When an AdaCLIP head or the CLIP backbone is neither cached nor downloadable, its node now explains the gate and prints the `download-model download --repo-id` commands that provision the missing files into the cache the runtime reads. The node metadata is unchanged.
 - `scripts.regenerate_plugin_manifests`, which `weights_compat` runs, keeps checking the adaclip manifest's node metadata and hyperparameter specs: `WEIGHTS_MODULE_OVERRIDES` points emit_metadata at a weights module the plugin does not have, so the weights comparison is skipped for adaclip and a regeneration no longer writes its weights block back.
 - `tests/plugins/test_weights_declarations.py` fails when a row in `weights.index.json` points at a gated mirror.
-- The model-weights page explains the gated AdaCLIP weights, and the AdaCLIP tutorial says they need access first.
+- The model-weights page explains the gated AdaCLIP weights, and the AdaCLIP tutorial and the two notebook run guides (`docs/tutorials/running-notebooks.md`, `notebooks/use_cases/README.md`) say they need access first.
 
 ## 0.23.1 - 2026-12-04
 
