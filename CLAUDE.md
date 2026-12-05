@@ -92,7 +92,8 @@ Setup, once per machine:
 - `npm i -g @colbymchenry/codegraph@1.6.7`
 - set `DO_NOT_TRACK=1` as a user environment variable, so codegraph sends no telemetry
 - register `codegraph serve --mcp --no-telemetry` as an MCP server named `codegraph` in your MCP
-  client, with `DO_NOT_TRACK=1` in its environment
+  client, with `DO_NOT_TRACK=1` and `CODEGRAPH_MCP_TOOLS=explore,node,search,callers,impact` in its
+  environment (without that list the server offers only `codegraph_explore`)
 - in each checkout or worktree: `codegraph init --local-only`
 
 Use it like this:
