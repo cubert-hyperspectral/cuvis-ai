@@ -69,6 +69,7 @@ def __init__(
     reduction: str = "mean",
     **kwargs,
 ) -> None:
+    _require_reduction(reduction)
     self.weight = weight
     self.pos_weight = pos_weight
     self.reduction = reduction
@@ -418,6 +419,7 @@ def __init__(
     eps: float = 1e-6,
     **kwargs,
 ) -> None:
+    eps = require_eps(eps)
     self.weight = float(weight)
     self.ignore_index = ignore_index
     self.include_background = bool(include_background)
@@ -553,6 +555,7 @@ Source code in `cuvis_ai/node/losses.py`
 
 ```python
 def __init__(self, weight: float = 0.1, eps: float = 1e-6, **kwargs) -> None:
+    eps = require_eps(eps)
     self.weight = float(weight)
     self.eps = float(eps)
 
@@ -677,6 +680,7 @@ def __init__(
     assume_srgb: bool = True,
     **kwargs,
 ) -> None:
+    eps = require_eps(eps)
     self.weight = float(weight)
     self.compactness_weight = float(compactness_weight)
     self.anchor_weight = float(anchor_weight)
@@ -961,6 +965,7 @@ Source code in `cuvis_ai/node/losses.py`
 
 ```python
 def __init__(self, weight: float = 1.0, reduction: str = "mean", **kwargs) -> None:
+    _require_reduction(reduction)
     self.weight = weight
     self.reduction = reduction
     super().__init__(
@@ -1136,6 +1141,13 @@ def __init__(self, ap_thresholds: int = 200, pixel_stride: int = 1, **kwargs) ->
         raise ValueError(f"pixel_stride must be an int >= 1, got {type(pixel_stride).__name__}")
     if pixel_stride < 1:
         raise ValueError(f"pixel_stride must be an int >= 1, got {pixel_stride}")
+    # torchmetrics asks for more than one threshold, in a check validate_args=False
+    # switches off below: without any, a perfect ranking scored -0.0. A float is no count
+    # either, a whole one such as 3.0 included.
+    if isinstance(ap_thresholds, (int, float)) and (
+        isinstance(ap_thresholds, (bool, float)) or ap_thresholds < 2
+    ):
+        raise ValueError(f"ap_thresholds must be an int >= 2, got {ap_thresholds!r}")
 
     self.ap_thresholds = ap_thresholds
     self.pixel_stride = pixel_stride
@@ -2053,6 +2065,7 @@ Source code in `cuvis_ai/node/metrics.py`
 
 ```python
 def __init__(self, eps: float = 1e-6, **kwargs) -> None:
+    eps = require_eps(eps)
     self.eps = eps
     super().__init__(eps=eps, **kwargs)
 ```
@@ -2277,7 +2290,8 @@ def __init__(
     self.tau_end = float(tau_end)
     self.max_epochs = int(max_epochs)
     self.use_hard_inference = bool(use_hard_inference)
-    self.eps = float(eps)
+    # The Gumbel noise takes the logarithm of eps: below zero every output is NaN.
+    self.eps = require_eps(eps)
 
     if self.output_channels <= 0:
         raise ValueError(f"output_channels must be positive, got {output_channels}")
@@ -2861,10 +2875,14 @@ def __init__(
             "differently shaped precisions_cholesky_ that the torch forward "
             "cannot evaluate."
         )
-    self.reg_covar = float(reg_covar)
+    self.reg_covar = require_finite("reg_covar", reg_covar)
     self.max_iter = int(max_iter)
     self.n_init = int(n_init)
     self.random_state = int(random_state)
+    for name, floor in (("n_components", 1), ("max_iter", 0), ("n_init", 1)):
+        if getattr(self, name) < floor:
+            raise ValueError(f"{name} must be >= {floor}, got {getattr(self, name)}")
+    _require_sklearn_seed(self.random_state)
     super().__init__(
         n_components=self.n_components,
         covariance_type=self.covariance_type,
@@ -2997,6 +3015,12 @@ def __init__(
     self.n_init = int(n_init)
     self.max_iter = int(max_iter)
     self.random_state = int(random_state)
+    for name in ("n_clusters", "n_init", "max_iter"):
+        if getattr(self, name) < 1:
+            raise ValueError(f"{name} must be >= 1, got {getattr(self, name)}")
+    if self.init not in _INITS:
+        raise ValueError(f"init must be one of {_INITS}, got {self.init!r}")
+    _require_sklearn_seed(self.random_state)
     super().__init__(
         n_clusters=self.n_clusters,
         init=self.init,
@@ -3119,6 +3143,7 @@ def __init__(
     use_numpy_laplacian: bool = True,
     **kwargs: Any,
 ) -> None:
+    eps = require_eps(eps)
     self.num_channels = int(num_channels)
     self.eps = float(eps)
     self.normalize_laplacian = bool(normalize_laplacian)
@@ -3460,6 +3485,11 @@ def __init__(
     reduction_scheme: list[int] | None = None,
     **kwargs,
 ) -> None:
+    if int(input_channels) < 1:
+        raise ValueError(f"input_channels must be >= 1, got {input_channels}")
+    if int(output_channels) < 1:
+        raise ValueError(f"output_channels must be >= 1, got {output_channels}")
+    eps = require_eps(eps)
     self.input_channels = input_channels
     self.output_channels = output_channels
     self.leaky_relu_negative_slope = leaky_relu_negative_slope
@@ -3496,6 +3526,8 @@ def __init__(
             raise ValueError(
                 f"reduction_scheme must have at least 2 elements, got {len(reduction_scheme)}"
             )
+        if any(int(size) < 1 for size in reduction_scheme):
+            raise ValueError(f"reduction_scheme sizes must be >= 1, got {reduction_scheme}")
 
     self.reduction_scheme = reduction_scheme
     self.num_layers = len(reduction_scheme) - 1  # Number of reduction layers
@@ -3820,6 +3852,14 @@ def __init__(
     self.beta_loss = str(beta_loss)
     self.max_iter = int(max_iter)
     self.random_state = int(random_state)
+    for name in ("n_components", "max_iter"):
+        if getattr(self, name) < 1:
+            raise ValueError(f"{name} must be >= 1, got {getattr(self, name)}")
+    if self.init not in _INITS:
+        raise ValueError(f"init must be one of {_INITS}, got {self.init!r}")
+    if self.beta_loss not in _BETA_LOSSES:
+        raise ValueError(f"beta_loss must be one of {_BETA_LOSSES}, got {self.beta_loss!r}")
+    _require_sklearn_seed(self.random_state)
     super().__init__(
         n_components=self.n_components,
         init=self.init,
@@ -4072,8 +4112,8 @@ Parameters:
 
 | Name         | Type           | Description                                                                                                                                                                                                 | Default   |
 | ------------ | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| `kernel`     | `str`          | Kernel passed to scikit-learn at fit time. Only "rbf" is supported by the torch forward pass; any other value raises at fit (default: "rbf").                                                               | `'rbf'`   |
-| `nu`         | `float`        | Upper bound on the fraction of training outliers and lower bound on the fraction of support vectors, in (0, 1\] (default: 0.5).                                                                             | `0.5`     |
+| `kernel`     | `str`          | Kernel passed to scikit-learn at fit time. Only "rbf" is supported by the torch forward pass; any other value is refused when the node is built (default: "rbf").                                           | `'rbf'`   |
+| `nu`         | `float`        | Upper bound on the fraction of training outliers and lower bound on the fraction of support vectors, above 0 and below 1 (default: 0.5).                                                                    | `0.5`     |
 | `gamma`      | `str or float` | RBF kernel coefficient. Either a positive float or one of scikit-learn's string presets ("scale" / "auto"); the numeric value sklearn actually resolves is stored and used at inference (default: "scale"). | `'scale'` |
 | `chunk_size` | `int`          | Number of pixels scored per chunk in forward. Caps the transient [chunk_size, n_support_vectors] kernel matrix (default: 65536).                                                                            | `65536`   |
 
@@ -4103,7 +4143,7 @@ Parameters:
 | Name         | Type           | Description                                                                         | Default   |
 | ------------ | -------------- | ----------------------------------------------------------------------------------- | --------- |
 | `kernel`     | `str`          | scikit-learn kernel; only "rbf" is supported at inference (default: "rbf").         | `'rbf'`   |
-| `nu`         | `float`        | One-class SVM nu in (0, 1\] (default: 0.5).                                         | `0.5`     |
+| `nu`         | `float`        | One-class SVM nu, above 0 and below 1 (default: 0.5).                               | `0.5`     |
 | `gamma`      | `str or float` | RBF kernel coefficient or a string preset (default: "scale").                       | `'scale'` |
 | `chunk_size` | `int`          | Pixels scored per chunk in forward (default: 65536).                                | `65536`   |
 | `**kwargs`   | `Any`          | Forwarded to the statistical-fit base (max_fit_pixels, fit_seed) and the node base. | `{}`      |
@@ -4127,7 +4167,7 @@ def __init__(
         scikit-learn kernel; only ``"rbf"`` is supported at inference
         (default: ``"rbf"``).
     nu : float, optional
-        One-class SVM ``nu`` in ``(0, 1]`` (default: ``0.5``).
+        One-class SVM ``nu``, above 0 and below 1 (default: ``0.5``).
     gamma : str or float, optional
         RBF kernel coefficient or a string preset (default: ``"scale"``).
     chunk_size : int, optional
@@ -4138,8 +4178,32 @@ def __init__(
     """
     self.kernel = str(kernel)
     self.nu = float(nu)
-    self.gamma = gamma if isinstance(gamma, str) else float(gamma)
+    # An RBF kernel of gamma 0 is 1 for every pair: every pixel would score the same. A
+    # number written as text (`gamma: 1e-3`, which PyYAML reads as text) is converted.
+    if isinstance(gamma, str) and gamma in _GAMMA_PRESETS:
+        self.gamma = gamma
+    else:
+        try:
+            self.gamma = require_finite("gamma", gamma, positive=True)
+        except ValueError:
+            raise ValueError(
+                f"gamma must be 'scale', 'auto' or a finite number > 0, got {gamma!r}"
+            ) from None
+        # The fitted gamma is kept as float32: there 1e40 is infinity (every new pixel
+        # gets the same score, a pixel equal to a support vector NaN) and 1e-50 is 0.
+        as_float32 = torch.tensor(self.gamma, dtype=torch.float32)
+        if not torch.isfinite(as_float32) or as_float32 == 0:
+            raise ValueError(
+                f"gamma is infinite or 0 in float32, the precision of the fitted model; "
+                f"got {gamma!r}"
+            )
     self.chunk_size = int(chunk_size)
+    if self.kernel != "rbf":
+        raise ValueError(
+            f"{type(self).__name__} only supports kernel='rbf'; got kernel={self.kernel!r}."
+        )
+    if not 0.0 < self.nu < 1.0:
+        raise ValueError(f"nu must be above 0 and below 1, got {self.nu}")
     super().__init__(
         kernel=self.kernel,
         nu=self.nu,
@@ -4725,6 +4789,7 @@ Source code in `cuvis_ai/node/anomaly/rx_detector.py`
 
 ```python
 def __init__(self, eps: float = 1e-6, **kwargs) -> None:
+    eps = require_eps(eps)
     self.eps = eps
     super().__init__(eps=eps, **kwargs)
 ```
@@ -5021,6 +5086,21 @@ def __init__(
     eps: float = 1e-6,
     **kwargs,
 ) -> None:
+    # The weights divide the logits by the temperature and take the logarithm of
+    # eps: at zero or below every weight is NaN. The schedule never goes below
+    # temperature_min, whatever the decay, so a floor above zero keeps it there.
+    temperature_init = require_finite("temperature_init", temperature_init, positive=True)
+    temperature_min = require_finite("temperature_min", temperature_min, positive=True)
+    # The logits are float32: a temperature that rounds to 0 there divides by zero too.
+    for name, value in (
+        ("temperature_init", temperature_init),
+        ("temperature_min", temperature_min),
+    ):
+        if np.float32(value) == 0:
+            raise ValueError(
+                f"{name} is 0 in float32, the precision of the logits; got {value!r}"
+            )
+    eps = require_eps(eps)
     self.n_select = n_select
     self.input_channels = input_channels
     self.init_method = init_method
@@ -5315,6 +5395,7 @@ Source code in `cuvis_ai/node/spectral_angle_mapper.py`
 
 ```python
 def __init__(self, num_channels: int | None = None, eps: float = 1e-12, **kwargs: Any) -> None:
+    eps = require_eps(eps)
     if num_channels is not None and int(num_channels) <= 0:
         raise ValueError(f"num_channels must be > 0, got {num_channels}")
     self.num_channels = int(num_channels) if num_channels is not None else None
@@ -5545,16 +5626,19 @@ def __init__(
     lambda_penalty: float = 0.5,
     **kwargs: Any,
 ) -> None:
+    # the fit takes one weight each for the Fisher score, the AUC and the mutual
+    # information
+    weights = require_numbers("score_weights", score_weights, 3)
     # Call super().__init__ FIRST so Serializable captures hparams correctly
     super().__init__(
         num_spectral_bands=num_spectral_bands,
-        score_weights=score_weights,
+        score_weights=weights,
         lambda_penalty=lambda_penalty,
         **kwargs,
     )
     # Then set instance attributes
     self.num_spectral_bands = num_spectral_bands
-    self.score_weights = score_weights
+    self.score_weights = tuple(weights)
     self.lambda_penalty = lambda_penalty
     # Initialize buffers with correct shapes (not empty)
     # selected_indices: always 3 for RGB
@@ -6142,6 +6226,7 @@ def __init__(
     eps: float = 1e-6,
     **kwargs,
 ) -> None:
+    eps = require_eps(eps)
     self.weight = weight
     self.target_entropy = target_entropy
     self.eps = eps
@@ -7671,11 +7756,13 @@ def __init__(
     **kwargs: Any,
 ) -> None:
     self.json_path = Path(json_path)
-    self._prompt_specs = [str(spec) for spec in (prompt_specs or [])]
+    # Parsed as given, so that an item that is no string is refused as one.
+    specs = list(prompt_specs or [])
     self._prompts_by_frame, self._frame_hw_by_id, self._default_hw = load_bbox_prompt_schedule(
         self.json_path,
-        self._prompt_specs,
+        specs,
     )
+    self._prompt_specs = [str(spec) for spec in specs]
     super().__init__(json_path=str(self.json_path), prompt_specs=self._prompt_specs, **kwargs)
 ```
 
@@ -7960,11 +8047,13 @@ def __init__(
     **kwargs: Any,
 ) -> None:
     self.json_path = Path(json_path)
-    self._prompt_specs = [str(spec) for spec in (prompt_specs or [])]
+    # Parsed as given, so that an item that is no string is refused as one.
+    specs = list(prompt_specs or [])
     self._masks_by_frame, self._frame_hw_by_id, self._default_hw = load_mask_prompt_schedule(
         self.json_path,
-        self._prompt_specs,
+        specs,
     )
+    self._prompt_specs = [str(spec) for spec in specs]
     super().__init__(json_path=str(self.json_path), prompt_specs=self._prompt_specs, **kwargs)
 ```
 
@@ -8194,8 +8283,11 @@ def __init__(
     prompt_mode: Literal["repeat", "scheduled"] = "scheduled",
     **kwargs: Any,
 ) -> None:
-    self._prompt_specs = [str(spec) for spec in (prompt_specs or [])]
-    self._prompts_by_frame = load_text_prompt_schedule(self._prompt_specs)
+    # Parsed as given: `parse_text_prompt_spec` refuses an item that is no string. Turned
+    # into text first, a stray `null` in a pipeline YAML became the prompt "None".
+    specs = list(prompt_specs or [])
+    self._prompts_by_frame = load_text_prompt_schedule(specs)
+    self._prompt_specs = [str(spec) for spec in specs]
     self._prompt_mode = normalize_text_prompt_mode(prompt_mode)
     super().__init__(
         prompt_specs=self._prompt_specs,
@@ -8493,9 +8585,13 @@ def __init__(
     aligned: bool = True,
     **kwargs: Any,
 ) -> None:
-    self.output_size = tuple(output_size)
+    # forward unpacks the size into height and width. A negative side fails in torch
+    # when the first crop is laid out, and a side of 0 gives an empty crop.
+    require_length("output_size", output_size, 2)
+    sides = [require_int(f"output_size[{i}]", side, 1) for i, side in enumerate(output_size)]
+    self.output_size = tuple(sides)
     self.aligned = bool(aligned)
-    super().__init__(output_size=list(output_size), aligned=aligned, **kwargs)
+    super().__init__(output_size=sides, aligned=aligned, **kwargs)
 ```
 
 ##### forward
@@ -8777,12 +8873,12 @@ def __init__(
 ) -> None:
     if int(input_channels) < 1:
         raise ValueError(f"input_channels must be a positive integer, got {input_channels!r}")
-    if float(eps) <= 0.0:
-        raise ValueError(f"eps must be positive, got {eps!r}")
+    # The trace is compared with eps: infinity refuses every trace, NaN none.
+    eps = require_finite("eps", eps, positive=True)
     self.input_channels = int(input_channels)
     self.clip_negative = bool(clip_negative)
     self.normalize_trace = bool(normalize_trace)
-    self.eps = float(eps)
+    self.eps = eps
     super().__init__(
         input_channels=self.input_channels,
         clip_negative=self.clip_negative,
@@ -10025,6 +10121,7 @@ Source code in `cuvis_ai/node/pretreatments/continuum_removal.py`
 
 ```python
 def __init__(self, eps: float = 1e-8, **kwargs) -> None:
+    eps = require_eps(eps)
     self.eps = float(eps)
     super().__init__(eps=self.eps, **kwargs)
 ```
@@ -11993,17 +12090,17 @@ Each `(label, rgb)` entry renders as a swatch plus its text label, wrapped over 
 
 Parameters:
 
-| Name               | Type                                     | Description                                                        | Default              |
-| ------------------ | ---------------------------------------- | ------------------------------------------------------------------ | -------------------- |
-| `entries`          | `list[tuple[str, tuple[int, int, int]]]` | Ordered (label, (r, g, b)) legend rows; colours in 0-255.          | *required*           |
-| `n_columns`        | `int`                                    | Number of legend columns before wrapping to a new row (default 6). | `6`                  |
-| `tile_height_px`   | `int`                                    | Legend layout dimensions in pixels.                                | `22`                 |
-| `swatch_width_px`  | `int`                                    | Legend layout dimensions in pixels.                                | `22`                 |
-| `text_padding_px`  | `int`                                    | Legend layout dimensions in pixels.                                | `22`                 |
-| `font_size`        | `int`                                    | Legend layout dimensions in pixels.                                | `22`                 |
-| `background_color` | `tuple[float, float, float]`             | Strip background colour in [0, 1].                                 | `(0.08, 0.08, 0.08)` |
-| `text_color`       | `tuple[int, int, int]`                   | Text colour for present / zero-count rows, in 0-255.               | `(240, 240, 240)`    |
-| `dim_text_color`   | `tuple[int, int, int]`                   | Text colour for present / zero-count rows, in 0-255.               | `(240, 240, 240)`    |
+| Name               | Type                                     | Description                                                                                                     | Default              |
+| ------------------ | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------- |
+| `entries`          | `list[tuple[str, tuple[int, int, int]]]` | Ordered (label, (r, g, b)) legend rows; colours in 0-255.                                                       | *required*           |
+| `n_columns`        | `int`                                    | Number of legend columns before wrapping to a new row (default 6).                                              | `6`                  |
+| `tile_height_px`   | `int`                                    | Legend layout dimensions in pixels.                                                                             | `22`                 |
+| `swatch_width_px`  | `int`                                    | Legend layout dimensions in pixels.                                                                             | `22`                 |
+| `text_padding_px`  | `int`                                    | Legend layout dimensions in pixels.                                                                             | `22`                 |
+| `font_size`        | `int`                                    | Legend layout dimensions in pixels.                                                                             | `22`                 |
+| `background_color` | `tuple[float, ...]`                      | Strip background colour in [0, 1], RGB; an alpha channel is taken and ignored, since the strip is drawn opaque. | `(0.08, 0.08, 0.08)` |
+| `text_color`       | `tuple[int, ...]`                        | Text colour for present / zero-count rows, in 0-255, RGB; an alpha channel is taken and ignored.                | `(240, 240, 240)`    |
+| `dim_text_color`   | `tuple[int, ...]`                        | Text colour for present / zero-count rows, in 0-255, RGB; an alpha channel is taken and ignored.                | `(240, 240, 240)`    |
 
 Source code in `cuvis_ai/node/compositing.py`
 
@@ -12015,27 +12112,53 @@ def __init__(
     tile_height_px: int = 22,
     swatch_width_px: int = 28,
     text_padding_px: int = 6,
-    background_color: tuple[float, float, float] = (0.08, 0.08, 0.08),
-    text_color: tuple[int, int, int] = (240, 240, 240),
-    dim_text_color: tuple[int, int, int] = (110, 110, 110),
+    background_color: tuple[float, ...] = (0.08, 0.08, 0.08),
+    text_color: tuple[int, ...] = (240, 240, 240),
+    dim_text_color: tuple[int, ...] = (110, 110, 110),
     font_size: int = 12,
     **kwargs: Any,
 ) -> None:
+    # Read once: the check below and the stored rows would otherwise each use up an
+    # iterator. Text, a mapping and a set have items but no rows, None and a number
+    # have none; each is refused below by name.
+    if isinstance(entries, (str, bytes, Mapping, AbstractSet)):
+        entries = []
+    try:
+        entries = list(entries)
+    except TypeError:
+        entries = []
     if not entries:
         raise ValueError("entries must be a non-empty list of (label, (r, g, b))")
+    for i, row in enumerate(entries):
+        require_length(f"entries[{i}]", row, 2)
     if int(n_columns) < 1:
         raise ValueError(f"n_columns must be >= 1; got {n_columns}")
     # The named font refuses a size below 1; the fallback font takes any size.
     if int(font_size) < 1:
         raise ValueError(f"font_size must be >= 1; got {font_size}")
-    self._entries = [(str(name), tuple(int(c) for c in rgb)) for name, rgb in entries]
+    # The swatch is 4 pixels shorter than its tile, and PIL draws no box whose far
+    # edge lies before its near one.
+    if int(tile_height_px) < 4:
+        raise ValueError(f"tile_height_px must be >= 4; got {tile_height_px}")
+    if int(swatch_width_px) < 0:
+        raise ValueError(f"swatch_width_px must be >= 0; got {swatch_width_px}")
+    # PIL draws an RGB or an RGBA colour on the strip. The background is given in [0, 1]
+    # and scaled to 0-255 when drawn; the text colours are given in 0-255.
+    require_channels((3, 4), (0.0, 1.0), background_color=background_color)
+    require_channels((3, 4), (0, 255), text_color=text_color, dim_text_color=dim_text_color)
+    # A class colour is matched against the RGB label image, so it has three channels.
+    require_channels(
+        (3,), (0, 255), **{f"entries[{i}]": rgb for i, (_, rgb) in enumerate(entries)}
+    )
+    # float first: a channel may be a number written as text (`1e2`).
+    self._entries = [(str(name), tuple(int(float(c)) for c in rgb)) for name, rgb in entries]
     self.n_columns = int(n_columns)
     self.tile_height_px = int(tile_height_px)
     self.swatch_width_px = int(swatch_width_px)
     self.text_padding_px = int(text_padding_px)
     self.background_color = tuple(float(c) for c in background_color)
-    self.text_color = tuple(int(c) for c in text_color)
-    self.dim_text_color = tuple(int(c) for c in dim_text_color)
+    self.text_color = tuple(int(float(c)) for c in text_color)
+    self.dim_text_color = tuple(int(float(c)) for c in dim_text_color)
     self.font_size = int(font_size)
     super().__init__(
         entries=[[name, list(rgb)] for name, rgb in self._entries],
@@ -12134,6 +12257,7 @@ Source code in `cuvis_ai/node/pretreatments/logarithm.py`
 def __init__(
     self, mode: str = "log10", negate: bool = False, eps: float = 1e-8, **kwargs
 ) -> None:
+    eps = require_eps(eps)
     self.mode = str(mode)
     if self.mode not in self._MODES:
         raise ValueError(f"mode must be one of {list(self._MODES)}, got {self.mode!r}")
@@ -12626,8 +12750,13 @@ def __init__(
             "MaskComposite: labels and levels need one entry per mask, "
             f"got {labels!r} / {levels!r}."
         )
-    if any(isinstance(x, bool) or not isinstance(x, int) or x < 1 for x in labels):
-        raise ValueError(f"MaskComposite: labels must be integers >= 1, got {labels!r}.")
+    if any(
+        isinstance(x, bool) or not isinstance(x, int) or not 1 <= x <= _INT32_MAX
+        for x in labels
+    ):
+        raise ValueError(
+            f"MaskComposite: labels must be integers from 1 to {_INT32_MAX}, got {labels!r}."
+        )
     if any(
         isinstance(x, bool)
         or not isinstance(x, (int, float))
@@ -13235,6 +13364,7 @@ def __init__(
     max_initialization_frames: int | None = None,
     **kwargs,
 ) -> None:
+    eps = require_eps(eps)
     if max_initialization_frames is not None and max_initialization_frames <= 0:
         raise ValueError("max_initialization_frames must be None or a positive integer.")
     self.eps = float(eps)
@@ -13838,6 +13968,7 @@ def __init__(
     eps: float = 1e-6,
     **kwargs,
 ) -> None:
+    eps = require_eps(eps)
     self.n_components = int(n_components)
     self.eps = float(eps)
 
@@ -14148,6 +14279,7 @@ Source code in `cuvis_ai/node/normalization.py`
 
 ```python
 def __init__(self, eps: float = 1e-8, center: bool = True, **kwargs) -> None:
+    eps = require_eps(eps)
     self.eps = float(eps)
     self.center = bool(center)
     super().__init__(eps=self.eps, center=self.center, **kwargs)
@@ -14260,6 +14392,7 @@ def __init__(
     invert: bool = False,
     **kwargs: Any,
 ) -> None:
+    eps = require_eps(eps)
     if isinstance(n_channels, bool) or not isinstance(n_channels, int) or n_channels < 1:
         raise ValueError("PercentileNormalizer: n_channels must be an integer >= 1")
     norm_mode = NormMode(norm_mode)
@@ -14486,8 +14619,8 @@ def __init__(
         raise ValueError("max_iter must be > 0")
     if float(tol) <= 0:
         raise ValueError("tol must be > 0")
-    if input_key is not None and input_key not in {"rgb_image", "cube"}:
-        raise ValueError("input_key must be 'rgb_image', 'cube', or None")
+    if input_key is not None and input_key not in self._INPUT_KEYS:
+        raise ValueError(f"input_key must be one of {self._INPUT_KEYS} or None")
 
     self._use_poisson_fill = False
     if isinstance(fill_color, str):
@@ -14627,8 +14760,8 @@ def __init__(
         raise ValueError("max_iter must be > 0")
     if float(tol) <= 0:
         raise ValueError("tol must be > 0")
-    if input_key is not None and input_key not in {"rgb_image", "cube"}:
-        raise ValueError("input_key must be 'rgb_image', 'cube', or None")
+    if input_key is not None and input_key not in self._INPUT_KEYS:
+        raise ValueError(f"input_key must be one of {self._INPUT_KEYS} or None")
 
     self._use_poisson_fill = False
     if isinstance(fill_color, str):
@@ -15318,7 +15451,7 @@ Parameters:
 | Name            | Type    | Description                                                                                                  | Default     |
 | --------------- | ------- | ------------------------------------------------------------------------------------------------------------ | ----------- |
 | `window_length` | `int`   | Length of the filter window in bands; must be odd (default: 11).                                             | `11`        |
-| `polyorder`     | `int`   | Order of the fitted polynomial; must be less than window_length (default: 2).                                | `2`         |
+| `polyorder`     | `int`   | Order of the fitted polynomial, 0 or more; must be less than window_length (default: 2).                     | `2`         |
 | `deriv`         | `int`   | Order of the derivative to compute; 0 smooths (default: 0).                                                  | `0`         |
 | `delta`         | `float` | Fallback sample spacing in nm, used for deriv > 0 when the wavelengths port is not connected (default: 1.0). | `1.0`       |
 | `mode`          | `str`   | Boundary handling: "nearest" (replicate), "mirror" (reflect), or "constant" (zero pad) (default: "nearest"). | `'nearest'` |
@@ -15339,6 +15472,9 @@ def __init__(
     if self.window_length % 2 == 0:
         raise ValueError(f"window_length must be odd, got {self.window_length}")
     self.polyorder = int(polyorder)
+    if self.polyorder < 0:
+        # a polynomial without a term fits nothing: the filter returned zeros
+        raise ValueError(f"polyorder must be >= 0, got {self.polyorder}")
     self.deriv = int(deriv)
     self.delta = float(delta)
     self.mode = str(mode)
@@ -16531,8 +16667,8 @@ def __init__(
         raise ValueError("max_iter must be > 0")
     if float(tol) <= 0:
         raise ValueError("tol must be > 0")
-    if input_key is not None and input_key not in {"rgb_image", "cube"}:
-        raise ValueError("input_key must be 'rgb_image', 'cube', or None")
+    if input_key is not None and input_key not in self._INPUT_KEYS:
+        raise ValueError(f"input_key must be one of {self._INPUT_KEYS} or None")
 
     self._use_poisson_fill = False
     if isinstance(fill_color, str):
@@ -17251,6 +17387,7 @@ def __init__(
     layout: str = "bhwc",
     **kwargs: Any,
 ) -> None:
+    eps = require_eps(eps)
     if layout not in _LAYOUTS:
         raise ValueError(f"layout must be one of {_LAYOUTS}, got {layout!r}")
     axis = self._check_axis(axis)
@@ -17573,10 +17710,13 @@ def __init__(
     # The named font refuses a size below 1; the fallback font takes any size.
     if int(font_size) < 1:
         raise ValueError(f"font_size must be >= 1; got {font_size}")
+    # The drawing adds its own alpha to both colours, and PIL takes no fifth channel.
+    require_channels((3,), (0, 255), text_color=text_color, box_color=box_color)
     self.text = str(text)
     self.pad_px = int(pad_px)
-    self.text_color = tuple(int(c) for c in text_color)
-    self.box_color = tuple(int(c) for c in box_color)
+    # float first: a channel may be a number written as text (`1e2`).
+    self.text_color = tuple(int(float(c)) for c in text_color)
+    self.box_color = tuple(int(float(c)) for c in box_color)
     self.box_alpha = float(box_alpha)
     super().__init__(
         text=self.text,
@@ -17699,6 +17839,9 @@ Source code in `cuvis_ai/node/channel_selector.py`
 
 ```python
 def __init__(self, k: int, **kwargs: Any) -> None:
+    # torch.topk refuses a negative count on the first weights it gets.
+    if int(k) < 0:
+        raise ValueError(f"k must be >= 0, got {k}")
     self.k = int(k)
     super().__init__(k=self.k, **kwargs)
 ```
@@ -18746,6 +18889,9 @@ def __init__(
     super().__init__(
         max_samples=max_samples,
         log_every_n_batches=log_every_n_batches,
+        # passed on so the saved hyperparameters hold them
+        cell_height=cell_height,
+        cell_width=cell_width,
         **kwargs,
     )
     self.cell_height = cell_height
@@ -18946,15 +19092,19 @@ def __init__(
     colors = list(palette) if palette is not None else list(_TAB20)
     if not colors:
         raise ValueError("palette must be a non-empty list of (r, g, b)")
+    # The colours fill the RGB image of the label_rgb port, so each has three channels,
+    # and the port is in [0, 1], so each channel lies in 0-255.
+    require_channels((3,), (0, 255), **{f"palette[{i}]": rgb for i, rgb in enumerate(colors)})
     self.background_value = int(background_value)
+    # float first: a channel may be a number written as text (`1e2`). The lookup table
+    # takes the integers that are saved, which a LegendStrip entry matches too.
+    rgb_ints = [[int(float(c)) for c in rgb] for rgb in colors]
     super().__init__(
-        palette=[[int(c) for c in rgb] for rgb in colors],
+        palette=rgb_ints,
         background_value=self.background_value,
         **kwargs,
     )
-    self._lut = torch.tensor(
-        [[c / 255.0 for c in rgb] for rgb in colors], dtype=torch.float32
-    )  # [P, 3] in [0, 1]
+    self._lut = torch.tensor(rgb_ints, dtype=torch.float32) / 255.0  # [P, 3] in [0, 1]
 ```
 
 ##### forward
@@ -19551,6 +19701,7 @@ def __init__(
     log_every_n_batches: int = 1,
     **kwargs,
 ) -> None:
+    log_every_n_batches = require_int("log_every_n_batches", log_every_n_batches, 1)
     if hsi_channels is None:
         hsi_channels = [0, 20, 40]  # Default: use channels 0, 20, 40 for false-color RGB
     self.hsi_channels = hsi_channels
@@ -19970,6 +20121,11 @@ def __init__(
     up_to: int | None = 5,
     **kwargs,
 ) -> None:
+    # matplotlib refuses an unknown name only when the first heatmap is drawn. The
+    # names differ between its versions, so the spec carries no choice list. None
+    # (matplotlib's default colormap) and a colormap object pass through.
+    if isinstance(cmap, str) and cmap not in matplotlib.colormaps:
+        raise ValueError(f"cmap must name a matplotlib colormap, got {cmap!r}")
     self.normalize_scores = normalize_scores
     self.cmap = cmap
     self.up_to = up_to
@@ -20086,25 +20242,25 @@ A multi-series sibling of :class:`SpectrumPlotNode`: instead of a tracked-vs-ref
 
 Parameters:
 
-| Name          | Type                           | Description                                                 | Default                                                                                                                                                                                   |
-| ------------- | ------------------------------ | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `palette`     | \`list\[tuple[int, int, int]\] | None\`                                                      | Per-row line colours in 0-255, indexed by row id and wrapped modulo its length. Share the same palette as a LegendStrip / ClassMapToRGB so colours agree. None uses a Tableau-20 palette. |
-| `title`       | `str`                          | Axis title and labels.                                      | `''`                                                                                                                                                                                      |
-| `xlabel`      | `str`                          | Axis title and labels.                                      | `''`                                                                                                                                                                                      |
-| `ylabel`      | `str`                          | Axis title and labels.                                      | `''`                                                                                                                                                                                      |
-| `plot_width`  | `int`                          | Pixel dimensions of the rendered frame (default 720 x 540). | `720`                                                                                                                                                                                     |
-| `plot_height` | `int`                          | Pixel dimensions of the rendered frame (default 720 x 540). | `720`                                                                                                                                                                                     |
-| `dpi`         | `int`                          | Figure dpi (default 150).                                   | `150`                                                                                                                                                                                     |
-| `linewidth`   | `float`                        | Line width for each spectrum (default 1.0).                 | `1.0`                                                                                                                                                                                     |
-| `bg_color`    | `str`                          | Background / foreground (axis, text) colours.               | `'white'`                                                                                                                                                                                 |
-| `fg_color`    | `str`                          | Background / foreground (axis, text) colours.               | `'white'`                                                                                                                                                                                 |
+| Name          | Type                      | Description                                                 | Default                                                                                                                                                                                                                                                                              |
+| ------------- | ------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `palette`     | \`list\[tuple[int, ...]\] | None\`                                                      | Per-row line colours in 0-255, RGB or RGBA (the alpha sets the line's opacity), indexed by row id and wrapped modulo its length. An RGB palette can be shared with a LegendStrip / ClassMapToRGB so colours agree; those two take RGB class colours. None uses a Tableau-20 palette. |
+| `title`       | `str`                     | Axis title and labels.                                      | `''`                                                                                                                                                                                                                                                                                 |
+| `xlabel`      | `str`                     | Axis title and labels.                                      | `''`                                                                                                                                                                                                                                                                                 |
+| `ylabel`      | `str`                     | Axis title and labels.                                      | `''`                                                                                                                                                                                                                                                                                 |
+| `plot_width`  | `int`                     | Pixel dimensions of the rendered frame (default 720 x 540). | `720`                                                                                                                                                                                                                                                                                |
+| `plot_height` | `int`                     | Pixel dimensions of the rendered frame (default 720 x 540). | `720`                                                                                                                                                                                                                                                                                |
+| `dpi`         | `int`                     | Figure dpi, 4 or more (default 150).                        | `150`                                                                                                                                                                                                                                                                                |
+| `linewidth`   | `float`                   | Line width for each spectrum (default 1.0).                 | `1.0`                                                                                                                                                                                                                                                                                |
+| `bg_color`    | `str`                     | Background / foreground (axis, text) colours.               | `'white'`                                                                                                                                                                                                                                                                            |
+| `fg_color`    | `str`                     | Background / foreground (axis, text) colours.               | `'white'`                                                                                                                                                                                                                                                                            |
 
 Source code in `cuvis_ai/node/spectrum_plot.py`
 
 ```python
 def __init__(
     self,
-    palette: list[tuple[int, int, int]] | None = None,
+    palette: list[tuple[int, ...]] | None = None,
     title: str = "",
     xlabel: str = "wavelength in [nm]",
     ylabel: str = "value",
@@ -20118,14 +20274,18 @@ def __init__(
 ) -> None:
     if plot_width < 32 or plot_height < 32:
         raise ValueError("plot dimensions must be >= 32 px")
-    if dpi <= 0:
-        raise ValueError("dpi must be > 0")
+    if dpi < _MIN_DPI:
+        raise ValueError(f"dpi must be >= {_MIN_DPI}")
     from cuvis_ai.node.colormap import _TAB20
 
     colors = list(palette) if palette is not None else list(_TAB20)
     if not colors:
         raise ValueError("palette must be a non-empty list of (r, g, b)")
-    self._palette = [tuple(int(c) for c in rgb) for rgb in colors]
+    # Each entry is divided by 255 into a matplotlib colour, which may carry an alpha.
+    require_channels((3, 4), (0, 255), **{f"palette[{i}]": rgb for i, rgb in enumerate(colors)})
+    # float first: a channel may be a number written as text (`1e2`).
+    self._palette = [tuple(int(float(c)) for c in rgb) for rgb in colors]
+    _require_colors(bg_color=str(bg_color), fg_color=str(fg_color))
     self.title = str(title)
     self.xlabel = str(xlabel)
     self.ylabel = str(ylabel)
@@ -20227,7 +20387,7 @@ Parameters:
 | `reference_wavelengths` | `ndarray`             | Wavelength grid for the reference line in nm, shape [C_ref].                                                                                                                                           | *required*                                                                                                                       |
 | `plot_width`            | `int`                 | Pixel dimensions of the rendered frame. Default 960 x 720.                                                                                                                                             | `960`                                                                                                                            |
 | `plot_height`           | `int`                 | Pixel dimensions of the rendered frame. Default 960 x 720.                                                                                                                                             | `960`                                                                                                                            |
-| `dpi`                   | `int`                 | Figure dpi. Default 150.                                                                                                                                                                               | `150`                                                                                                                            |
+| `dpi`                   | `int`                 | Figure dpi, 4 or more. Default 150.                                                                                                                                                                    | `150`                                                                                                                            |
 | `xlabel`                | `str`                 | Axis labels.                                                                                                                                                                                           | `'wavelength in [nm]'`                                                                                                           |
 | `ylabel`                | `str`                 | Axis labels.                                                                                                                                                                                           | `'wavelength in [nm]'`                                                                                                           |
 | `tracked_label`         | `str`                 | Legend labels.                                                                                                                                                                                         | `''`                                                                                                                             |
@@ -20265,12 +20425,18 @@ def __init__(
 ) -> None:
     if plot_width < 32 or plot_height < 32:
         raise ValueError("plot dimensions must be >= 32 px")
-    if dpi <= 0:
-        raise ValueError("dpi must be > 0")
+    if dpi < _MIN_DPI:
+        raise ValueError(f"dpi must be >= {_MIN_DPI}")
     if y_num_ticks < 2:
         raise ValueError("y_num_ticks must be >= 2")
     if tracked_hold_frames < 0:
         raise ValueError("tracked_hold_frames must be >= 0")
+    _require_colors(
+        tracked_color=str(tracked_color),
+        reference_color=str(reference_color),
+        bg_color=str(bg_color),
+        fg_color=str(fg_color),
+    )
 
     self._wavelengths = np.asarray(wavelengths, dtype=np.float32).ravel()
     self._ref_wavelengths = np.asarray(reference_wavelengths, dtype=np.float32).ravel()
@@ -20425,7 +20591,12 @@ def __init__(
     text_scale: int = 2,
     **kwargs,
 ) -> None:
-    self.alpha = float(alpha)
+    # The blend refuses a factor outside [0, 1] on the first frame that holds a mask. A
+    # boolean is no factor (`alpha: true` was 1.0).
+    alpha = require_finite("alpha", alpha)
+    if alpha > 1.0:
+        raise ValueError(f"alpha must be in [0, 1], got {alpha}")
+    self.alpha = alpha
     self.draw_contours = bool(draw_contours)
     self.draw_ids = bool(draw_ids)
     self.text_scale = max(1, int(text_scale))

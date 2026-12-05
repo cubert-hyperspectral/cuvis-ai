@@ -3526,7 +3526,9 @@ including <code>hparams</code>: one hyperparameter spec per constructor paramete
 </span><span id="__span-5-9"><a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>    <span class="p">}</span>
 </span></code></pre></div>
 <p>State a range or a set of choices only where building the node refuses a value outside it, and
-state every one. Two tests hold that for the built-in nodes
+state every one. Check a parameter when the node is built, not when it first runs: a value that
+torch or a drawing library would refuse on the first batch is refused by the constructor, so
+that the limit can be declared. Two tests hold the declarations for the built-in nodes
 (<code>tests/plugins/test_builtin_manifest_sync.py</code>). One builds each node on its declared bounds and
 choices and expects the next value out to be refused. The other sets each hyperparameter to a few
 values its spec admits (0, -1, 1.5, an unknown word) and expects the node to build. A bound on a

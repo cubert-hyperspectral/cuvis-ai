@@ -3344,7 +3344,7 @@ SDK from the <a href="../installation/">Installation Guide</a>:</p>
 </span></code></pre></div>
 <p>Then point the pipeline at any <code>.cu3s</code> file from the dataset — <code>Auto_005.cu3s</code>
 is a good first run. The pipeline lives inside the packaged <code>configs/</code> tree, so
-<code>restore-pipeline</code> finds the sibling <code>configs/plugins/</code> catalog with the <code>cu3s</code>
+<code>restore-pipeline</code> finds the sibling plugins directory <code>configs/plugins/</code> with the <code>cu3s</code>
 data module's manifest on its own (<code>--plugins-dir</code> is for pipelines stored
 elsewhere):</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>uv<span class="w"> </span>run<span class="w"> </span>restore-pipeline<span class="w"> </span><span class="se">\</span>
