@@ -101,6 +101,8 @@ Use it like this:
 - Before editing a function, class or method, run `codegraph impact <symbol>` (MCP tool
   `codegraph_impact`) and look at its dependents. Before a commit, do the same for the symbols your
   diff touches.
+- The MCP server keeps the index of its own checkout fresh. Before a CLI query, or an MCP query on
+  another checkout, run `codegraph sync` in that checkout.
 - `codegraph callers <symbol>` lists the call sites. Renames go through it plus a text search;
   codegraph has no rename tool.
 - `codegraph explore "<question>"` answers questions about how a part of the code works.
