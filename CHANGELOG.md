@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- The adaclip manifest no longer carries a `weights:` block, so the three AdaCLIP heads and the CLIP ViT-L/14 at 336 px backbone leave `weights.index.json`, `download-model list`, the CuvisNEXT installer's weights step and its "Download missing". Their mirrors, `cubert-gmbh/adaclip` and `cubert-gmbh/clip`, are gated: no licence covers the weights, and the heads' training data includes MVTec AD, which is non-commercial. Registry downloads are anonymous and would fail on them. The plugin keeps its rows; its README says how to get access and provision the files.
+- The adaclip manifest pins cuvis-ai-adaclip v0.6.2 (was v0.6.1). When an AdaCLIP head or the CLIP backbone is neither cached nor downloadable, its node now explains the gate and prints the `download-model download --repo-id` commands that provision the missing files into the cache the runtime reads. The node metadata is unchanged.
+- `scripts.regenerate_plugin_manifests`, which `weights_compat` runs, keeps checking the adaclip manifest's node metadata and hyperparameter specs: `WEIGHTS_MODULE_OVERRIDES` points emit_metadata at a weights module the plugin does not have, so the weights comparison is skipped for adaclip and a regeneration no longer writes its weights block back.
+- `tests/plugins/test_weights_declarations.py` fails when a row in `weights.index.json` points at a gated mirror.
+- The model-weights page explains the gated AdaCLIP weights, and the AdaCLIP tutorial and the two notebook run guides (`docs/tutorials/running-notebooks.md`, `notebooks/use_cases/README.md`) say they need access first.
+
 ## 0.23.1 - 2026-12-04
 
 - Behaviour change: the built-in nodes refuse, with a `ValueError` that names the parameter when the node is built, the values below. Each of them built a node that then failed, gave NaN or misled when it ran. A pipeline YAML that carries one now fails at load instead of on the first batch.

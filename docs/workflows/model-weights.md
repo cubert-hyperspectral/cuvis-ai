@@ -1,11 +1,11 @@
 # Model Weights
 
-Several plugins load pretrained weights on first use: SAM3 (`sam3`), EfficientTAM (`rtsam2`),
-the DINOv2 backbone (`dinomaly`), and the CLIP backbone plus the fine-tuned heads (`adaclip`).
-Every one of these files is served from a public Hugging Face repository under the
-[`cubert-gmbh`](https://huggingface.co/cubert-gmbh) organisation: byte-identical to the
-upstream release, pinned to a mirror commit, and sha256-verified on download. No Hugging Face
-account, token, or licence click-through is needed.
+Several plugins load pretrained weights on first use: SAM3 (`sam3`), EfficientTAM (`rtsam2`)
+and the DINOv2 backbone (`dinomaly`). Every one of these files is served from a public Hugging
+Face repository under the [`cubert-gmbh`](https://huggingface.co/cubert-gmbh) organisation:
+byte-identical to the upstream release, pinned to a mirror commit, and sha256-verified on
+download. No Hugging Face account, token, or licence click-through is needed. The AdaCLIP
+weights are the exception; see [AdaCLIP: gated weights](#adaclip-gated-weights).
 
 Each plugin declares its weights in its own `weights.py` (a tuple of
 `cuvis_ai_schemas.plugin.PluginWeightEntry` rows) and registers them with cuvis-ai-core's
@@ -23,20 +23,18 @@ contract for all of them, and one tool, `download-model`, provisions them.
 | `efficienttam_s` (alias `efficienttam`, default), `efficienttam_ti` | rtsam2 | `cubert-gmbh/efficient-track-anything` | `efficienttam_s.pt`, `efficienttam_ti.pt` | 136 MB, 72 MB | Apache-2.0 |
 | `efficienttam_s_512x512`, `efficienttam_ti_512x512` | rtsam2 | `cubert-gmbh/efficient-track-anything` | 512 x 512 input variants | 136 MB, 72 MB | Apache-2.0 |
 | `dinov2_vitb14_reg4` | dinomaly | `cubert-gmbh/dinov2` | `dinov2_vitb14_reg4_pretrain.pth` | 346 MB | Apache-2.0 |
-| `clip_vit_l_14_336` | adaclip | `cubert-gmbh/clip` | `ViT-L-14-336px.pt` | 934 MB | unspecified upstream (code: MIT) |
-| `adaclip_all` (alias `pretrained_all`, default), `adaclip_mvtec_colondb`, `adaclip_visa_clinicdb` | adaclip | `cubert-gmbh/adaclip` | `pretrained_*.pth` | 43 MB each | unspecified upstream (code: MIT) |
 | `dinomaly_bedding_all6` | dinomaly (trained pipeline) | `cubert-gmbh/dinomaly-bedding-all6` | `dinomaly_bedding_all6.pt` (+ `.yaml`) | 594 MB | see the model card |
 | `dinomaly_lentils_cir`, `dinomaly_lentils_custom`, `dinomaly_lentils_rgb` | dinomaly (trained pipeline) | `cubert-gmbh/XMR_Demo_Industrial_Foreign_Object_Detection_Lentils` | `dinomaly_*_full_pipeline/dinomaly_*.pt` (+ `.yaml`) | 592 MB each | Apache-2.0 |
 
 Rows with `kind: weights` are what a plugin's nodes need out of the box; the rtsam2 rows are
-picked by the node's `model_type` hyperparameter and the AdaCLIP heads by `weight_name`, with
-the `default` row used when the pipeline sets neither. Rows with `kind: trained_pipeline` are
+picked by the node's `model_type` hyperparameter, with the `default` row used when the pipeline
+does not set it. Rows with `kind: trained_pipeline` are
 complete pipelines (checkpoint plus its pipeline YAML) that the CuvisNEXT pipeline picker's
 "Load trained weights" path consumes; no shipped preset requires them. Every row also carries
 `used_for` labels from a fixed vocabulary (`Point expansion`, `Propagation`, `Text prompts`,
 `Segment everything`, `Anomaly detection`, `Zero-shot`, `Backbone`, `Trained pipeline`), a
 plain-language `summary`, and the node hyperparameters that bypass the cache
-(`explicit_path_hparams`: `checkpoint_path` for sam3 and adaclip, `model_dir` for rtsam2).
+(`explicit_path_hparams`: `checkpoint_path` for sam3, `model_dir` for rtsam2).
 
 Each mirror repository carries the upstream `LICENSE` file verbatim (where the upstream states
 one) and a model card with the provenance: upstream source, upstream revision, and the sha256
@@ -59,6 +57,20 @@ checks), and `models`, one entry per row with `name`, `display_name`, `summary`,
 `dataset_list` and `dataset_status` have schemas of their own. The committed
 `cuvis_ai/configs/plugins/weights.index.json` is this object as generated from the manifests
 in this repository (see [The index and the release step](#the-index-and-the-release-step)).
+
+## AdaCLIP: gated weights
+
+The AdaCLIP heads and their CLIP ViT-L/14 at 336 px backbone are mirrored at
+[`cubert-gmbh/adaclip`](https://huggingface.co/cubert-gmbh/adaclip) and
+[`cubert-gmbh/clip`](https://huggingface.co/cubert-gmbh/clip), but both mirrors are gated:
+no licence covers these weights, and the heads' training data includes MVTec AD, which is
+non-commercial. Registry downloads are anonymous, so the adaclip manifest leaves its rows out
+of the registry above, and neither `download-model download <name>` nor the CuvisNEXT weights
+download fetches them. With access granted on Hugging Face, provision the files by hand as the
+[cuvis-ai-adaclip README](https://github.com/cubert-hyperspectral/cuvis-ai-adaclip#pre-trained-weights)
+describes; an AdaCLIP node that finds no weights raises an error with the commands and the
+cache folder filled in. Because the rows are not in the manifests, `download-model status`
+does not list these files.
 
 ## Where the files go
 
@@ -86,7 +98,7 @@ goes offline later:
 
 ```bash
 uv run download-model download sam3 efficienttam_s
-uv run download-model download dinov2_vitb14_reg4 clip_vit_l_14_336 adaclip_all
+uv run download-model download dinov2_vitb14_reg4
 uv run download-model status                 # present / partial / damaged / absent per row
 uv run download-model status --verify sam3   # also recompute and compare the sha256
 ```
@@ -169,8 +181,9 @@ ModelWeightsMissingError: 'sam3' is not in the model cache (...). Provision it w
 
 The registry is the default, not a lock-in.
 
-- `download-model download <name> --repo-id <org/repo> --filename <file> --revision <ref> --out <path>`
-  fetches from another Hugging Face repository (a fork, a private mirror). `--token` defaults
+- `download-model download --repo-id <org/repo> --filename <file> --revision <ref> --out <path>`
+  fetches from another Hugging Face repository (a fork, a private mirror); it takes no registry
+  name next to `--repo-id`. `--token` defaults
   to `$HF_TOKEN` and is honoured only together with `--repo-id`; registry downloads never send
   one.
 
@@ -266,6 +279,13 @@ uv run --with ruamel.yaml python -m scripts.emit_metadata --manifest <cuvis-ai>/
 uv run python -m scripts.weights_index
 uv run pytest tests/plugins/test_weights_declarations.py
 ```
+
+The adaclip manifest is the exception (see [AdaCLIP: gated weights](#adaclip-gated-weights)):
+`uv run python -m scripts.regenerate_plugin_manifests --plugin adaclip` passes it
+`--weights-module cuvis_ai_adaclip.manifest_omits_weights`, a module the plugin does not have,
+so the regeneration leaves the `weights:` block out and `--check` compares the node metadata
+only. A direct `emit_metadata` run without that override writes the block back; delete it again
+before regenerating the index.
 
 `emit_metadata --check` reports a drifted field without writing; the `Weights Compatibility`
 workflow runs it for every weight-bearing manifest whenever a manifest changes and on manual
