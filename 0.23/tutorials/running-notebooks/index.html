@@ -3500,6 +3500,10 @@ reference of what it installs.</p>
 published on PyPI. The provisioning cell installs them from the release tag pinned in
 <code>cuvis_ai/configs/plugins/&lt;name&gt;.yaml</code>; do not hand-write the git spec, the pin is the
 manifest's job.</p>
+<p><code>channel_selector_lentils</code> also needs the pretrained AdaCLIP head and its CLIP backbone. They
+sit on gated Hugging Face mirrors, so they are not downloaded automatically: request access
+and provision them first, as <a href="../../workflows/model-weights/#adaclip-gated-weights">Model Weights</a>
+describes.</p>
 <p>FFmpeg is needed by notebooks that write an MP4 (<code>ToVideoNode</code>); Graphviz by
 those that call <code>pipeline.visualize(format="render_graphviz", ...)</code>. Both are
 covered in <a href="../../get-started/installation/">Installation</a>.</p>

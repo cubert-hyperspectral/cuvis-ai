@@ -3271,6 +3271,13 @@ natural-language prompt. It's the workhorse pipeline for the
 this a lentil, or something else?"</p>
 <p>This tutorial walks through three AdaCLIP variants, each one a
 different recipe for getting CLIP to work on hyperspectral data.</p>
+<div class="admonition note">
+<p class="admonition-title">The AdaCLIP weights need access</p>
+<p>The pretrained AdaCLIP heads and the CLIP backbone are for experiments only and sit on
+gated Hugging Face mirrors, so they are not downloaded automatically. Request access and
+provision them first, as <a href="../../../workflows/model-weights/#adaclip-gated-weights">Model Weights</a>
+describes.</p>
+</div>
 <p><strong>Run the example:</strong></p>
 <ul>
 <li><a href="https://github.com/cubert-hyperspectral/cuvis-ai/blob/main/cuvis_ai/configs/pipeline/anomaly/adaclip/adaclip_baseline.yaml"><code>cuvis_ai/configs/pipeline/anomaly/adaclip/adaclip_baseline.yaml</code></a> — frozen-AdaCLIP baseline on fixed bands, run with <code>restore-pipeline</code> (a PCA-reduced variant has no packaged equivalent yet).</li>

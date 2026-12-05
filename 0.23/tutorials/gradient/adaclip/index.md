@@ -4,6 +4,10 @@ AdaCLIP couples a frozen CLIP backbone with a small adapter trained against hype
 
 This tutorial walks through three AdaCLIP variants, each one a different recipe for getting CLIP to work on hyperspectral data.
 
+The AdaCLIP weights need access
+
+The pretrained AdaCLIP heads and the CLIP backbone are for experiments only and sit on gated Hugging Face mirrors, so they are not downloaded automatically. Request access and provision them first, as [Model Weights](https://docs.cuvis.ai/latest/workflows/model-weights/#adaclip-gated-weights) describes.
+
 **Run the example:**
 
 - [`cuvis_ai/configs/pipeline/anomaly/adaclip/adaclip_baseline.yaml`](https://github.com/cubert-hyperspectral/cuvis-ai/blob/main/cuvis_ai/configs/pipeline/anomaly/adaclip/adaclip_baseline.yaml) — frozen-AdaCLIP baseline on fixed bands, run with `restore-pipeline` (a PCA-reduced variant has no packaged equivalent yet).

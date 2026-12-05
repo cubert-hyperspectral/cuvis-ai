@@ -33,7 +33,7 @@ Outputs
 | ------ | --------- | ----- | -------------------------- |
 | `loss` | `float32` | `any` | Combined focal + dice loss |
 
-[View plugin repo (v0.6.1)](https://github.com/cubert-hyperspectral/cuvis-ai-adaclip/tree/v0.6.1)
+[View plugin repo (v0.6.2)](https://github.com/cubert-hyperspectral/cuvis-ai-adaclip/tree/v0.6.2)
 
 `AnomalyBCEWithLogits`losscuvis_ai.node.lossesBinary cross-entropy loss for anomaly detection with logits.anomdiffonnxtorchtrain
 
@@ -2168,7 +2168,7 @@ Outputs
 | `image_feature` optional    | `float32` | `[-1, -1]`         | Pooled and projected image feature [B, D], before the k-means semantic fusion. Only populated when semantic_fusion=False; empty (1x1) tensor otherwise.                                                                                                                                     |
 | `text_feature` optional     | `float32` | `[-1, -1, -1]`     | Text embedding [1, D, 2] (normal, anomaly) shared across the image batch, in the shape AdaCLIP's visual_text_similarity expects. Only populated when semantic_fusion=False; empty (1x1x1) tensor otherwise.                                                                                 |
 
-[View plugin repo (v0.6.1)](https://github.com/cubert-hyperspectral/cuvis-ai-adaclip/tree/v0.6.1)
+[View plugin repo (v0.6.2)](https://github.com/cubert-hyperspectral/cuvis-ai-adaclip/tree/v0.6.2)
 
 `AdaCLIPSemanticFusion`adaclip[↗](https://github.com/cubert-hyperspectral/cuvis-ai-adaclip "Open plugin repo")modelcuvis_ai_adaclip.node.semantic_fusionFuse AdaCLIP's k-means hybrid semantic feature into the image score.anominfertorch
 
@@ -2188,7 +2188,7 @@ Outputs
 | --------------- | --------- | ------ | --------------------------------------------------------------- |
 | `anomaly_score` | `float32` | `[-1]` | Image-level anomaly score [B], with the k-means fusion applied. |
 
-[View plugin repo (v0.6.1)](https://github.com/cubert-hyperspectral/cuvis-ai-adaclip/tree/v0.6.1)
+[View plugin repo (v0.6.2)](https://github.com/cubert-hyperspectral/cuvis-ai-adaclip/tree/v0.6.2)
 
 `CarlSegmenter`rfdetr[↗](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr "Open plugin repo")modelcuvis_ai_rfdetr.node.carl_segmenterCARL hyperspectral semantic segmentation -> per-pixel score map of one class.hsiinfersegtorch
 
