@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Bumped the `unet` manifest pin v0.5.0 to v0.6.0 and regenerated its node metadata from that tag. `SegMetrics` gains the hyperparameters `num_classes`, `class_names` and `aggregation_level`: with `num_classes` set it reports the IoU of every object class and their mean, and every pass reports the false-alarm rates on the clean frames. It logs `fg_iou`, `fg_dice` and `pixel_acc` pooled over the pass, where 0.5.0 logged a mean of batch values, so curves logged with 0.5.0 are not comparable with new ones. It also stops with a `RuntimeError` when the run has more than one process. `CrossEntropyLoss` and `OHEMCrossEntropyLoss` on two-class logits fold target ids above 1 into 1. The plugin now depends on `torchmetrics>=1.8.0`. No port changes, and the manifest lists the same six nodes.
+
 ## 0.23.2 - 2026-12-05
 
 - The adaclip manifest no longer carries a `weights:` block, so the three AdaCLIP heads and the CLIP ViT-L/14 at 336 px backbone leave `weights.index.json`, `download-model list`, the CuvisNEXT installer's weights step and its "Download missing". Their mirrors, `cubert-gmbh/adaclip` and `cubert-gmbh/clip`, are gated: no licence covers the weights, and the heads' training data includes MVTec AD, which is non-commercial. Registry downloads are anonymous and would fail on them. The plugin keeps its rows; its README says how to get access and provision the files.
