@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.23.3 - 2026-12-07
 
 - Bumped the `unet` manifest pin v0.5.0 to v0.6.0 and regenerated its node metadata from that tag. `SegMetrics` gains the hyperparameters `num_classes`, `class_names` and `aggregation_level`: with `num_classes` set it reports the IoU of every object class and their mean, and every pass reports the false-alarm rates on the clean frames. It logs `fg_iou`, `fg_dice` and `pixel_acc` pooled over the pass, where 0.5.0 logged a mean of batch values, so curves logged with 0.5.0 are not comparable with new ones. It also stops with a `RuntimeError` when the run has more than one process. `CrossEntropyLoss` and `OHEMCrossEntropyLoss` on two-class logits fold target ids above 1 into 1. The plugin now depends on `torchmetrics>=1.8.0`. No port changes, and the manifest lists the same six nodes.
+- The lock moves `filelock` from 4.2.4 to 4.3.3. pip-audit reported 30 advisories against 4.2.4, which failed the Security Scanning job on every pull request. `filelock` reaches the lock through cuvis-ai-core, torch and huggingface-hub; no other package version moves.
+- The contributor notes in `CLAUDE.md` name codegraph instead of GitNexus for the local code index, and `.gitignore` ignores its `.codegraph/` folder.
 
 ## 0.23.2 - 2026-12-05
 
