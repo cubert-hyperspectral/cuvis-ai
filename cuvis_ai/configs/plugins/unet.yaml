@@ -8,7 +8,7 @@ name: unet
 # Local development override (optional):
 # path: "../../../cuvis-ai-unet"
 repo: "https://github.com/cubert-hyperspectral/cuvis-ai-unet.git"
-tag: "v0.5.0"
+tag: "v0.6.0"
 package_name: "cuvis-ai-unet"
 capabilities:
 - class_name: cuvis_ai_unet.node.dynunet.DynUNet
@@ -151,8 +151,11 @@ capabilities:
       shape: []
       optional: false
       description: list[Metric]
-  doc_summary: Foreground IoU / Dice / pixel-accuracy over per-pixel class logits.
-  hparams: {}
+  doc_summary: Foreground, class-wise and false-alarm segmentation metrics over per-pixel class logits.
+  hparams:
+    num_classes: {type: int, nullable: true}
+    class_names: {type: str, list: true, nullable: true}
+    aggregation_level: {type: str, default: samplewise}
 - class_name: cuvis_ai_unet.node.scoring.SegmentationAnomalyScore
   category: transform
   tags: [evaluation, segmentation, torch]
