@@ -276,7 +276,7 @@ Outputs
 | ------ | --------- | ----- | ----------------- |
 | `loss` | `float32` | `any` | Scalar loss value |
 
-[View plugin repo (v0.5.0)](https://github.com/cubert-hyperspectral/cuvis-ai-unet/tree/v0.5.0)
+[View plugin repo (v0.6.0)](https://github.com/cubert-hyperspectral/cuvis-ai-unet/tree/v0.6.0)
 
 `DeepSVDDSoftBoundaryLoss`losscuvis_ai.node.lossesSoft-boundary Deep SVDD objective operating on BHWD embeddings.anomdiffonnxtorchtrain
 
@@ -501,7 +501,7 @@ Outputs
 | ------ | --------- | ----- | ----------------- |
 | `loss` | `float32` | `any` | Scalar loss value |
 
-[View plugin repo (v0.5.0)](https://github.com/cubert-hyperspectral/cuvis-ai-unet/tree/v0.5.0)
+[View plugin repo (v0.6.0)](https://github.com/cubert-hyperspectral/cuvis-ai-unet/tree/v0.6.0)
 
 `DinomalyTrainLossBridge`dinomaly[↗](https://github.com/cubert-hyperspectral/cuvis-ai-dinomaly "Open plugin repo")losscuvis_ai_dinomaly.node.dinomaly_train_loss_bridgePasses through the scalar reconstruction loss from :class:`DinomalyDetector`.difftorchtrain
 
@@ -1048,7 +1048,7 @@ Outputs
 | ------ | --------- | ----- | ----------------- |
 | `loss` | `float32` | `any` | Scalar loss value |
 
-[View plugin repo (v0.5.0)](https://github.com/cubert-hyperspectral/cuvis-ai-unet/tree/v0.5.0)
+[View plugin repo (v0.6.0)](https://github.com/cubert-hyperspectral/cuvis-ai-unet/tree/v0.6.0)
 
 `RFDETRCriterionLoss`rfdetr[↗](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr "Open plugin repo")losscuvis_ai_rfdetr.node.rfdetr_lossWraps RF-DETR's `SetCriterion` (Hungarian matcher + weighted DETR losses: cls / bbox / giou, plus mask CE / Dice for segmentation variants) as a cuvis-ai loss node.detdifftorchtrain
 
@@ -1933,9 +1933,9 @@ def forward(self, scores: Tensor, context: Context) -> dict[str, Any]:
     return {"metrics": metrics}
 ```
 
-`SegMetrics`unet[↗](https://github.com/cubert-hyperspectral/cuvis-ai-unet "Open plugin repo")metriccuvis_ai_unet.node.seg_metricsForeground IoU / Dice / pixel-accuracy over per-pixel class logits.evalseg
+`SegMetrics`unet[↗](https://github.com/cubert-hyperspectral/cuvis-ai-unet "Open plugin repo")metriccuvis_ai_unet.node.seg_metricsForeground, class-wise and false-alarm segmentation metrics over per-pixel class logits.evalseg
 
-Foreground IoU / Dice / pixel-accuracy over per-pixel class logits.
+Foreground, class-wise and false-alarm segmentation metrics over per-pixel class logits.
 
 Inputs
 
@@ -1950,7 +1950,7 @@ Outputs
 | --------- | ----- | ----- | ------------ |
 | `metrics` | `any` | `any` | list[Metric] |
 
-[View plugin repo (v0.5.0)](https://github.com/cubert-hyperspectral/cuvis-ai-unet/tree/v0.5.0)
+[View plugin repo (v0.6.0)](https://github.com/cubert-hyperspectral/cuvis-ai-unet/tree/v0.6.0)
 
 `SelectorDiversityMetric`metriccuvis_ai.node.metricsTrack diversity of channel selection.dim-redeval
 
@@ -2624,7 +2624,7 @@ Outputs
 | -------- | --------- | ------------------ | --------------------------------------------- |
 | `logits` | `float32` | `[-1, -1, -1, -1]` | Per-pixel class logits [B, H, W, num_classes] |
 
-[View plugin repo (v0.5.0)](https://github.com/cubert-hyperspectral/cuvis-ai-unet/tree/v0.5.0)
+[View plugin repo (v0.6.0)](https://github.com/cubert-hyperspectral/cuvis-ai-unet/tree/v0.6.0)
 
 `EfficientAdDetector`efficientad[↗](https://github.com/cubert-hyperspectral/cuvis-ai-efficientad "Open plugin repo")modelcuvis_ai_efficientad.node.efficientadEfficientAD student-teacher + autoencoder anomaly map and image score of an RGB frame.anomimgtorch
 
@@ -16263,7 +16263,7 @@ Outputs
 | `anomaly_score`         | `float32` | `[-1]`            | Per-image score: mean of the top-`top_frac` score pixels [B]       |
 | `targets_bool` optional | `bool`    | `[-1, -1, -1, 1]` | Boolean foreground mask [B, H, W, 1] (only when targets connected) |
 
-[View plugin repo (v0.5.0)](https://github.com/cubert-hyperspectral/cuvis-ai-unet/tree/v0.5.0)
+[View plugin repo (v0.6.0)](https://github.com/cubert-hyperspectral/cuvis-ai-unet/tree/v0.6.0)
 
 `ShapeMorphology`transformcuvis_ai.node.morphologyPer-object shape descriptors from a binary or labeled mask.masktorch
 
