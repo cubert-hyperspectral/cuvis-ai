@@ -71,6 +71,44 @@ BADGES = (
             id="banner-url-repeated-in-another-attribute",
         ),
         pytest.param(
+            f'<img class="dark:hidden" data-src="{LIGHT}" src="{LIGHT}" alt="Cubert Hyperspectral"/>\n'
+            f'<img class="hidden dark:block" src="{DARK}" alt="Cubert Hyperspectral"/>\n',
+            f'<img data-src="{LIGHT}" src="{LIGHT}#only-light" alt="Cubert Hyperspectral"/>\n'
+            f'<img src="{DARK}#only-dark" alt="Cubert Hyperspectral"/>\n',
+            id="data-src-before-src",
+        ),
+        pytest.param(
+            '<img class="dark:hidden" data-src="https://example.org/lazy.png" '
+            f'src="{LIGHT}" alt="Cubert Hyperspectral"/>\n'
+            f'<img class="hidden dark:block" src="{DARK}" alt="Cubert Hyperspectral"/>\n',
+            '<img data-src="https://example.org/lazy.png" '
+            f'src="{LIGHT}#only-light" alt="Cubert Hyperspectral"/>\n'
+            f'<img src="{DARK}#only-dark" alt="Cubert Hyperspectral"/>\n',
+            id="other-url-in-data-src-before-src",
+        ),
+        pytest.param(
+            f'<img class="dark:hidden" alt="Cubert > Hyperspectral" src="{LIGHT}"/>\n'
+            f'<img class="hidden dark:block" src="{DARK}" alt="Cubert Hyperspectral"/>\n',
+            f'<img alt="Cubert > Hyperspectral" src="{LIGHT}#only-light"/>\n'
+            f'<img src="{DARK}#only-dark" alt="Cubert Hyperspectral"/>\n',
+            id="angle-bracket-inside-a-quoted-value",
+        ),
+        pytest.param(
+            f'```html\n<img class="hidden dark:block" src="{DARK}" alt="Cubert Hyperspectral"/>\n```\n',
+            f'```html\n<img class="hidden dark:block" src="{DARK}" alt="Cubert Hyperspectral"/>\n```\n',
+            id="dark-banner-only-in-a-fenced-example",
+        ),
+        pytest.param(
+            f'Use `<img src="{DARK}">` for the dark theme.\n',
+            f'Use `<img src="{DARK}">` for the dark theme.\n',
+            id="dark-banner-only-in-inline-code",
+        ),
+        pytest.param(
+            HF_PAIR + f'\n~~~html\n<img class="dark:hidden" src="{LIGHT}"/>\n~~~\n',
+            MATERIAL_PAIR + f'\n~~~html\n<img class="dark:hidden" src="{LIGHT}"/>\n~~~\n',
+            id="pair-next-to-a-fenced-example",
+        ),
+        pytest.param(
             f'<img src="{LIGHT}" alt="Cubert Hyperspectral"/>\n'
             f'<!-- <img class="hidden dark:block" src="{DARK}" alt="Cubert Hyperspectral"/> -->\n',
             f'<img src="{LIGHT}" alt="Cubert Hyperspectral"/>\n'
@@ -109,6 +147,16 @@ BADGES = (
 )
 def test_banner_pair_becomes_material_theme_images(card: str, expected: str) -> None:
     assert sync._banner_to_material_images(card) == expected
+
+
+def test_dark_banner_whose_light_partner_is_only_a_code_example_fails() -> None:
+    card = (
+        f'```html\n<img class="dark:hidden" src="{LIGHT}"/>\n```\n'
+        f'<img class="hidden dark:block" src="{DARK}" alt="Cubert Hyperspectral"/>\n'
+    )
+
+    with pytest.raises(sync.UnpairedBannerError):
+        sync._banner_to_material_images(card)
 
 
 @pytest.fixture

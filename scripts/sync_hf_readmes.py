@@ -95,9 +95,14 @@ BANNER_URL = (
     "https://raw.githubusercontent.com/cubert-hyperspectral/cuvis.sdk/main/branding/logo/banner.png"
 )
 BANNER_DARK_URL = BANNER_URL.removesuffix(".png") + "_dark.png"
-# A comment is matched whole, so an <img> inside it is neither counted nor rewritten.
-IMG_OR_COMMENT_RE = re.compile(r"(?P<comment><!--.*?-->)|<img\b[^>]*>", re.IGNORECASE | re.DOTALL)
-IMG_SRC_RE = re.compile(r"""\bsrc\s*=\s*(["'])(.*?)\1""", re.IGNORECASE)
+# HTML comments, fenced code blocks and inline code are matched whole, so an <img> inside them
+# is neither counted nor rewritten. A quoted attribute value may contain ">".
+IMG_OR_SKIPPED_RE = re.compile(
+    r"(?P<skipped><!--.*?-->|^[ \t]*(?P<fence>```|~~~).*?^[ \t]*(?P=fence)|`[^`\n]+`)"
+    r"""|<img\b(?:[^>"']|"[^"]*"|'[^']*')*>""",
+    re.IGNORECASE | re.DOTALL | re.MULTILINE,
+)
+IMG_SRC_RE = re.compile(r"""(?<![\w-])src\s*=\s*(["'])(.*?)\1""", re.IGNORECASE)
 IMG_CLASS_RE = re.compile(r"""\s+class\s*=\s*(["']).*?\1""", re.IGNORECASE)
 
 
@@ -152,14 +157,14 @@ def _banner_to_material_images(text: str) -> str:
     MkDocs knows none of those classes and would show both, so each banner gets Material's
     fragment instead and loses its ``class``. Only ``<img>`` tags whose ``src`` is one of the
     two ``cuvis.sdk`` branding URLs are touched, and only when the card shows both; a card that
-    shows the light banner alone stays as it is. Images inside HTML comments are not shown, so
-    they are neither counted nor changed.
+    shows the light banner alone stays as it is. Images inside HTML comments or Markdown code
+    examples are not shown, so they are neither counted nor changed.
 
     Raises:
         UnpairedBannerError: The card shows the dark banner as an image but not the light one,
             so the page would show the dark banner on the light scheme.
     """
-    tags = [m.group(0) for m in IMG_OR_COMMENT_RE.finditer(text) if not m["comment"]]
+    tags = [m.group(0) for m in IMG_OR_SKIPPED_RE.finditer(text) if not m["skipped"]]
     sources = {src.group(2) for tag in tags if (src := IMG_SRC_RE.search(tag))}
     if BANNER_DARK_URL not in sources:
         return text
@@ -169,14 +174,14 @@ def _banner_to_material_images(text: str) -> str:
 
     def rewrite(match: re.Match[str]) -> str:
         tag = match.group(0)
-        src = None if match["comment"] else IMG_SRC_RE.search(tag)
+        src = None if match["skipped"] else IMG_SRC_RE.search(tag)
         if src is None or src.group(2) not in fragments:
             return tag
         quote, url = src.group(1), src.group(2)
         tag = f"{tag[: src.start()]}src={quote}{url}{fragments[url]}{quote}{tag[src.end() :]}"
         return IMG_CLASS_RE.sub("", tag)
 
-    return IMG_OR_COMMENT_RE.sub(rewrite, text)
+    return IMG_OR_SKIPPED_RE.sub(rewrite, text)
 
 
 def _header(hf_repo: str) -> str:
