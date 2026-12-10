@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The README banner follows the reader's light or dark theme, and the dataset pages mirrored from Hugging Face show the banner that matches the docs color scheme: `scripts/sync_hf_readmes.py` turns the card's light and dark banner into Material's `#only-light` / `#only-dark` images and fails a card whose dark banner has no light partner. The README writes the product names as CUVIS.AI and CUVIS.SDK.
+
 ## 0.23.3 - 2026-12-07
 
 - Bumped the `unet` manifest pin v0.5.0 to v0.6.0 and regenerated its node metadata from that tag. `SegMetrics` gains the hyperparameters `num_classes`, `class_names` and `aggregation_level`: with `num_classes` set it reports the IoU of every object class and their mean, and every pass reports the false-alarm rates on the clean frames. It logs `fg_iou`, `fg_dice` and `pixel_acc` pooled over the pass, where 0.5.0 logged a mean of batch values, so curves logged with 0.5.0 are not comparable with new ones. It also stops with a `RuntimeError` when the run has more than one process. `CrossEntropyLoss` and `OHEMCrossEntropyLoss` on two-class logits fold target ids above 1 into 1. The plugin now depends on `torchmetrics>=1.8.0`. No port changes, and the manifest lists the same six nodes.
