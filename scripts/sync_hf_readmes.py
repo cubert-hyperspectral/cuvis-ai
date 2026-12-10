@@ -15,11 +15,12 @@ for each dataset, strips the HuggingFace YAML frontmatter (MkDocs
 would otherwise interpret it as page metadata), rewrites relative
 image links to absolute HF ``resolve/main`` URLs so they render outside
 the HF UI, turns the card's light and dark banner (shown one at a time by HF's
-theme classes) into Material's ``#only-light`` / ``#only-dark`` pair, and fails
-the card when the dark banner has no light partner, inserts the blank line MkDocs needs before a list that follows
-prose (``tests/docs`` enforces it for every page), prepends a small
-"Mirrored from HuggingFace" attribution admonition, and writes the result
-to ``docs/catalogs/datasets/<display_slug>.md``.
+theme classes) into Material's ``#only-light`` / ``#only-dark`` pair, inserts
+the blank line MkDocs needs before a list that follows prose (``tests/docs``
+enforces it for every page), prepends a small "Mirrored from HuggingFace"
+attribution admonition, and writes the result to
+``docs/catalogs/datasets/<display_slug>.md``. A card that shows the dark banner
+without the light one is not written and counts as a failed card.
 
 The display slug can differ from the HF repo name — useful when the HF
 repo carries a long descriptive name but the docs want a shorter label
@@ -94,9 +95,10 @@ BANNER_URL = (
     "https://raw.githubusercontent.com/cubert-hyperspectral/cuvis.sdk/main/branding/logo/banner.png"
 )
 BANNER_DARK_URL = BANNER_URL.removesuffix(".png") + "_dark.png"
-IMG_TAG_RE = re.compile(r"<img\b[^>]*>", re.IGNORECASE)
-IMG_SRC_RE = re.compile(r"""\bsrc=(["'])(.*?)\1""")
-IMG_CLASS_RE = re.compile(r"""\s+class=(["']).*?\1""")
+# A comment is matched whole, so an <img> inside it is neither counted nor rewritten.
+IMG_OR_COMMENT_RE = re.compile(r"(?P<comment><!--.*?-->)|<img\b[^>]*>", re.IGNORECASE | re.DOTALL)
+IMG_SRC_RE = re.compile(r"""\bsrc\s*=\s*(["'])(.*?)\1""", re.IGNORECASE)
+IMG_CLASS_RE = re.compile(r"""\s+class\s*=\s*(["']).*?\1""", re.IGNORECASE)
 
 
 class UnpairedBannerError(ValueError):
@@ -149,14 +151,16 @@ def _banner_to_material_images(text: str) -> str:
     On Hugging Face the pair is two ``<img>`` tags that HF's theme classes show one at a time.
     MkDocs knows none of those classes and would show both, so each banner gets Material's
     fragment instead and loses its ``class``. Only ``<img>`` tags whose ``src`` is one of the
-    two cuvis.sdk branding URLs are touched, and only when the card shows both; a card that
-    shows the light banner alone stays as it is.
+    two ``cuvis.sdk`` branding URLs are touched, and only when the card shows both; a card that
+    shows the light banner alone stays as it is. Images inside HTML comments are not shown, so
+    they are neither counted nor changed.
 
     Raises:
         UnpairedBannerError: The card shows the dark banner as an image but not the light one,
             so the page would show the dark banner on the light scheme.
     """
-    sources = {src.group(2) for tag in IMG_TAG_RE.findall(text) if (src := IMG_SRC_RE.search(tag))}
+    tags = [m.group(0) for m in IMG_OR_COMMENT_RE.finditer(text) if not m["comment"]]
+    sources = {src.group(2) for tag in tags if (src := IMG_SRC_RE.search(tag))}
     if BANNER_DARK_URL not in sources:
         return text
     if BANNER_URL not in sources:
@@ -165,15 +169,14 @@ def _banner_to_material_images(text: str) -> str:
 
     def rewrite(match: re.Match[str]) -> str:
         tag = match.group(0)
-        src = IMG_SRC_RE.search(tag)
+        src = None if match["comment"] else IMG_SRC_RE.search(tag)
         if src is None or src.group(2) not in fragments:
             return tag
         quote, url = src.group(1), src.group(2)
-        return IMG_CLASS_RE.sub("", tag).replace(
-            src.group(0), f"src={quote}{url}{fragments[url]}{quote}"
-        )
+        tag = f"{tag[: src.start()]}src={quote}{url}{fragments[url]}{quote}{tag[src.end() :]}"
+        return IMG_CLASS_RE.sub("", tag)
 
-    return IMG_TAG_RE.sub(rewrite, text)
+    return IMG_OR_COMMENT_RE.sub(rewrite, text)
 
 
 def _header(hf_repo: str) -> str:

@@ -57,6 +57,38 @@ BADGES = (
             id="single-and-mixed-quotes",
         ),
         pytest.param(
+            f'<IMG Class = "dark:hidden" SRC = "{LIGHT}" alt="Cubert Hyperspectral"/>\n'
+            f'<img class="hidden dark:block" Src="{DARK}" alt="Cubert Hyperspectral"/>\n',
+            f'<IMG src="{LIGHT}#only-light" alt="Cubert Hyperspectral"/>\n'
+            f'<img src="{DARK}#only-dark" alt="Cubert Hyperspectral"/>\n',
+            id="spaces-and-capitals-around-the-attributes",
+        ),
+        pytest.param(
+            f'<img class="dark:hidden" src="{LIGHT}" data-src="{LIGHT}" alt="Cubert Hyperspectral"/>\n'
+            f'<img class="hidden dark:block" src="{DARK}" alt="Cubert Hyperspectral"/>\n',
+            f'<img src="{LIGHT}#only-light" data-src="{LIGHT}" alt="Cubert Hyperspectral"/>\n'
+            f'<img src="{DARK}#only-dark" alt="Cubert Hyperspectral"/>\n',
+            id="banner-url-repeated-in-another-attribute",
+        ),
+        pytest.param(
+            f'<img src="{LIGHT}" alt="Cubert Hyperspectral"/>\n'
+            f'<!-- <img class="hidden dark:block" src="{DARK}" alt="Cubert Hyperspectral"/> -->\n',
+            f'<img src="{LIGHT}" alt="Cubert Hyperspectral"/>\n'
+            f'<!-- <img class="hidden dark:block" src="{DARK}" alt="Cubert Hyperspectral"/> -->\n',
+            id="commented-dark-banner-next-to-the-light-one",
+        ),
+        pytest.param(
+            f'<!--\n<img class="hidden dark:block" src="{DARK}" alt="Cubert Hyperspectral"/>\n-->\n',
+            f'<!--\n<img class="hidden dark:block" src="{DARK}" alt="Cubert Hyperspectral"/>\n-->\n',
+            id="commented-dark-banner-alone",
+        ),
+        pytest.param(
+            HF_PAIR + f'<!-- old banner: <img src="{LIGHT}" alt="Cubert Hyperspectral"/> -->\n',
+            MATERIAL_PAIR
+            + f'<!-- old banner: <img src="{LIGHT}" alt="Cubert Hyperspectral"/> -->\n',
+            id="pair-next-to-a-commented-banner",
+        ),
+        pytest.param(
             f'<img src="{LIGHT}" alt="Cubert Hyperspectral"/>\n\n[Dark banner]({DARK})\n',
             f'<img src="{LIGHT}" alt="Cubert Hyperspectral"/>\n\n[Dark banner]({DARK})\n',
             id="dark-banner-only-linked-in-prose",
