@@ -49,6 +49,18 @@ BADGES = (
             f'<img alt="Cubert Hyperspectral" src="{DARK}#only-dark" width="560"/>\n',
             id="other-attribute-order-and-class",
         ),
+        pytest.param(
+            f"<img class='dark:hidden' src='{LIGHT}' alt='Cubert Hyperspectral'/>\n"
+            f'<img class="hidden dark:block" src=\'{DARK}\' alt="Cubert Hyperspectral"/>\n',
+            f"<img src='{LIGHT}#only-light' alt='Cubert Hyperspectral'/>\n"
+            f"<img src='{DARK}#only-dark' alt=\"Cubert Hyperspectral\"/>\n",
+            id="single-and-mixed-quotes",
+        ),
+        pytest.param(
+            f'<img src="{LIGHT}" alt="Cubert Hyperspectral"/>\n\n[Dark banner]({DARK})\n',
+            f'<img src="{LIGHT}" alt="Cubert Hyperspectral"/>\n\n[Dark banner]({DARK})\n',
+            id="dark-banner-only-linked-in-prose",
+        ),
         pytest.param("# Dataset\n\nNo banner here.\n", "# Dataset\n\nNo banner here.\n", id="none"),
         pytest.param(
             f'<p align="center">\n  <img src="{LIGHT}" alt="Cubert Hyperspectral" width="560"/>\n</p>\n',

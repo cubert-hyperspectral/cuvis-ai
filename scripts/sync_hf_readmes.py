@@ -95,9 +95,8 @@ BANNER_URL = (
 )
 BANNER_DARK_URL = BANNER_URL.removesuffix(".png") + "_dark.png"
 IMG_TAG_RE = re.compile(r"<img\b[^>]*>", re.IGNORECASE)
-IMG_SRC_RE = re.compile(r'\bsrc="([^"]*)"')
-IMG_CLASS_RE = re.compile(r'\s+class="[^"]*"')
-UNPAIRED_DARK_BANNER_RE = re.compile(re.escape(BANNER_DARK_URL) + r"(?!#only-dark)")
+IMG_SRC_RE = re.compile(r"""\bsrc=(["'])(.*?)\1""")
+IMG_CLASS_RE = re.compile(r"""\s+class=(["']).*?\1""")
 
 
 class UnpairedBannerError(ValueError):
@@ -149,29 +148,32 @@ def _banner_to_material_images(text: str) -> str:
 
     On Hugging Face the pair is two ``<img>`` tags that HF's theme classes show one at a time.
     MkDocs knows none of those classes and would show both, so each banner gets Material's
-    fragment instead and loses its ``class``. Only the two cuvis.sdk branding URLs are touched,
-    and only when the card has both; a card with the light banner alone stays as it is.
+    fragment instead and loses its ``class``. Only ``<img>`` tags whose ``src`` is one of the
+    two cuvis.sdk branding URLs are touched, and only when the card shows both; a card that
+    shows the light banner alone stays as it is.
 
     Raises:
-        UnpairedBannerError: The dark banner is left without its fragment after the rewrite,
-            which would show both banners or a dark one on the light scheme.
+        UnpairedBannerError: The card shows the dark banner as an image but not the light one,
+            so the page would show the dark banner on the light scheme.
     """
-    sources = {src.group(1) for tag in IMG_TAG_RE.findall(text) if (src := IMG_SRC_RE.search(tag))}
-    if {BANNER_URL, BANNER_DARK_URL} <= sources:
-        fragments = {BANNER_URL: "#only-light", BANNER_DARK_URL: "#only-dark"}
-
-        def rewrite(match: re.Match[str]) -> str:
-            tag = match.group(0)
-            src = IMG_SRC_RE.search(tag)
-            if src is None or src.group(1) not in fragments:
-                return tag
-            tag = IMG_CLASS_RE.sub("", tag)
-            return tag.replace(src.group(0), f'src="{src.group(1)}{fragments[src.group(1)]}"')
-
-        text = IMG_TAG_RE.sub(rewrite, text)
-    if UNPAIRED_DARK_BANNER_RE.search(text):
+    sources = {src.group(2) for tag in IMG_TAG_RE.findall(text) if (src := IMG_SRC_RE.search(tag))}
+    if BANNER_DARK_URL not in sources:
+        return text
+    if BANNER_URL not in sources:
         raise UnpairedBannerError(f"dark banner without its light partner: {BANNER_DARK_URL}")
-    return text
+    fragments = {BANNER_URL: "#only-light", BANNER_DARK_URL: "#only-dark"}
+
+    def rewrite(match: re.Match[str]) -> str:
+        tag = match.group(0)
+        src = IMG_SRC_RE.search(tag)
+        if src is None or src.group(2) not in fragments:
+            return tag
+        quote, url = src.group(1), src.group(2)
+        return IMG_CLASS_RE.sub("", tag).replace(
+            src.group(0), f"src={quote}{url}{fragments[url]}{quote}"
+        )
+
+    return IMG_TAG_RE.sub(rewrite, text)
 
 
 def _header(hf_repo: str) -> str:
