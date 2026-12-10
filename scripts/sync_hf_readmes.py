@@ -157,8 +157,12 @@ def _banner_to_material_images(text: str) -> str:
     MkDocs knows none of those classes and would show both, so each banner gets Material's
     fragment instead and loses its ``class``. Only ``<img>`` tags whose ``src`` is one of the
     two ``cuvis.sdk`` branding URLs are touched, and only when the card shows both; a card that
-    shows the light banner alone stays as it is. Images inside HTML comments or Markdown code
-    examples are not shown, so they are neither counted nor changed.
+    shows the light banner alone stays as it is. Images inside HTML comments, fenced code blocks
+    (three backticks or tildes) and one-line single-backtick code spans are not shown, so they
+    are neither counted nor changed. The scan does not recognize longer fences, multi-line or
+    double-backtick code spans, indented code, or ``src=`` written inside another attribute's
+    value: an image there counts as shown, which can fail the card, or let through a card that
+    already shows only the dark banner on Hugging Face.
 
     Raises:
         UnpairedBannerError: The card shows the dark banner as an image but not the light one,
