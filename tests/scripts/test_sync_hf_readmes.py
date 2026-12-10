@@ -1,0 +1,100 @@
+"""Tests for scripts/sync_hf_readmes.py: the banner pair of a Hugging Face card becomes
+the pair of Material images that the docs site shows one at a time, by color scheme.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import sync_hf_readmes as sync  # noqa: E402
+
+pytestmark = pytest.mark.unit
+
+LIGHT = sync.BANNER_URL
+DARK = sync.BANNER_DARK_URL
+
+HF_PAIR = (
+    '<p align="center">\n'
+    f'  <img class="dark:hidden" src="{LIGHT}" alt="Cubert Hyperspectral" width="560"/>\n'
+    f'  <img class="hidden dark:block mx-auto" src="{DARK}" alt="Cubert Hyperspectral" width="560"/>\n'
+    "</p>\n"
+)
+MATERIAL_PAIR = (
+    '<p align="center">\n'
+    f'  <img src="{LIGHT}#only-light" alt="Cubert Hyperspectral" width="560"/>\n'
+    f'  <img src="{DARK}#only-dark" alt="Cubert Hyperspectral" width="560"/>\n'
+    "</p>\n"
+)
+BADGES = (
+    '<p align="center">\n'
+    '  <a href="https://docs.cuvis.ai"><img src="https://img.shields.io/badge/Docs-docs.cuvis.ai-0aa" alt="Docs"/></a>\n'
+    "</p>\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("card", "expected"),
+    [
+        pytest.param(HF_PAIR + "\n" + BADGES, MATERIAL_PAIR + "\n" + BADGES, id="hf-pair"),
+        pytest.param(
+            f'<img alt="Cubert Hyperspectral" src="{LIGHT}" width="560" class="dark:hidden"/>\n'
+            f'<img alt="Cubert Hyperspectral" src="{DARK}" width="560" class="hidden dark:inline"/>\n',
+            f'<img alt="Cubert Hyperspectral" src="{LIGHT}#only-light" width="560"/>\n'
+            f'<img alt="Cubert Hyperspectral" src="{DARK}#only-dark" width="560"/>\n',
+            id="other-attribute-order-and-class",
+        ),
+        pytest.param("# Dataset\n\nNo banner here.\n", "# Dataset\n\nNo banner here.\n", id="none"),
+        pytest.param(
+            f'<p align="center">\n  <img src="{LIGHT}" alt="Cubert Hyperspectral" width="560"/>\n</p>\n',
+            f'<p align="center">\n  <img src="{LIGHT}" alt="Cubert Hyperspectral" width="560"/>\n</p>\n',
+            id="old-light-only-banner",
+        ),
+        pytest.param(MATERIAL_PAIR, MATERIAL_PAIR, id="already-rewritten"),
+        pytest.param(
+            '<img class="dark:hidden" src="https://example.org/logo.png" alt="Logo"/>\n',
+            '<img class="dark:hidden" src="https://example.org/logo.png" alt="Logo"/>\n',
+            id="other-image-with-theme-classes",
+        ),
+    ],
+)
+def test_banner_pair_becomes_material_theme_images(card: str, expected: str) -> None:
+    assert sync._banner_to_material_images(card) == expected
+
+
+@pytest.fixture
+def sandbox(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Point the script at a temporary output folder and a one-card dataset list."""
+    monkeypatch.setattr(sync, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(sync, "OUTPUT_DIR", tmp_path / "datasets")
+    monkeypatch.setattr(sync, "DATASETS", (("Slug", "Repo"),))
+    return tmp_path / "datasets"
+
+
+@pytest.mark.usefixtures("sandbox")
+def test_sync_one_writes_the_header_and_the_rewritten_banner(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sync, "_fetch", lambda url: "---\nlicense: mit\n---\n\n" + HF_PAIR)
+
+    page = sync.sync_one("Slug", "Repo").read_text(encoding="utf-8")
+
+    assert page.startswith('!!! info "Mirrored from HuggingFace"\n')
+    assert MATERIAL_PAIR in page
+    assert "dark:" not in page
+
+
+def test_card_with_an_unpaired_dark_banner_fails_and_is_not_written(
+    sandbox: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    card = f'<img class="hidden dark:block" src="{DARK}" alt="Cubert Hyperspectral"/>\n'
+    monkeypatch.setattr(sync, "_fetch", lambda url: card)
+
+    assert sync.main() == 1
+    assert "Slug" in capsys.readouterr().err
+    assert not (sandbox / "Slug.md").exists()

@@ -14,7 +14,9 @@ The script fetches ``https://huggingface.co/datasets/<org>/<hf_repo>/raw/main/RE
 for each dataset, strips the HuggingFace YAML frontmatter (MkDocs
 would otherwise interpret it as page metadata), rewrites relative
 image links to absolute HF ``resolve/main`` URLs so they render outside
-the HF UI, inserts the blank line MkDocs needs before a list that follows
+the HF UI, turns the card's light and dark banner (shown one at a time by HF's
+theme classes) into Material's ``#only-light`` / ``#only-dark`` pair, and fails
+the card when the dark banner has no light partner, inserts the blank line MkDocs needs before a list that follows
 prose (``tests/docs`` enforces it for every page), prepends a small
 "Mirrored from HuggingFace" attribution admonition, and writes the result
 to ``docs/catalogs/datasets/<display_slug>.md``.
@@ -88,6 +90,19 @@ RELATIVE_LINK_RE = re.compile(
 LIST_ITEM_RE = re.compile(r"^[ \t]*(?:[-*+]|\d+\.)\s+")
 FENCE_LINE_RE = re.compile(r"^[ \t]*(```|~~~)")
 
+BANNER_URL = (
+    "https://raw.githubusercontent.com/cubert-hyperspectral/cuvis.sdk/main/branding/logo/banner.png"
+)
+BANNER_DARK_URL = BANNER_URL.removesuffix(".png") + "_dark.png"
+IMG_TAG_RE = re.compile(r"<img\b[^>]*>", re.IGNORECASE)
+IMG_SRC_RE = re.compile(r'\bsrc="([^"]*)"')
+IMG_CLASS_RE = re.compile(r'\s+class="[^"]*"')
+UNPAIRED_DARK_BANNER_RE = re.compile(re.escape(BANNER_DARK_URL) + r"(?!#only-dark)")
+
+
+class UnpairedBannerError(ValueError):
+    """A card shows the dark banner without the light one, so no theme pair can be built."""
+
 
 def _fetch(url: str) -> str:
     req = Request(url, headers={"User-Agent": "cuvis-ai-docs-sync/1.0"})
@@ -129,6 +144,36 @@ def _blank_line_before_lists(text: str) -> str:
     return "\n".join(out) + ("\n" if text.endswith("\n") else "")
 
 
+def _banner_to_material_images(text: str) -> str:
+    """Turn the card's light and dark banner into Material's ``#only-light`` / ``#only-dark`` pair.
+
+    On Hugging Face the pair is two ``<img>`` tags that HF's theme classes show one at a time.
+    MkDocs knows none of those classes and would show both, so each banner gets Material's
+    fragment instead and loses its ``class``. Only the two cuvis.sdk branding URLs are touched,
+    and only when the card has both; a card with the light banner alone stays as it is.
+
+    Raises:
+        UnpairedBannerError: The dark banner is left without its fragment after the rewrite,
+            which would show both banners or a dark one on the light scheme.
+    """
+    sources = {src.group(1) for tag in IMG_TAG_RE.findall(text) if (src := IMG_SRC_RE.search(tag))}
+    if {BANNER_URL, BANNER_DARK_URL} <= sources:
+        fragments = {BANNER_URL: "#only-light", BANNER_DARK_URL: "#only-dark"}
+
+        def rewrite(match: re.Match[str]) -> str:
+            tag = match.group(0)
+            src = IMG_SRC_RE.search(tag)
+            if src is None or src.group(1) not in fragments:
+                return tag
+            tag = IMG_CLASS_RE.sub("", tag)
+            return tag.replace(src.group(0), f'src="{src.group(1)}{fragments[src.group(1)]}"')
+
+        text = IMG_TAG_RE.sub(rewrite, text)
+    if UNPAIRED_DARK_BANNER_RE.search(text):
+        raise UnpairedBannerError(f"dark banner without its light partner: {BANNER_DARK_URL}")
+    return text
+
+
 def _header(hf_repo: str) -> str:
     page = HF_PAGE_URL.format(org=ORG, name=hf_repo)
     return (
@@ -154,6 +199,7 @@ def sync_one(display_slug: str, hf_repo: str) -> Path:
     body = _fetch(url)
     body = _strip_frontmatter(body)
     body = _absolutise_assets(body, hf_repo)
+    body = _banner_to_material_images(body)
     body = _blank_line_before_lists(body)
     if not body.strip():
         body = _empty_body_fallback(hf_repo)
@@ -172,7 +218,7 @@ def main() -> int:
     for display_slug, hf_repo in DATASETS:
         try:
             sync_one(display_slug, hf_repo)
-        except (HTTPError, URLError) as exc:
+        except (HTTPError, URLError, UnpairedBannerError) as exc:
             print(f"  FAILED {display_slug} ({hf_repo}): {exc}", file=sys.stderr)
             failures.append((display_slug, str(exc)))
     if failures:
