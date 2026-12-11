@@ -12,7 +12,7 @@ from cuvis_ai_schemas.pipeline import PortSpec
 from loguru import logger
 from torch import Tensor
 
-from cuvis_ai.node._checks import require_eps
+from cuvis_ai.node._checks import require_eps, require_finite, require_int
 from cuvis_ai_core.node import Node
 
 # The reductions a torch loss takes. torch checks the name only when the loss is computed,
@@ -1223,13 +1223,9 @@ class OHEMCrossEntropyLoss(LossNode):
         **kwargs,
     ) -> None:
         self.weight = float(weight)
-        self.ratio = float(ratio)
-        self.min_kept = int(min_kept)
+        self.ratio = require_finite("ratio", ratio)
+        self.min_kept = require_int("min_kept", min_kept, 0)
         self.ignore_index = int(ignore_index)
-        if not self.ratio >= 0.0:
-            raise ValueError(f"OHEMCrossEntropyLoss: ratio must be >= 0, got {ratio}")
-        if self.min_kept < 0:
-            raise ValueError(f"OHEMCrossEntropyLoss: min_kept must be >= 0, got {min_kept}")
         super().__init__(
             weight=self.weight,
             ratio=self.ratio,

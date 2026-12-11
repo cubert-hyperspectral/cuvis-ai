@@ -606,9 +606,16 @@ class TestOHEMCrossEntropyLoss:
 
     @pytest.mark.parametrize(
         ("kwargs", "match"),
-        [({"ratio": -1.0}, "ratio must be >= 0"), ({"min_kept": -1}, "min_kept must be >= 0")],
+        [
+            ({"ratio": -1.0}, "ratio must be a finite number"),
+            ({"ratio": float("inf")}, "ratio must be a finite number"),
+            ({"ratio": True}, "ratio must be a finite number"),
+            ({"min_kept": -1}, "min_kept must be an integer"),
+            ({"min_kept": 2.7}, "min_kept must be an integer"),
+            ({"min_kept": True}, "min_kept must be an integer"),
+        ],
     )
-    def test_negative_ratio_or_min_kept_raise(self, kwargs, match):
+    def test_invalid_ratio_or_min_kept_raise(self, kwargs, match):
         with pytest.raises(ValueError, match=match):
             OHEMCrossEntropyLoss(**kwargs)
 

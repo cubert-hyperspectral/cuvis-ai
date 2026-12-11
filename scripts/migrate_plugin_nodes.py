@@ -9,7 +9,8 @@ its fitted ``.pt`` so that every such node runs on the built-in class, with the 
   (the fusion, mask, objectness, spatial, gate and tiling nodes, ``FixedPCAProjection``,
   and unet's ``OHEMCrossEntropyLoss``, ``SegMetrics`` and ``SegmentationAnomalyScore``).
   ``SegmentationAnomalyScore`` can average one pixel fewer than the unet node at a
-  ``top_frac`` other than the default 0.001.
+  ``top_frac`` other than the default 0.001, and the built-in ``SegMetrics`` and
+  ``OHEMCrossEntropyLoss`` refuse a single-logit head, where the unet nodes logged zeros.
 - ``ScoreRangeNormalizer`` (patchcore) becomes ``PercentileNormalizer`` in ``statistical``
   mode with the pooled fit: ``low`` / ``high`` (percent) become ``quantile_low`` /
   ``quantile_high`` (fractions), ``floor`` becomes ``clamp: floor`` (or ``none``), the input

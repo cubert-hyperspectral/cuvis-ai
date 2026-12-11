@@ -13,10 +13,10 @@ computes the same objects once at the end of its pass. The logged value is then 
 over the whole pass. Every other name is logged per batch: Lightning averages the batch values
 weighted by the batch size, ``evaluate_split`` takes their plain mean. Every metric of this node
 is pooled, so its logged values do not depend on the batch size. They equal ``compute()`` read
-after an ``evaluate_split`` pass, or a ``Predictor`` pass with ``stage=ExecutionStage.TEST`` (or
-``VAL``): at its default inference stage the node does not run. After ``GradientTrainer.validate`` or ``test``
-``compute()`` reads NaN, and after a fit it holds the post-fit evaluation of the last split (see
-its docstring).
+after an ``evaluate_split`` pass, or a ``Predictor`` pass with ``stage=ExecutionStage.TEST``
+(or ``VAL``): at its default inference stage the node does not run. After
+``GradientTrainer.validate`` or ``test`` ``compute()`` reads NaN, and after a fit it holds the
+post-fit evaluation of the last split (see its docstring).
 
 Only the trainer's logger gets these pooled values. The ``metrics`` port carries each batch's
 own values, so a node wired to the port, such as a ``TensorBoardMonitorNode``, writes per-batch
