@@ -269,6 +269,16 @@ def test_without_a_context_calls_pool_until_reset() -> None:
     assert node.compute()["fg_iou"] == pytest.approx(1 / 3)
 
 
+def test_without_a_context_the_confusion_matrix_pools_until_reset() -> None:
+    node = SegMetrics(name="SegMetrics", num_classes=5, class_names=NAMES)
+    node.forward(*_batch("A", "D"))
+    once = node.confusion_matrix()
+    node.forward(*_batch("A", "D"))
+    assert torch.equal(node.confusion_matrix(), 2 * once)
+    node.reset()
+    assert node.confusion_matrix().sum() == 0
+
+
 def test_compute_nan_without_object_frames() -> None:
     node = SegMetrics(name="SegMetrics")
     targets = torch.zeros(1, H, W, dtype=torch.int32)

@@ -538,8 +538,9 @@ class SegMetrics(Node):
         Counts every frame by default; ``object_frames_only=True`` keeps the object frames, the
         counts behind ``iou_<name>`` and ``miou_objects``. Returns an int64 CPU tensor, all zeros
         before the first batch. The counts survive ``GradientTrainer.validate`` and ``test``
-        (the trainer does not log them, so Lightning does not reset them) and reset with the
-        next pass. Needs ``num_classes``.
+        (the trainer does not log them, so Lightning does not reset them) and reset when the
+        next pass sends its first batch. A pass without batches, such as an empty split, keeps
+        the counts of the pass before; ``reset()`` clears them. Needs ``num_classes``.
         """
         cm = self.class_metrics
         if cm is None:

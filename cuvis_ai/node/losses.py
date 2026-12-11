@@ -1173,11 +1173,12 @@ class OHEMCrossEntropyLoss(LossNode):
     """Cross-entropy with online hard-example mining (OHEM) on the background.
 
     Keeps every foreground pixel (class index ``> 0``) plus the hardest background pixels, the
-    top ``k = clamp(ratio * n_fg, min_kept, n_bg)`` by per-pixel loss, and averages the
-    cross-entropy over that kept set only. The model then has to learn the background pixels it
-    still fires on, instead of letting the large majority of easy background pixels average the
-    signal away. A batch without foreground still mines the hardest ``min_kept`` background
-    pixels; when nothing can be kept, the loss falls back to the plain per-pixel mean.
+    top ``k = min(max(ratio * max(n_fg, 1), min_kept), n_bg)`` by per-pixel loss, rounded
+    down, and averages the cross-entropy over that kept set only. The model then has to learn
+    the background pixels it still fires on, instead of letting the large majority of easy
+    background pixels average the signal away. A batch without foreground still mines the
+    hardest ``max(ratio, min_kept)`` background pixels. When nothing can be kept, the loss is
+    the mean over the pixels that are not void, and 0 when every pixel is void.
 
     On two-class logits every target id above 1 folds into 1, so a COCO category-id mask trains
     as background against any object. Not exportable: the kept set depends on the targets, so
@@ -1272,7 +1273,12 @@ class OHEMCrossEntropyLoss(LossNode):
         # whole background instead of failing in int().
         k = int(min(max(self.ratio * max(fg_losses.numel(), 1), self.min_kept), bg_losses.numel()))
         kept = torch.cat([fg_losses, torch.topk(bg_losses, k).values])
-        loss = kept.mean() if kept.numel() else per_pixel.mean()
+        if kept.numel():
+            loss = kept.mean()
+        elif bool(valid.any()):
+            loss = per_pixel[valid].mean()
+        else:  # every pixel is void: their losses are 0, so the sum is a zero with a graph
+            loss = per_pixel.sum()
         return {"loss": self.weight * loss}
 
 

@@ -1,5 +1,7 @@
 """Tests for loss leaf nodes."""
 
+import math
+
 import pytest
 import torch
 import torch.nn.functional as F
@@ -701,6 +703,45 @@ class TestOHEMCrossEntropyLoss:
         per_pixel = _per_pixel_ce(logits, targets, ignore_index=255)
         assert torch.allclose(loss["loss"], per_pixel[targets == 0].mean())
         assert loss["loss"] > per_pixel.mean()  # the diluted value would be smaller
+
+    def test_fallback_averages_only_the_valid_pixels(self):
+        """Nothing kept (no foreground, ratio and min_kept 0): void padding leaves the loss as is."""
+        node = OHEMCrossEntropyLoss(ratio=0.0, min_kept=0, ignore_index=255)
+        logits = torch.zeros(1, 1, 4, 2)
+        alone = node.forward(logits[:, :, :1], torch.zeros(1, 1, 1, dtype=torch.int64))["loss"]
+        padded = node.forward(logits, torch.tensor([[[0, 255, 255, 255]]]))["loss"]
+        assert torch.allclose(alone, torch.tensor(math.log(2.0)))
+        assert torch.allclose(padded, alone)
+
+    def test_all_void_batch_gives_a_zero_that_keeps_the_graph(self):
+        """Every pixel void: the loss is 0 and backward still runs, with zero gradients."""
+        logits = torch.randn(1, 2, 2, 3, requires_grad=True)
+        targets = torch.full((1, 2, 2), 255, dtype=torch.int64)
+        loss = OHEMCrossEntropyLoss(ignore_index=255).forward(logits, targets)["loss"]
+        assert loss.item() == 0.0
+        loss.backward()
+        assert logits.grad is not None and logits.grad.abs().sum() == 0
+
+    def test_no_foreground_keeps_the_larger_of_ratio_and_min_kept(self):
+        """Without foreground k counts one foreground pixel: ratio 3 over min_kept 1 keeps 3."""
+        torch.manual_seed(0)
+        logits = torch.randn(1, 4, 4, 2)
+        targets = torch.zeros(1, 4, 4, dtype=torch.int64)
+        loss = OHEMCrossEntropyLoss(ratio=3.0, min_kept=1).forward(logits, targets)["loss"]
+        expected = torch.topk(_per_pixel_ce(logits, targets).flatten(), 3).values.mean()
+        assert torch.allclose(loss, expected)
+
+    @pytest.mark.parametrize("ignore_index", [0, 1])
+    def test_ignore_index_0_or_1_removes_a_class_on_two_class_logits(self, ignore_index):
+        """0 makes every background pixel void; 1 folds every object id into the void label."""
+        torch.manual_seed(0)
+        logits = torch.randn(1, 4, 4, 2)
+        targets = torch.randint(0, 3, (1, 4, 4))  # ids 0, 1 and 2
+        node = OHEMCrossEntropyLoss(ratio=1e9, min_kept=0, ignore_index=ignore_index)
+        kept = targets != 0 if ignore_index == 0 else targets == 0
+        labels = (targets > 0).long()  # the fold: every object id trains as class 1
+        expected = _per_pixel_ce(logits, labels)[kept].mean()
+        assert torch.allclose(node.forward(logits, targets)["loss"], expected)
 
     def test_two_class_logits_fold_category_ids_like_a_binary_mask(self):
         """COCO category ids 0 to 7 train a two-class net as background against any object."""

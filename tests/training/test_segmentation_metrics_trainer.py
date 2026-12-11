@@ -336,3 +336,63 @@ def test_confusion_matrix_survives_the_trainer_reset(tmp_path) -> None:
             direct.confusion_matrix(object_frames_only=object_frames_only),
         )
     assert seg.confusion_matrix(object_frames_only=True).sum() == 32  # frames A and D
+
+
+def test_gradient_trainer_validate_logs_the_pooled_values(tmp_path) -> None:
+    """``validate`` pools like ``test``: Lightning resets what it logged, the counts stay."""
+    from cuvis_ai_schemas.training import TrainingConfig
+    from pytorch_lightning import LightningDataModule
+    from torch.utils.data import DataLoader
+
+    from cuvis_ai_core.training.trainers import GradientTrainer
+
+    pipe, seg, batches = _metric_pipeline()
+
+    class _ValBatches(LightningDataModule):
+        def val_dataloader(self) -> DataLoader:
+            return DataLoader(batches, batch_size=None)
+
+    trainer = GradientTrainer(
+        pipeline=pipe,
+        datamodule=_ValBatches(),
+        loss_nodes=[],
+        metric_nodes=[seg],
+        training_config=TrainingConfig(
+            accelerator="cpu", devices=1, default_root_dir=str(tmp_path), enable_progress_bar=False
+        ),
+    )
+    (logged,) = trainer.validate()
+
+    assert _seg_values(logged, seg.POOLED_METRIC_NAMES) == _approx(POOLED)
+    assert all(math.isnan(value) for value in seg.compute().values())
+    assert seg.confusion_matrix().sum() == 80  # the five frames of the pass
+
+
+def test_predictor_pass_at_the_test_stage_leaves_the_pooled_values() -> None:
+    """A ``Predictor`` pass at ``TEST`` counts batches from 0, so ``compute()`` reads the pass."""
+    from pytorch_lightning import LightningDataModule
+    from torch.utils.data import DataLoader
+
+    from cuvis_ai_core.training.predictor import Predictor
+
+    pipe, seg, batches = _metric_pipeline()
+
+    class _PredictBatches(LightningDataModule):
+        def predict_dataloader(self) -> DataLoader:
+            return DataLoader(batches, batch_size=None)
+
+    Predictor(pipeline=pipe, datamodule=_PredictBatches()).predict(stage=ExecutionStage.TEST)
+
+    assert seg.compute() == _approx(POOLED)
+    assert seg.confusion_matrix().sum() == 80
+
+
+def test_a_second_evaluate_split_pass_replaces_the_confusion_matrix() -> None:
+    from cuvis_ai_core.training.evaluation import evaluate_split
+
+    pipe, seg, batches = _metric_pipeline()
+    for _ in range(2):
+        evaluate_split(pipe, batches, stage=ExecutionStage.TEST, metric_nodes=[seg])
+        assert seg.confusion_matrix().sum() == 80  # the five frames once, not added up
+    seg.reset()
+    assert seg.confusion_matrix().sum() == 0
