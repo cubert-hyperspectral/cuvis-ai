@@ -311,11 +311,12 @@ class SegmentationAnomalyScore(Node):
     }
 
     def __init__(self, top_frac: float = 0.001, **kwargs: Any) -> None:
+        message = f"SegmentationAnomalyScore: top_frac must be in (0, 1], got {top_frac!r}."
+        if isinstance(top_frac, bool):  # float(True) is 1.0, which the range check accepts
+            raise ValueError(message)
         self.top_frac = float(top_frac)
         if not 0.0 < self.top_frac <= 1.0:
-            raise ValueError(
-                f"SegmentationAnomalyScore: top_frac must be in (0, 1], got {self.top_frac}."
-            )
+            raise ValueError(message)
         super().__init__(top_frac=self.top_frac, **kwargs)
 
     @torch.no_grad()

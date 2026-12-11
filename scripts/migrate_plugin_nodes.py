@@ -87,14 +87,18 @@ RENAMED: dict[str, str] = {
         "cuvis_ai.node.conversion.SegmentationAnomalyScore"
     ),
 }
-#: Plugin classes in ``RENAMED`` whose built-in refuses an input the plugin class accepted.
-RENAMED_NOTES = dict.fromkeys(
-    (
-        "cuvis_ai_unet.node.losses.OHEMCrossEntropyLoss",
-        "cuvis_ai_unet.node.seg_metrics.SegMetrics",
-    ),
-    "the built-in refuses a single-logit head [B, H, W, 1], where the unet node logged zeros",
+#: Plugin classes in ``RENAMED`` whose built-in differs from the plugin class on some input.
+_SINGLE_LOGIT_NOTE = (
+    "the built-in refuses a single-logit head [B, H, W, 1], where the unet node logged zeros"
 )
+RENAMED_NOTES = {
+    "cuvis_ai_unet.node.losses.OHEMCrossEntropyLoss": _SINGLE_LOGIT_NOTE,
+    "cuvis_ai_unet.node.seg_metrics.SegMetrics": _SINGLE_LOGIT_NOTE,
+    "cuvis_ai_unet.node.scoring.SegmentationAnomalyScore": (
+        "at a top_frac other than 0.001 the built-in can average one pixel fewer than the "
+        "unet node; recheck frame thresholds"
+    ),
+}
 #: Plugin classes in ``RENAMED`` whose plugin still ships them at the pinned manifest tag.
 STILL_SHIPPED = frozenset(
     {

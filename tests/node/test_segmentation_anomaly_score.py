@@ -101,8 +101,9 @@ def test_the_deployed_frame_size_keeps_400_pixels() -> None:
     assert out["anomaly_score"].item() == pytest.approx(399 / 400, abs=1e-6)
 
 
-@pytest.mark.parametrize("top_frac", [0.0, -0.1, 1.5, float("nan")])
+@pytest.mark.parametrize("top_frac", [0.0, -0.1, 1.5, float("nan"), True])
 def test_top_frac_outside_the_open_unit_interval_raises(top_frac: float) -> None:
+    """A boolean is refused too: ``true`` in a YAML would read as 1.0."""
     with pytest.raises(ValueError, match="top_frac must be in"):
         SegmentationAnomalyScore(top_frac=top_frac)
 

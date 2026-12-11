@@ -165,6 +165,9 @@ def test_unet_segmentation_nodes_become_the_builtins(plugin_class):
     # The built-in metric and loss refuse a single-logit head, which the unet nodes accepted.
     refuses_single_logit = not plugin_class.endswith("Score")
     assert any("single-logit" in n for n in report.notes) is refuses_single_logit
+    # The built-in score can average one pixel fewer at a top_frac other than 0.001.
+    is_score = plugin_class.endswith("Score")
+    assert any("recheck frame thresholds" in n for n in report.notes) is is_score
 
 
 def test_score_range_becomes_the_pooled_statistical_normalizer():

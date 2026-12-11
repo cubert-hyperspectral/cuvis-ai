@@ -139,7 +139,9 @@ class SegMetrics(Node):
         Number of classes K including background 0 (the torchmetrics name). ``None`` reports
         the foreground metrics and the false-alarm rates only. When set, ``logits`` must have K
         channels and every target id must lie in 0 to K-1, or ``forward`` raises
-        ``ValueError`` (default: None)
+        ``ValueError``. A two-class head trained on a mask of category ids
+        (``OHEMCrossEntropyLoss`` folds the ids above 1 into 1) keeps ``None``: with 2 the ids
+        above 1 raise, with ``None`` every id ``>= 1`` counts as foreground (default: None)
     class_names : list of str or None, optional
         One name per class id, background first (K names), used in the metric names
         ``iou_<name>``. A list or a tuple: a set or a dict has no order and raises. Needs
