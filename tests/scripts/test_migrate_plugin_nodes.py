@@ -153,7 +153,8 @@ def test_unet_segmentation_nodes_become_the_builtins(plugin_class):
         "nodes": [{"name": "n", "class_name": plugin_class, "hparams": dict(hparams)}],
         "connections": [],
     }
-    new_doc, _ = migrate_doc(doc, {}, Report(yaml_path=Path("p.yaml")))
+    report = Report(yaml_path=Path("p.yaml"))
+    new_doc, _ = migrate_doc(doc, {}, report)
     (node,) = new_doc["nodes"]
     builtin = node["class_name"]
     assert builtin.startswith("cuvis_ai.node.")
@@ -161,6 +162,9 @@ def test_unet_segmentation_nodes_become_the_builtins(plugin_class):
     assert node["hparams"] == hparams
     module, name = builtin.rsplit(".", 1)
     assert hasattr(importlib.import_module(module), name)
+    # The built-in metric and loss refuse a single-logit head, which the unet nodes accepted.
+    refuses_single_logit = not plugin_class.endswith("Score")
+    assert any("single-logit" in n for n in report.notes) is refuses_single_logit
 
 
 def test_score_range_becomes_the_pooled_statistical_normalizer():

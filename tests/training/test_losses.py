@@ -635,6 +635,15 @@ class TestOHEMCrossEntropyLoss:
         plain = F.cross_entropy(logits.permute(0, 3, 1, 2), targets)
         assert torch.allclose(ohem.forward(logits, targets)["loss"], plain, atol=1e-6)
 
+    def test_ratio_too_large_for_a_float_product_keeps_every_pixel(self):
+        """ratio times the foreground count overflows to inf; k is still the whole background."""
+        torch.manual_seed(0)
+        logits = torch.randn(2, 12, 10, 4)
+        targets = torch.randint(0, 4, (2, 12, 10))
+        ohem = OHEMCrossEntropyLoss(ratio=1e308, min_kept=0)
+        plain = F.cross_entropy(logits.permute(0, 3, 1, 2), targets)
+        assert torch.allclose(ohem.forward(logits, targets)["loss"], plain, atol=1e-6)
+
     def test_drops_the_easy_background(self):
         """Four confidently wrong background pixels among easy ones: OHEM exceeds the mean."""
         logits = torch.zeros(1, 8, 8, 2)

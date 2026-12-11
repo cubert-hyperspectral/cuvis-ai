@@ -334,8 +334,9 @@ class SegMetrics(Node):
 
         Returns the batch's own values on the ``metrics`` port (which names a batch reports is
         in the class docstring) and updates the state that ``compute()``, ``pooled_metrics()``
-        and ``confusion_matrix()`` read. The state resets at ``batch_idx == 0``, so every val or
-        test pass starts fresh. A batch without pixels (no frames, or frames of size 0) adds
+        and ``confusion_matrix()`` read. The state resets when the context says
+        ``batch_idx == 0``, so every val or test pass starts fresh; calls without a context pool
+        until ``reset()``. A batch without pixels (no frames, or frames of size 0) adds
         nothing and reports no values.
 
         Parameters
@@ -345,7 +346,8 @@ class SegMetrics(Node):
         targets : Tensor
             Integer class targets [B, H, W]
         context : Context or None, optional
-            Execution context; its ``stage``, ``epoch`` and ``batch_idx`` label the metrics
+            Execution context; its ``stage``, ``epoch`` and ``batch_idx`` label the metrics, and
+            batch 0 starts a new pass. Without a context the calls pool until ``reset()``
 
         Returns
         -------
@@ -368,7 +370,7 @@ class SegMetrics(Node):
                 "binary head, use SegmentationAnomalyScore and the anomaly metrics."
             )
         batch_idx = getattr(context, "batch_idx", 0)
-        if batch_idx == 0:
+        if context is not None and batch_idx == 0:
             self.reset()
         if targets.numel() == 0:
             return {"metrics": []}

@@ -1197,7 +1197,8 @@ class OHEMCrossEntropyLoss(LossNode):
         Target value of void pixels, which stay out of the loss, out of the foreground and
         background split and out of the kept set (default: -100, PyTorch's default). Set it to
         the void label, such as 255: on two-class logits any other id above 1 trains as
-        foreground.
+        foreground. On two-class logits 0 or 1 removes a class: with 0 every background pixel
+        is void, with 1 every object id folds into the void label.
 
     Examples
     --------
@@ -1267,7 +1268,9 @@ class OHEMCrossEntropyLoss(LossNode):
         fg = (targets_bhw > 0) & valid
         fg_losses = per_pixel[fg]
         bg_losses = per_pixel[(~fg) & valid]
-        k = min(max(int(self.ratio * max(fg_losses.numel(), 1)), self.min_kept), bg_losses.numel())
+        # Clamped as a float, so a large finite ratio whose product overflows to inf keeps the
+        # whole background instead of failing in int().
+        k = int(min(max(self.ratio * max(fg_losses.numel(), 1), self.min_kept), bg_losses.numel()))
         kept = torch.cat([fg_losses, torch.topk(bg_losses, k).values])
         loss = kept.mean() if kept.numel() else per_pixel.mean()
         return {"loss": self.weight * loss}

@@ -254,6 +254,21 @@ def test_compute_aggregates_pass_and_resets_at_batch_zero() -> None:
     assert agg["fg_dice"] == pytest.approx(0.5)
 
 
+def test_without_a_context_calls_pool_until_reset() -> None:
+    # A direct caller (a notebook, a script) pools its calls the way the trainer pools a pass,
+    # and starts a new pass with reset().
+    node = SegMetrics(name="SegMetrics")
+    targets = _mask_with_block(slice(2, 4), slice(2, 4))
+    perfect = _logits_from_mask(targets)
+    shifted = _logits_from_mask(_mask_with_block(slice(2, 4), slice(3, 5)))
+    node.forward(perfect, targets)
+    node.forward(shifted, targets)
+    assert node.compute()["fg_iou"] == pytest.approx((1.0 + 1 / 3) / 2)
+    node.reset()
+    node.forward(shifted, targets)
+    assert node.compute()["fg_iou"] == pytest.approx(1 / 3)
+
+
 def test_compute_nan_without_object_frames() -> None:
     node = SegMetrics(name="SegMetrics")
     targets = torch.zeros(1, H, W, dtype=torch.int32)

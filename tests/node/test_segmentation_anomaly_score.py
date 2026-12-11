@@ -107,8 +107,12 @@ def test_top_frac_outside_the_open_unit_interval_raises(top_frac: float) -> None
         SegmentationAnomalyScore(top_frac=top_frac)
 
 
-def test_export_reproduces_forward() -> None:
-    """torch.export traces forward at fixed shapes and reproduces it on a second example."""
+@pytest.mark.parametrize("k", [1, 3])
+def test_export_reproduces_forward(k: int) -> None:
+    """torch.export traces forward at fixed shapes and reproduces it on a second example.
+
+    K=1 takes the sigmoid branch, K>=2 the softmax branch.
+    """
 
     class _Probe(torch.nn.Module):
         def __init__(self, node: SegmentationAnomalyScore) -> None:
@@ -121,7 +125,7 @@ def test_export_reproduces_forward() -> None:
 
     probe = _Probe(SegmentationAnomalyScore(top_frac=0.05)).eval()
     torch.manual_seed(0)
-    first, second = torch.randn(B, H, W, 3), torch.randn(B, H, W, 3)
+    first, second = torch.randn(B, H, W, k), torch.randn(B, H, W, k)
     program = torch.export.export(probe, (first,))
     for got, want in zip(program.module()(second), probe(second), strict=True):
         assert torch.allclose(got, want, atol=1e-6)

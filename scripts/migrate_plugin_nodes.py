@@ -87,6 +87,14 @@ RENAMED: dict[str, str] = {
         "cuvis_ai.node.conversion.SegmentationAnomalyScore"
     ),
 }
+#: Plugin classes in ``RENAMED`` whose built-in refuses an input the plugin class accepted.
+RENAMED_NOTES = dict.fromkeys(
+    (
+        "cuvis_ai_unet.node.losses.OHEMCrossEntropyLoss",
+        "cuvis_ai_unet.node.seg_metrics.SegMetrics",
+    ),
+    "the built-in refuses a single-logit head [B, H, W, 1], where the unet node logged zeros",
+)
 #: Plugin classes in ``RENAMED`` whose plugin still ships them at the pinned manifest tag.
 STILL_SHIPPED = frozenset(
     {
@@ -232,6 +240,8 @@ def migrate_doc(
         if cls in RENAMED:
             node["class_name"] = RENAMED[cls]
             report.renamed[name] = f"{cls.rsplit('.', 1)[1]} -> {RENAMED[cls]}"
+            if cls in RENAMED_NOTES:
+                report.notes.append(f"{name}: {RENAMED_NOTES[cls]}")
         elif cls == SCORE_RANGE:
             node["class_name"] = PERCENTILE
             node["hparams"] = _score_range_hparams(hp)
