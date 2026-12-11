@@ -512,6 +512,56 @@ def test_empty_batch_adds_nothing() -> None:
     assert out == {"metrics": []} and node.pooled_metrics() == {}
 
 
+def test_without_a_context_an_empty_batch_adds_nothing() -> None:
+    node = SegMetrics(name="SegMetrics", num_classes=5, class_names=NAMES)
+    node.forward(*_batch("A", "B"))
+    before = node.compute()
+    logits, targets = _batch("A")
+
+    assert node.forward(logits[:0], targets[:0]) == {"metrics": []}
+    assert node.compute() == _approx(before)
+    assert node.confusion_matrix().sum() == 32
+
+
+def test_class_counts_go_to_torchmetrics_in_bounded_chunks(monkeypatch) -> None:
+    """In deterministic mode and on MPS torchmetrics counts class pairs with a [pixels, K * K]
+    table. The node feeds the class-wise counts in chunks, and every value stays the same."""
+    from torchmetrics.classification import MulticlassConfusionMatrix
+
+    import cuvis_ai.node.segmentation_metrics as module
+
+    frames = ("A", "B", "C", "D")
+    unchunked = SegMetrics(name="SegMetrics", num_classes=5, class_names=NAMES)
+    expected = _by_name(unchunked.forward(*_batch(*frames), context=_ctx()))
+
+    monkeypatch.setattr(module, "_MAX_PAIR_TABLE", 3 * 5 * 5, raising=False)  # 3 pixels at K = 5
+    sizes: list[int] = []
+    update = MulticlassConfusionMatrix.update
+
+    def _spy(self, preds, target) -> None:
+        sizes.append(preds.numel())
+        update(self, preds, target)
+
+    # torchmetrics wraps update when a metric is built, so the spy goes in before the node.
+    monkeypatch.setattr(MulticlassConfusionMatrix, "update", _spy)
+    node = SegMetrics(name="SegMetrics", num_classes=5, class_names=NAMES)
+    deterministic = torch.are_deterministic_algorithms_enabled()
+    torch.use_deterministic_algorithms(True)
+    try:
+        batch = _by_name(node.forward(*_batch(*frames), context=_ctx()))
+    finally:
+        torch.use_deterministic_algorithms(deterministic)
+
+    assert sizes and max(sizes) <= 3
+    assert batch == pytest.approx(expected)
+    assert node.compute() == _approx(unchunked.compute())
+    for object_frames_only in (False, True):
+        assert torch.equal(
+            node.confusion_matrix(object_frames_only=object_frames_only),
+            unchunked.confusion_matrix(object_frames_only=object_frames_only),
+        )
+
+
 def test_more_than_one_process_raises(monkeypatch) -> None:
     """In a run with more than one process the node stops before it counts anything."""
     import torch.distributed as dist

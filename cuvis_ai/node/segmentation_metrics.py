@@ -37,7 +37,7 @@ so a process whose frames gave ``fg_dice`` no data has to give it an update with
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from typing import Any, cast
 
 import torch
@@ -64,6 +64,32 @@ _FOREGROUND_NAMES = ("fg_iou", "fg_dice", "pixel_acc")
 _FALSE_ALARM_NAMES = ("false_alarm_frame_rate", "false_alarm_pixel_rate")
 # The values of torchmetrics.segmentation.DiceScore's aggregation_level.
 _AGGREGATION_LEVELS = ("samplewise", "global")
+# In deterministic mode and on Apple MPS torchmetrics counts class pairs with a [pixels, K * K]
+# comparison table instead of torch.bincount. The class-wise counts go to torchmetrics in chunks
+# of at most this many table entries: about 150 MB with the table's comparison mask, at any K.
+_MAX_PAIR_TABLE = 2**24
+
+
+def _pixel_chunks(
+    preds: Tensor, targets: Tensor, num_classes: int
+) -> Iterator[tuple[Tensor, Tensor]]:
+    """The pixels of ``preds`` and ``targets``, flattened, in chunks of at most
+    ``_MAX_PAIR_TABLE // num_classes**2`` pixels."""
+    preds, targets = preds.reshape(-1), targets.reshape(-1)
+    step = max(1, _MAX_PAIR_TABLE // num_classes**2)
+    for start in range(0, preds.numel(), step):
+        yield preds[start : start + step], targets[start : start + step]
+
+
+def _object_class_miou(counts: Tensor) -> Tensor:
+    """Mean IoU of the object classes 1 to K-1 from K x K pixel counts, NaN classes left out.
+
+    Rows are target classes, columns predicted classes. A class whose union is empty has IoU
+    NaN, as torchmetrics reports it with ``zero_division=float("nan")``.
+    """
+    tp = counts.diag().float()
+    union = counts.sum(dim=0).float() + counts.sum(dim=1).float() - tp
+    return (tp / union)[1:].nanmean()
 
 
 class _FalsePositiveRate(BinaryStatScores):
@@ -101,7 +127,7 @@ class _ObjectClassMeanIoU(MulticlassJaccardIndex):
 
     def compute(self) -> Tensor:
         """Mean of the per-class IoU of classes 1 to K-1, NaN classes left out."""
-        return super().compute()[1:].nanmean()
+        return _object_class_miou(self.confmat)
 
 
 class _ClassMetrics(nn.Module):
@@ -141,7 +167,10 @@ class SegMetrics(Node):
         channels and every target id must lie in 0 to K-1, or ``forward`` raises
         ``ValueError``. A two-class head trained on a mask of category ids
         (``OHEMCrossEntropyLoss`` folds the ids above 1 into 1) keeps ``None``: with 2 the ids
-        above 1 raise, with ``None`` every id ``>= 1`` counts as foreground (default: None)
+        above 1 raise, with ``None`` every id ``>= 1`` counts as foreground. There is no void
+        label: an id such as 255, OHEM's ``ignore_index``, counts as foreground with ``None``
+        and raises with K set, so keep void pixels out of the targets this node sees
+        (default: None)
     class_names : list of str or None, optional
         One name per class id, background first (K names), used in the metric names
         ``iou_<name>``. A list or a tuple: a set or a dict has no order and raises. Needs
@@ -197,9 +226,10 @@ class SegMetrics(Node):
     batch reports NaN.
 
     With ``torch.use_deterministic_algorithms(True)``, and on Apple MPS in any mode, torchmetrics
-    counts the class-wise pixels with a comparison table of pixels times K * K entries instead of
-    ``torch.bincount``, which takes gigabytes on megapixel frames; evaluate with deterministic
-    mode off. On MPS there is no switch for it: the table grows with the pixels of a batch.
+    counts pixels with a comparison table instead of ``torch.bincount``: pixels times K * K
+    entries for the class-wise counts, pixels times 4 for the binary ones. The node feeds the
+    class-wise counts in chunks of at most 2**24 table entries, so that table stays near 150 MB
+    at any K; a binary table takes about 36 bytes per pixel of a batch.
 
     Not exportable: the node runs at validation and test only and returns Python ``Metric``
     objects. It runs in one process only: in a run with more than one process ``forward`` raises
@@ -471,18 +501,24 @@ class SegMetrics(Node):
         self, cm: _ClassMetrics, targets: Tensor, pred_cls: Tensor, object_frame: Tensor
     ) -> dict[str, float]:
         """Add the batch to the class-wise metrics; return the batch's class IoU values."""
+        k = cm.object_confmat.num_classes
         clean = ~object_frame
         if bool(clean.any()):
-            cm.clean_confmat.update(pred_cls[clean], targets[clean])
+            for preds, target in _pixel_chunks(pred_cls[clean], targets[clean], k):
+                cm.clean_confmat.update(preds, target)
         if not bool(object_frame.any()):
             return {}
         pred_obj, tgt_obj = pred_cls[object_frame], targets[object_frame]
-        cm.object_confmat.update(pred_obj, tgt_obj)
+        # The batch's own counts are the difference, so its miou_objects needs no second pass.
+        before = cm.object_confmat.confmat.clone()
+        for preds, target in _pixel_chunks(pred_obj, tgt_obj, k):
+            cm.object_confmat.update(preds, target)
+            cm.miou.update(preds, target)
         values = {
             name: float(metric(pred_obj == c, tgt_obj == c))
             for c, (name, metric) in enumerate(zip(self._iou_names, cm.class_iou, strict=True), 1)
         }
-        values["miou_objects"] = float(cm.miou(pred_obj, tgt_obj))
+        values["miou_objects"] = float(_object_class_miou(cm.object_confmat.confmat - before))
         return values
 
     def _pooled_objects(self) -> dict[str, TorchMetric]:

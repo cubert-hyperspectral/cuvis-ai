@@ -231,8 +231,8 @@ class SegmentationAnomalyScore(Node):
     A segmentation head then feeds the same metrics and deciders as an anomaly detector:
 
     - ``scores``: the foreground probability of each pixel. With ``K >= 2`` classes it is the
-      softmax summed over the classes ``>= 1``; with one logit (``K == 1``, a sigmoid binary
-      head) it is the sigmoid of that logit.
+      softmax summed over the classes ``>= 1``, clamped at 1 against float32 rounding; with one
+      logit (``K == 1``, a sigmoid binary head) it is the sigmoid of that logit.
 
     - ``anomaly_score``: the mean of the top ``top_frac`` of a frame's ``scores``. Averaging
       the highest pixels instead of taking the maximum keeps a lone hot pixel from deciding the
@@ -242,6 +242,7 @@ class SegmentationAnomalyScore(Node):
 
     - ``targets_bool``: the boolean foreground mask ``targets >= 1``, only when an integer
       ``targets`` mask is connected, so the node also runs at inference, where there is none.
+      There is no void label: an id such as 255 counts as foreground.
 
     The node computes no metric itself. It runs at validation, test and inference; training
     does not need it.
@@ -347,7 +348,9 @@ class SegmentationAnomalyScore(Node):
             scores = torch.sigmoid(logits.float())
         else:
             probs = torch.softmax(logits.float(), dim=-1)
-            scores = probs[..., 1:].sum(dim=-1, keepdim=True)
+            # A float32 sum can round to just above 1, and an AUROC reads a batch that holds
+            # such a value as logits, so the sum is clamped.
+            scores = probs[..., 1:].sum(dim=-1, keepdim=True).clamp(max=1.0)
         out = {
             "scores": scores.contiguous(),
             "anomaly_score": topk_mean(scores, self.top_frac),

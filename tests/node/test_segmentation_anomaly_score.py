@@ -44,6 +44,18 @@ def test_port_contract_without_targets() -> None:
     assert out["anomaly_score"].shape == (B,)
 
 
+def test_scores_stay_at_or_below_one() -> None:
+    """A float32 sum of the softmax can round above 1, and an AUROC reads a batch that holds a
+    value above 1 as logits and puts the whole batch through a sigmoid. These logits sum to
+    1.0000001 on CPU; the random sweep covers other roundings."""
+    one_pixel = torch.tensor([-40.0, 0.75275886, 0.4047578, 0.17846599])
+    sweep = torch.randn(1, 500, 500, 4, generator=torch.Generator().manual_seed(0)) * 3
+    for logits in (one_pixel.expand(1, 16, 16, 4).contiguous(), sweep):
+        out = SegmentationAnomalyScore().forward(logits=logits)
+        assert out["scores"].max().item() <= 1.0
+        assert out["anomaly_score"].max().item() <= 1.0
+
+
 def test_targets_give_a_bool_foreground_mask() -> None:
     targets = torch.randint(0, 4, (B, H, W), dtype=torch.int32)
     out = SegmentationAnomalyScore().forward(logits=torch.randn(B, H, W, K), targets=targets)
