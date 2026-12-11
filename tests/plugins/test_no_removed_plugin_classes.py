@@ -41,7 +41,8 @@ def test_manifest_lists_no_removed_plugin_class(path: Path) -> None:
 
 
 def test_still_shipped_copies_are_still_listed() -> None:
-    # Fails once the pinned plugin drops a copy: then drop it from STILL_SHIPPED.
+    # Fails once the unet manifest stops listing a copy (weights_compat's emit_metadata check
+    # flags the dropped class at the pin bump first): then drop it from STILL_SHIPPED.
     listed = {
         entry.class_name
         for path in CATALOG.glob("*.yaml")

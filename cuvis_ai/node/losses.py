@@ -956,7 +956,8 @@ def _soft_dice_loss(
     return 1.0 - dice.mean()
 
 
-_SEG_LOGITS_SPEC = PortSpec(
+#: Port spec of per-pixel class logits, shared by the segmentation losses, metric and score.
+SEG_LOGITS_SPEC = PortSpec(
     dtype=torch.float32,
     shape=(-1, -1, -1, -1),
     description="Per-pixel class logits [B, H, W, num_classes]",
@@ -1013,7 +1014,7 @@ class DiceLoss(LossNode):
         }
     )
 
-    INPUT_SPECS = {"logits": _SEG_LOGITS_SPEC, "targets": _SEG_TARGETS_SPEC}
+    INPUT_SPECS = {"logits": SEG_LOGITS_SPEC, "targets": _SEG_TARGETS_SPEC}
     OUTPUT_SPECS = {"loss": _SEG_LOSS_OUT_SPEC}
 
     # eps: enforced by `require_eps` below.
@@ -1108,7 +1109,7 @@ class CrossEntropyLoss(LossNode):
         }
     )
 
-    INPUT_SPECS = {"logits": _SEG_LOGITS_SPEC, "targets": _SEG_TARGETS_SPEC}
+    INPUT_SPECS = {"logits": SEG_LOGITS_SPEC, "targets": _SEG_TARGETS_SPEC}
     OUTPUT_SPECS = {"loss": _SEG_LOSS_OUT_SPEC}
 
     def __init__(
@@ -1209,8 +1210,9 @@ class OHEMCrossEntropyLoss(LossNode):
         {NodeTag.TRAINING, NodeTag.DIFFERENTIABLE, NodeTag.TORCH, NodeTag.SEGMENTATION}
     )
 
-    INPUT_SPECS = {"logits": _SEG_LOGITS_SPEC, "targets": _SEG_TARGETS_SPEC}
+    INPUT_SPECS = {"logits": SEG_LOGITS_SPEC, "targets": _SEG_TARGETS_SPEC}
     OUTPUT_SPECS = {"loss": _SEG_LOSS_OUT_SPEC}
+    HPARAM_SPECS = {"ratio": {"min": 0.0}, "min_kept": {"min": 0}}
 
     def __init__(
         self,
@@ -1224,6 +1226,10 @@ class OHEMCrossEntropyLoss(LossNode):
         self.ratio = float(ratio)
         self.min_kept = int(min_kept)
         self.ignore_index = int(ignore_index)
+        if not self.ratio >= 0.0:
+            raise ValueError(f"OHEMCrossEntropyLoss: ratio must be >= 0, got {ratio}")
+        if self.min_kept < 0:
+            raise ValueError(f"OHEMCrossEntropyLoss: min_kept must be >= 0, got {min_kept}")
         super().__init__(
             weight=self.weight,
             ratio=self.ratio,
@@ -1248,6 +1254,12 @@ class OHEMCrossEntropyLoss(LossNode):
         dict[str, Tensor]
             Dictionary with "loss" key containing the scalar OHEM cross-entropy
         """
+        if logits.shape[-1] == 1:
+            raise ValueError(
+                "OHEMCrossEntropyLoss needs multiclass logits [B, H, W, K>=2]; softmax over a "
+                "single logit is constant, so the loss would always be zero. Use DiceLoss or "
+                "AnomalyBCEWithLogits for single-logit binary heads."
+            )
         logits_bchw, targets_bhw = _to_bchw_targets(logits, targets)
         targets_bhw = _fold_targets(targets_bhw, logits_bchw.shape[1], self.ignore_index)
         per_pixel = F.cross_entropy(

@@ -13,7 +13,8 @@ computes the same objects once at the end of its pass. The logged value is then 
 over the whole pass. Every other name is logged per batch: Lightning averages the batch values
 weighted by the batch size, ``evaluate_split`` takes their plain mean. Every metric of this node
 is pooled, so its logged values do not depend on the batch size. They equal ``compute()`` read
-after a ``Predictor`` or ``evaluate_split`` pass. After ``GradientTrainer.validate`` or ``test``
+after an ``evaluate_split`` pass, or a ``Predictor`` pass with ``stage=ExecutionStage.TEST`` (or
+``VAL``): at its default inference stage the node does not run. After ``GradientTrainer.validate`` or ``test``
 ``compute()`` reads NaN, and after a fit it holds the post-fit evaluation of the last split (see
 its docstring).
 
@@ -56,7 +57,7 @@ from torchmetrics.classification import (
 from torchmetrics.functional.segmentation import dice_score
 from torchmetrics.segmentation import DiceScore, MeanIoU
 
-from cuvis_ai.node.losses import _SEG_LOGITS_SPEC
+from cuvis_ai.node.losses import SEG_LOGITS_SPEC
 from cuvis_ai_core.node import Node
 
 _FOREGROUND_NAMES = ("fg_iou", "fg_dice", "pixel_acc")
@@ -213,7 +214,7 @@ class SegMetrics(Node):
     _tags = frozenset({NodeTag.SEGMENTATION, NodeTag.EVALUATION})
 
     INPUT_SPECS = {
-        "logits": _SEG_LOGITS_SPEC,
+        "logits": SEG_LOGITS_SPEC,
         "targets": PortSpec(
             dtype=torch.int32,
             shape=(-1, -1, -1),
@@ -356,10 +357,16 @@ class SegMetrics(Node):
         RuntimeError
             In a run with more than one process.
         ValueError
-            With ``num_classes`` set, when the logits do not have K channels or a target id
-            lies outside 0 to K-1.
+            When the logits have one channel. With ``num_classes`` set, also when the logits
+            do not have K channels or a target id lies outside 0 to K-1.
         """
         self._check_one_process()
+        if logits.shape[-1] == 1:
+            raise ValueError(
+                "SegMetrics needs multiclass logits [B, H, W, K>=2]; the argmax over a single "
+                "logit is always 0, so no pixel would count as foreground. For a single-logit "
+                "binary head, use SegmentationAnomalyScore and the anomaly metrics."
+            )
         batch_idx = getattr(context, "batch_idx", 0)
         if batch_idx == 0:
             self.reset()
@@ -507,7 +514,8 @@ class SegMetrics(Node):
     def compute(self) -> dict[str, float]:
         """Every metric pooled over the pass (NaN where there is nothing to count).
 
-        Read this after a ``Predictor`` or ``evaluate_split`` pass: every name computes its
+        Read this after an ``evaluate_split`` pass, or a ``Predictor`` pass at the test or
+        validation stage: every name computes its
         torchmetrics object, so the values equal what the trainer logs. After
         ``GradientTrainer.validate`` or ``test`` take the values the trainer logs or returns:
         Lightning resets the torchmetrics objects once it has logged them, so every name reads

@@ -604,6 +604,21 @@ class TestOHEMCrossEntropyLoss:
         assert node.hparams == {"weight": 0.5, "ratio": 2.0, "min_kept": 8, "ignore_index": 255}
         assert NodeTag.ONNX not in node.get_tags()
 
+    @pytest.mark.parametrize(
+        ("kwargs", "match"),
+        [({"ratio": -1.0}, "ratio must be >= 0"), ({"min_kept": -1}, "min_kept must be >= 0")],
+    )
+    def test_negative_ratio_or_min_kept_raise(self, kwargs, match):
+        with pytest.raises(ValueError, match=match):
+            OHEMCrossEntropyLoss(**kwargs)
+
+    def test_single_logit_head_raises(self):
+        """Softmax over one logit is constant; refuse it as CrossEntropyLoss does."""
+        targets = torch.zeros(2, 8, 8, dtype=torch.int32)
+        targets[0, 2:5, 2:5] = 1
+        with pytest.raises(ValueError, match="single logit"):
+            OHEMCrossEntropyLoss().forward(logits=torch.randn(2, 8, 8, 1), targets=targets)
+
     def test_equals_plain_ce_when_all_pixels_kept(self):
         """With ratio and min_kept large enough to keep every pixel, OHEM is the plain mean."""
         torch.manual_seed(0)

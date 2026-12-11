@@ -2552,8 +2552,8 @@ capabilities:
   doc_summary: Cross-entropy with online hard-example mining (OHEM) on the background.
   hparams:
     weight: {type: float, default: 1.0, description: 'Scalar multiplier applied to the loss, for combining several losses (default: 1.0)'}
-    ratio: {type: float, default: 3.0, description: 'Number of hard background pixels kept per foreground pixel (default: 3.0)'}
-    min_kept: {type: int, default: 4096, description: 'Lower bound on the number of background pixels kept, so batches with few or no foreground pixels still give a gradient (default: 4096)'}
+    ratio: {type: float, default: 3.0, min: 0.0, description: 'Number of hard background pixels kept per foreground pixel (default: 3.0)'}
+    min_kept: {type: int, default: 4096, min: 0.0, description: 'Lower bound on the number of background pixels kept, so batches with few or no foreground pixels still give a gradient (default: 4096)'}
     ignore_index: {type: int, default: -100, description: "Target value of void pixels, which stay out of the loss, out of the foreground and background split and out of the kept set (default: -100, PyTorch's default). Set it to the void label, such as 255: on two-class logits any other id above 1 trains as foreground."}
 - class_name: cuvis_ai.node.losses.OrthogonalityLoss
   category: regularizer

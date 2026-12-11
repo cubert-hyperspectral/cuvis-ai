@@ -452,6 +452,15 @@ def test_invalid_hparams_raise(kwargs: dict, match: str) -> None:
         SegMetrics(name="SegMetrics", **kwargs)
 
 
+def test_forward_rejects_a_single_logit_head() -> None:
+    # The argmax over one channel is always 0: a head that fires everywhere would log no
+    # foreground and no false alarm.
+    targets = torch.zeros(2, 8, 8, dtype=torch.int32)
+    targets[0, 2:5, 2:5] = 1
+    with pytest.raises(ValueError, match="single logit"):
+        SegMetrics().forward(torch.full((2, 8, 8, 1), 10.0), targets, context=_ctx())
+
+
 def test_forward_rejects_logits_and_targets_that_do_not_fit_num_classes() -> None:
     node = SegMetrics(name="SegMetrics", num_classes=5)
     logits, targets = _batch("A")

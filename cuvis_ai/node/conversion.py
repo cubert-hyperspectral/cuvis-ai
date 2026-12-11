@@ -13,7 +13,7 @@ import torch
 from cuvis_ai_schemas.enums import ExecutionStage, NodeCategory, NodeTag
 from cuvis_ai_schemas.pipeline import PortSpec
 
-from cuvis_ai.node.losses import _SEG_LOGITS_SPEC
+from cuvis_ai.node.losses import SEG_LOGITS_SPEC
 from cuvis_ai.utils.welford import WelfordAccumulator
 from cuvis_ai_core.node import Node
 from cuvis_ai_core.node.metric_utils import topk_mean
@@ -282,7 +282,7 @@ class SegmentationAnomalyScore(Node):
     HPARAM_SPECS = {"top_frac": {"max": 1.0}}
 
     INPUT_SPECS = {
-        "logits": _SEG_LOGITS_SPEC,
+        "logits": SEG_LOGITS_SPEC,
         "targets": PortSpec(
             dtype=torch.int32,
             shape=(-1, -1, -1),

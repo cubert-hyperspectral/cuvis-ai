@@ -8,6 +8,8 @@ its fitted ``.pt`` so that every such node runs on the built-in class, with the 
 - Nineteen classes keep their hparams and ports and only change ``class_name``
   (the fusion, mask, objectness, spatial, gate and tiling nodes, ``FixedPCAProjection``,
   and unet's ``OHEMCrossEntropyLoss``, ``SegMetrics`` and ``SegmentationAnomalyScore``).
+  ``SegmentationAnomalyScore`` can average one pixel fewer than the unet node at a
+  ``top_frac`` other than the default 0.001.
 - ``ScoreRangeNormalizer`` (patchcore) becomes ``PercentileNormalizer`` in ``statistical``
   mode with the pooled fit: ``low`` / ``high`` (percent) become ``quantile_low`` /
   ``quantile_high`` (fractions), ``floor`` becomes ``clamp: floor`` (or ``none``), the input
