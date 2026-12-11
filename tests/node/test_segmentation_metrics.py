@@ -562,6 +562,73 @@ def test_class_counts_go_to_torchmetrics_in_bounded_chunks(monkeypatch) -> None:
         )
 
 
+@pytest.mark.parametrize("aggregation_level", ["samplewise", "global"])
+def test_true_half_precision_keeps_the_metric_states(aggregation_level: str) -> None:
+    """Lightning's "bf16-true" and "16-true" convert the whole model with ``to(dtype=...)``.
+
+    The metric states keep their dtypes, so a frame count goes on past 256, where a bfloat16
+    count stops: 256 frames found and then 16 frames missed pool to a foreground IoU of
+    256 / 272 at both levels.
+    """
+    from torchmetrics import Metric as TorchMetric
+
+    def state_dtypes(node: SegMetrics) -> dict[str, torch.dtype]:
+        return {
+            f"{metric_name}.{name}.{i}": tensor.dtype
+            for metric_name, metric in node.named_modules()
+            if isinstance(metric, TorchMetric)
+            for name, value in metric.metric_state.items()
+            for i, tensor in enumerate(value if isinstance(value, list) else [value])
+        }
+
+    targets = _mask_with_block(slice(2, 6), slice(2, 6))
+    miss = _logits_from_mask(torch.zeros_like(targets))
+    batches = [(_logits_from_mask(targets).repeat(256, 1, 1, 1), targets.repeat(256, 1, 1))]
+    batches += [(miss, targets)] * 16
+    reference, node = (
+        SegMetrics(name="SegMetrics", num_classes=2, aggregation_level=aggregation_level)
+        for _ in range(2)
+    )
+    node.forward(*batches[0])
+    before = state_dtypes(node)
+
+    node = node.to(dtype=torch.bfloat16)
+    assert state_dtypes(node) == before
+    for batch in batches[1:]:
+        node.forward(*batch)
+    for batch in batches:
+        reference.forward(*batch)
+    assert node.compute()["fg_iou"] == pytest.approx(256 / 272)
+    assert node.compute() == _approx(reference.compute())
+
+
+def test_batch_values_under_a_float16_default_dtype_match_float32() -> None:
+    """Lightning's "16-true" runs forward with float16 as the default dtype. The ratios of pixel
+    counts divide in float32, so a 512 x 512 frame, past float16's 65504, keeps its values."""
+    size = 512
+    targets = torch.zeros(2, size, size, dtype=torch.int32)
+    targets[0, : size // 4] = 1  # an object frame
+    preds = torch.zeros_like(targets)
+    preds[0, : size // 8] = 1
+    preds[1, : size // 2] = 1  # a clean frame, half of it alarmed
+    logits = _logits_from_mask(preds)
+    reference = SegMetrics(name="SegMetrics", num_classes=2)
+    expected = _by_name(reference.forward(logits, targets))
+
+    node = SegMetrics(name="SegMetrics", num_classes=2).to(dtype=torch.float16)
+    default_dtype = torch.get_default_dtype()
+    torch.set_default_dtype(torch.float16)
+    try:
+        batch = _by_name(node.forward(logits, targets))
+        pooled = node.compute()
+    finally:
+        torch.set_default_dtype(default_dtype)
+
+    assert batch["false_alarm_pixel_rate"] == pytest.approx(0.5)
+    assert batch == pytest.approx(expected)
+    assert pooled == _approx(reference.compute())
+
+
 def test_more_than_one_process_raises(monkeypatch) -> None:
     """In a run with more than one process the node stops before it counts anything."""
     import torch.distributed as dist

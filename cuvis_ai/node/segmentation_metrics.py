@@ -37,7 +37,7 @@ so a process whose frames gave ``fg_dice`` no data has to give it an update with
 from __future__ import annotations
 
 import math
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from typing import Any, cast
 
 import torch
@@ -103,9 +103,13 @@ class _FalsePositiveRate(BinaryStatScores):
         super().__init__(validate_args=False)
 
     def compute(self) -> Tensor:
-        """FP / (FP + TN) over the pass, in float32."""
+        """FP / (FP + TN) over the pass, in float32.
+
+        The counts are cast first: a division of two int64 tensors takes the default dtype,
+        which Lightning's "16-true" sets to float16, and float16 ends at 65504.
+        """
         _, fp, tn, _, _ = super().compute()
-        return fp / (fp + tn)
+        return fp.float() / (fp + tn).float()
 
 
 class _ObjectClassMeanIoU(MulticlassJaccardIndex):
@@ -230,6 +234,10 @@ class SegMetrics(Node):
     entries for the class-wise counts, pixels times 4 for the binary ones. The node feeds the
     class-wise counts in chunks of at most 2**24 table entries, so that table stays near 150 MB
     at any K; a binary table takes about 36 bytes per pixel of a batch.
+
+    Under Lightning's true half precision ("16-true", "bf16-true") the trainer converts the
+    whole model to half floats. The metric states of this node keep their float32 sums and int64
+    counts (see ``_apply``), and every ratio divides in float32.
 
     Not exportable: the node runs at validation and test only and returns Python ``Metric``
     objects. It runs in one process only: in a run with more than one process ``forward`` raises
@@ -357,6 +365,21 @@ class SegMetrics(Node):
         for module in self.modules():
             if isinstance(module, TorchMetric):
                 module.reset()
+
+    def _apply(self, fn: Callable[[Tensor], Tensor], recurse: bool = True) -> SegMetrics:
+        """Move the metric states with the module, but keep their dtypes.
+
+        ``Module.to(dtype=...)`` converts the float states of a torchmetrics object, and
+        Lightning's "16-true" and "bf16-true" convert the whole model that way. A bfloat16 frame
+        count stops at 256, so ``MeanIoU`` would pool any later frame as if it were not there.
+        The node holds no parameters, only these states.
+        """
+
+        def keep_dtype(tensor: Tensor) -> Tensor:
+            moved = fn(tensor)
+            return moved if moved.dtype == tensor.dtype else moved.to(tensor.dtype)
+
+        return super()._apply(keep_dtype, recurse)
 
     @torch.no_grad()
     def forward(
