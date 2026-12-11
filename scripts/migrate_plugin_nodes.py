@@ -1,12 +1,13 @@
-"""Rewrite pipelines from the walnut plugins' node copies to the cuvis-ai built-ins.
+"""Rewrite pipelines from the plugins' node copies to the cuvis-ai built-ins.
 
 cuvis-ai 0.19 took over the generic score, mask, spatial and tiling nodes that
-cuvis-ai-patchcore, cuvis-ai-steervit and cuvis-ai-rfdetr carried. This tool rewrites a
-pipeline yaml and its fitted ``.pt`` so that every such node runs on the built-in class,
-with the same outputs:
+cuvis-ai-patchcore, cuvis-ai-steervit and cuvis-ai-rfdetr carried; later the segmentation
+loss, metric and score nodes of cuvis-ai-unet followed. This tool rewrites a pipeline yaml and
+its fitted ``.pt`` so that every such node runs on the built-in class, with the same outputs:
 
-- Sixteen classes keep their hparams and ports and only change ``class_name``
-  (the fusion, mask, objectness, spatial, gate and tiling nodes, ``FixedPCAProjection``).
+- Nineteen classes keep their hparams and ports and only change ``class_name``
+  (the fusion, mask, objectness, spatial, gate and tiling nodes, ``FixedPCAProjection``,
+  and unet's ``OHEMCrossEntropyLoss``, ``SegMetrics`` and ``SegmentationAnomalyScore``).
 - ``ScoreRangeNormalizer`` (patchcore) becomes ``PercentileNormalizer`` in ``statistical``
   mode with the pooled fit: ``low`` / ``high`` (percent) become ``quantile_low`` /
   ``quantile_high`` (fractions), ``floor`` becomes ``clamp: floor`` (or ``none``), the input
@@ -77,7 +78,20 @@ RENAMED: dict[str, str] = {
     "cuvis_ai_rfdetr.node.fixed_pca_projection.FixedPCAProjection": (
         "cuvis_ai.node.dimensionality_reduction.FixedPCAProjection"
     ),
+    "cuvis_ai_unet.node.losses.OHEMCrossEntropyLoss": "cuvis_ai.node.losses.OHEMCrossEntropyLoss",
+    "cuvis_ai_unet.node.seg_metrics.SegMetrics": "cuvis_ai.node.segmentation_metrics.SegMetrics",
+    "cuvis_ai_unet.node.scoring.SegmentationAnomalyScore": (
+        "cuvis_ai.node.conversion.SegmentationAnomalyScore"
+    ),
 }
+#: Plugin classes in ``RENAMED`` whose plugin still ships them at the pinned manifest tag.
+STILL_SHIPPED = frozenset(
+    {
+        "cuvis_ai_unet.node.losses.OHEMCrossEntropyLoss",
+        "cuvis_ai_unet.node.seg_metrics.SegMetrics",
+        "cuvis_ai_unet.node.scoring.SegmentationAnomalyScore",
+    }
+)
 SCORE_RANGE = "cuvis_ai_patchcore.node.calibration.ScoreRangeNormalizer"
 STRETCH = "cuvis_ai_steervit.node.stretch.JointPercentileStretch"
 SCORE_FUSION = "cuvis_ai_rfdetr.node.score_fusion.ScoreFusion"

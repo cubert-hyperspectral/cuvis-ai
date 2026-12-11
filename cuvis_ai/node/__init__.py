@@ -60,7 +60,7 @@ from cuvis_ai.node.compositing import (
     ROIZoomNode,
     TitleOverlay,
 )
-from cuvis_ai.node.conversion import DecisionToMask
+from cuvis_ai.node.conversion import DecisionToMask, SegmentationAnomalyScore
 from cuvis_ai.node.deciders import (
     BinaryDecider,
     FrameScoreGate,
@@ -86,6 +86,7 @@ from cuvis_ai.node.losses import (
     DiceLoss,
     DistinctnessLoss,
     ForegroundContrastLoss,
+    OHEMCrossEntropyLoss,
 )
 from cuvis_ai.node.mask_ops import (
     ClassMapRobustifier,
@@ -139,6 +140,7 @@ from cuvis_ai.node.pretreatments import (
 )
 from cuvis_ai.node.prompts import BBoxPrompt, MaskPrompt, PointPrompt, TextPrompt
 from cuvis_ai.node.segmentation import IntensityThresholdSegmenter
+from cuvis_ai.node.segmentation_metrics import SegMetrics
 from cuvis_ai.node.spatial import GridSubsample, ScoreMapSmoothing, ScoreUpsample
 from cuvis_ai.node.spectral_angle_mapper import SpectralAngleMapper, SpectralObjectMask
 from cuvis_ai.node.spectral_extractor import (
@@ -191,11 +193,13 @@ __all__ = [
     "DetectionJsonReader",
     "DecisionFusion",
     "DecisionToMask",
+    "SegmentationAnomalyScore",
     "DiceLoss",
     "DisplayNormalizer",
     "DistinctnessLoss",
     "FixedWavelengthSelector",
     "ForegroundContrastLoss",
+    "OHEMCrossEntropyLoss",
     "HighContrastSelector",
     "IdentityNormalizer",
     "ImageArtifactVizBase",
@@ -301,6 +305,7 @@ __all__ = [
     "SpectralValidity",
     "MultiRangeSlicer",
     "IntensityThresholdSegmenter",
+    "SegMetrics",
     "BlobDetector",
     "MajorityVoteByBlob",
     "SignaturesToReferences",

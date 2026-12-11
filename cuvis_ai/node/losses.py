@@ -1161,12 +1161,117 @@ class CrossEntropyLoss(LossNode):
         return {"loss": self.weight * loss}
 
 
+def _fold_targets(targets: Tensor, num_classes: int, ignore_index: int) -> Tensor:
+    """For two-class logits, fold every target id above 1 into 1; keep ``ignore_index``."""
+    if num_classes != 2:
+        return targets
+    return torch.where(targets == ignore_index, targets, targets.clamp(max=1))
+
+
+class OHEMCrossEntropyLoss(LossNode):
+    """Cross-entropy with online hard-example mining (OHEM) on the background.
+
+    Keeps every foreground pixel (class index ``> 0``) plus the hardest background pixels, the
+    top ``k = clamp(ratio * n_fg, min_kept, n_bg)`` by per-pixel loss, and averages the
+    cross-entropy over that kept set only. The model then has to learn the background pixels it
+    still fires on, instead of letting the large majority of easy background pixels average the
+    signal away. A batch without foreground still mines the hardest ``min_kept`` background
+    pixels; when nothing can be kept, the loss falls back to the plain per-pixel mean.
+
+    On two-class logits every target id above 1 folds into 1, so a COCO category-id mask trains
+    as background against any object. Not exportable: the kept set depends on the targets, so
+    ``forward`` indexes with boolean masks and picks ``k`` from a count. A loss runs in training
+    and evaluation only, outside any exported span.
+
+    Parameters
+    ----------
+    weight : float, optional
+        Scalar multiplier applied to the loss, for combining several losses (default: 1.0)
+    ratio : float, optional
+        Number of hard background pixels kept per foreground pixel (default: 3.0)
+    min_kept : int, optional
+        Lower bound on the number of background pixels kept, so batches with few or no
+        foreground pixels still give a gradient (default: 4096)
+    ignore_index : int, optional
+        Target value of void pixels, which stay out of the loss, out of the foreground and
+        background split and out of the kept set (default: -100, PyTorch's default). Set it to
+        the void label, such as 255: on two-class logits any other id above 1 trains as
+        foreground.
+
+    Examples
+    --------
+    >>> ohem = OHEMCrossEntropyLoss(ratio=3.0, min_kept=4096, ignore_index=255)
+    >>> loss = ohem.forward(logits=logits_bhwk, targets=mask_bhw)["loss"]
+    """
+
+    _category = NodeCategory.LOSS
+    _tags = frozenset(
+        {NodeTag.TRAINING, NodeTag.DIFFERENTIABLE, NodeTag.TORCH, NodeTag.SEGMENTATION}
+    )
+
+    INPUT_SPECS = {"logits": _SEG_LOGITS_SPEC, "targets": _SEG_TARGETS_SPEC}
+    OUTPUT_SPECS = {"loss": _SEG_LOSS_OUT_SPEC}
+
+    def __init__(
+        self,
+        weight: float = 1.0,
+        ratio: float = 3.0,
+        min_kept: int = 4096,
+        ignore_index: int = -100,
+        **kwargs,
+    ) -> None:
+        self.weight = float(weight)
+        self.ratio = float(ratio)
+        self.min_kept = int(min_kept)
+        self.ignore_index = int(ignore_index)
+        super().__init__(
+            weight=self.weight,
+            ratio=self.ratio,
+            min_kept=self.min_kept,
+            ignore_index=self.ignore_index,
+            **kwargs,
+        )
+
+    def forward(self, logits: Tensor, targets: Tensor, **_: Any) -> dict[str, Tensor]:
+        """Compute the weighted OHEM cross-entropy from BHWC logits and a mask.
+
+        Parameters
+        ----------
+        logits : Tensor
+            Per-pixel class logits [B, H, W, K]
+        targets : Tensor
+            Integer class-index mask [B, H, W] (a trailing singleton channel
+            is squeezed)
+
+        Returns
+        -------
+        dict[str, Tensor]
+            Dictionary with "loss" key containing the scalar OHEM cross-entropy
+        """
+        logits_bchw, targets_bhw = _to_bchw_targets(logits, targets)
+        targets_bhw = _fold_targets(targets_bhw, logits_bchw.shape[1], self.ignore_index)
+        per_pixel = F.cross_entropy(
+            logits_bchw, targets_bhw, reduction="none", ignore_index=self.ignore_index
+        )
+        # Void pixels stay out of both sets: their per-pixel loss is 0 and would dilute the
+        # kept set whenever k is clamped to the pool size (small crops).
+        valid = targets_bhw != self.ignore_index
+        fg = (targets_bhw > 0) & valid
+        fg_losses = per_pixel[fg]
+        bg_losses = per_pixel[(~fg) & valid]
+        k = min(max(int(self.ratio * max(fg_losses.numel(), 1)), self.min_kept), bg_losses.numel())
+        kept = torch.cat([fg_losses, torch.topk(bg_losses, k).values])
+        loss = kept.mean() if kept.numel() else per_pixel.mean()
+        return {"loss": self.weight * loss}
+
+
 __all__ = [
     "LossNode",
     "OrthogonalityLoss",
     "AnomalyBCEWithLogits",
     "CrossEntropyLoss",
     "DiceLoss",
+    "OHEMCrossEntropyLoss",
     "MSEReconstructionLoss",
     "SelectorEntropyRegularizer",
     "SelectorDiversityRegularizer",

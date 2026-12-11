@@ -63,7 +63,7 @@ BUILTIN_MANIFEST_NAME = "cuvis_ai_builtin"
 
 _SOURCE_LABELS = {"builtin": "Built-in", "plugin": "Plugin", "data-module": "Data module"}
 
-# Plugin classes that cuvis-ai 0.19 replaced with built-ins. ``migrate-plugin-nodes`` rewrites a
+# Plugin classes that cuvis-ai replaced with built-ins. ``migrate-plugin-nodes`` rewrites a
 # pipeline that still names them; the catalog lists only the built-in.
 SUPERSEDED = frozenset(RENAMED) | {SCORE_RANGE, STRETCH, SCORE_FUSION, SCORE_INTERSECTION}
 

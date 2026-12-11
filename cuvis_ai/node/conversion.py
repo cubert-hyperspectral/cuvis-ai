@@ -4,14 +4,19 @@ This module provides:
 
 - ``ScoreToLogit``: affine conversion from anomaly scores to logits
 - ``DecisionToMask``: combine binary decisions with identity IDs into masks
+- ``SegmentationAnomalyScore``: segmentation logits to anomaly score maps and frame scores
 """
 
+from typing import Any
+
 import torch
-from cuvis_ai_schemas.enums import NodeCategory, NodeTag
+from cuvis_ai_schemas.enums import ExecutionStage, NodeCategory, NodeTag
 from cuvis_ai_schemas.pipeline import PortSpec
 
+from cuvis_ai.node.losses import _SEG_LOGITS_SPEC
 from cuvis_ai.utils.welford import WelfordAccumulator
 from cuvis_ai_core.node import Node
+from cuvis_ai_core.node.metric_utils import topk_mean
 
 
 class ScoreToLogit(Node):
@@ -218,3 +223,134 @@ class DecisionToMask(Node):
         """Apply decisions to identities and return the final segmentation mask."""
         mask = identity_mask.to(torch.int32) * decisions.squeeze(-1).to(torch.int32)
         return {"mask": mask}
+
+
+class SegmentationAnomalyScore(Node):
+    """Turn segmentation logits into an anomaly score map and a score per frame.
+
+    A segmentation head then feeds the same metrics and deciders as an anomaly detector:
+
+    - ``scores``: the foreground probability of each pixel. With ``K >= 2`` classes it is the
+      softmax summed over the classes ``>= 1``; with one logit (``K == 1``, a sigmoid binary
+      head) it is the sigmoid of that logit.
+
+    - ``anomaly_score``: the mean of the top ``top_frac`` of a frame's ``scores``. Averaging
+      the highest pixels instead of taking the maximum keeps a lone hot pixel from deciding the
+      frame, while a small foreground region still raises it. The pixel count is
+      ``max(1, ceil(top_frac * H * W))``, the rule of ``cuvis_ai_core.node.metric_utils.topk_mean``
+      that ``FrameScoreGate`` uses too (400 pixels of a 987 x 405 frame at 0.001).
+
+    - ``targets_bool``: the boolean foreground mask ``targets >= 1``, only when an integer
+      ``targets`` mask is connected, so the node also runs at inference, where there is none.
+
+    The node computes no metric itself. It runs at validation, test and inference; training
+    does not need it.
+
+    Parameters
+    ----------
+    top_frac : float, optional
+        Fraction of the highest-scoring pixels averaged into ``anomaly_score``, in ``(0, 1]``
+        (default: 0.001, the top 0.1 %). At least one pixel is always kept.
+
+    Raises
+    ------
+    ValueError
+        If ``top_frac`` is not in ``(0, 1]``.
+
+    Examples
+    --------
+    >>> score = SegmentationAnomalyScore(top_frac=0.001)
+    >>> out = score.forward(logits=logits_bhwk)
+    >>> out["scores"].shape, out["anomaly_score"].shape  # [B, H, W, 1], [B]
+    """
+
+    _category = NodeCategory.TRANSFORM
+    _tags = frozenset(
+        {
+            NodeTag.ONNX,
+            NodeTag.ANOMALY,
+            NodeTag.SEGMENTATION,
+            NodeTag.EVALUATION,
+            NodeTag.INFERENCE,
+            NodeTag.TORCH,
+        }
+    )
+    EXECUTION_STAGES = {ExecutionStage.VAL, ExecutionStage.TEST, ExecutionStage.INFERENCE}
+
+    # top_frac: enforced by the inclusive upper half of `0.0 < top_frac <= 1.0` below; the
+    # lower bound is exclusive.
+    HPARAM_SPECS = {"top_frac": {"max": 1.0}}
+
+    INPUT_SPECS = {
+        "logits": _SEG_LOGITS_SPEC,
+        "targets": PortSpec(
+            dtype=torch.int32,
+            shape=(-1, -1, -1),
+            description="Optional integer class mask [B, H, W]; when connected, "
+            "emits targets_bool for a paired AUROC node",
+            optional=True,
+        ),
+    }
+    OUTPUT_SPECS = {
+        "scores": PortSpec(
+            dtype=torch.float32,
+            shape=(-1, -1, -1, 1),
+            description="Foreground-probability map [B, H, W, 1]",
+        ),
+        "anomaly_score": PortSpec(
+            dtype=torch.float32,
+            shape=(-1,),
+            description="Per-image score: mean of the top-`top_frac` score pixels [B]",
+        ),
+        "targets_bool": PortSpec(
+            dtype=torch.bool,
+            shape=(-1, -1, -1, 1),
+            description="Boolean foreground mask [B, H, W, 1] (only when targets connected)",
+            optional=True,
+        ),
+    }
+
+    def __init__(self, top_frac: float = 0.001, **kwargs: Any) -> None:
+        self.top_frac = float(top_frac)
+        if not 0.0 < self.top_frac <= 1.0:
+            raise ValueError(
+                f"SegmentationAnomalyScore: top_frac must be in (0, 1], got {self.top_frac}."
+            )
+        super().__init__(top_frac=self.top_frac, **kwargs)
+
+    @torch.no_grad()
+    def forward(
+        self,
+        logits: torch.Tensor,
+        targets: torch.Tensor | None = None,
+        **_: Any,
+    ) -> dict[str, torch.Tensor]:
+        """Score each pixel and each frame of a batch of segmentation logits.
+
+        Parameters
+        ----------
+        logits : torch.Tensor
+            Per-pixel class logits [B, H, W, K]
+        targets : torch.Tensor or None, optional
+            Integer class mask [B, H, W]; when given, ``targets_bool`` is returned too
+
+        Returns
+        -------
+        dict[str, torch.Tensor]
+            ``scores`` [B, H, W, 1], ``anomaly_score`` [B] and, with ``targets``,
+            ``targets_bool`` [B, H, W, 1]
+        """
+        if logits.shape[-1] == 1:
+            # A sigmoid binary head: the softmax over one channel is always 1 and the
+            # [..., 1:] slice below would be empty.
+            scores = torch.sigmoid(logits.float())
+        else:
+            probs = torch.softmax(logits.float(), dim=-1)
+            scores = probs[..., 1:].sum(dim=-1, keepdim=True)
+        out = {
+            "scores": scores.contiguous(),
+            "anomaly_score": topk_mean(scores, self.top_frac),
+        }
+        if targets is not None:
+            out["targets_bool"] = (targets >= 1).unsqueeze(-1).contiguous()
+        return out

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Three segmentation nodes of the cuvis-ai-unet plugin become built-in nodes, so a pipeline that trains or scores any segmentation head needs no plugin for its metric, its OHEM loss or its anomaly score. They need torch and torchmetrics only. Each keeps its unet name, hyperparameters and ports, so a unet pipeline switches by changing the class path; `migrate-plugin-nodes` now makes that change. The docs node catalog lists only the built-ins.
+  - `SegMetrics` (`cuvis_ai.node.segmentation_metrics`): foreground IoU and Dice, pixel accuracy and the false-alarm rates on the frames without objects; with `num_classes` also the IoU of every object class, their mean `miou_objects` and a confusion matrix. Every value is pooled over the pass with torchmetrics, so the logged values do not depend on the batch size. It runs at validation and test, in one process.
+  - `OHEMCrossEntropyLoss` (`cuvis_ai.node.losses`): cross-entropy over every foreground pixel and the hardest background pixels (`ratio`, `min_kept`, `ignore_index`). On two-class logits it folds every target id above 1 into 1, as the unet loss does, so a COCO category-id mask trains as background against any object.
+  - `SegmentationAnomalyScore` (`cuvis_ai.node.conversion`): turns segmentation logits into the `scores` map and the `anomaly_score` of an anomaly node, the mean of the top `top_frac` of a frame's pixels. It counts the pixels with `topk_mean` of cuvis-ai-core, the rule `FrameScoreGate` uses, which gives the count the unet node took. Unlike the unet node it carries the `onnx` tag: it passes the ONNX export contract.
+- `cuvis_ai_builtin.yaml` lists the three nodes, generated with `emit_metadata`.
+- `tests/plugins/test_no_removed_plugin_classes.py` lets the `unet` manifest list its three copies while the pinned v0.6.0 ships them, and fails once a unet release drops one, so the exemption cannot go stale.
+
 ## 0.23.3 - 2026-12-07
 
 - Bumped the `unet` manifest pin v0.5.0 to v0.6.0 and regenerated its node metadata from that tag. `SegMetrics` gains the hyperparameters `num_classes`, `class_names` and `aggregation_level`: with `num_classes` set it reports the IoU of every object class and their mean, and every pass reports the false-alarm rates on the clean frames. It logs `fg_iou`, `fg_dice` and `pixel_acc` pooled over the pass, where 0.5.0 logged a mean of batch values, so curves logged with 0.5.0 are not comparable with new ones. It also stops with a `RuntimeError` when the run has more than one process. `CrossEntropyLoss` and `OHEMCrossEntropyLoss` on two-class logits fold target ids above 1 into 1. The plugin now depends on `torchmetrics>=1.8.0`. No port changes, and the manifest lists the same six nodes.

@@ -3,6 +3,7 @@
 import pytest
 import torch
 import torch.nn.functional as F
+from cuvis_ai_schemas.enums import NodeTag
 
 from cuvis_ai.node.losses import (
     AnomalyBCEWithLogits,
@@ -10,6 +11,7 @@ from cuvis_ai.node.losses import (
     DiceLoss,
     DistinctnessLoss,
     MSEReconstructionLoss,
+    OHEMCrossEntropyLoss,
     OrthogonalityLoss,
 )
 from cuvis_ai_core.node.node import Node
@@ -585,6 +587,147 @@ class TestCrossEntropyLoss:
         logits = torch.randn(2, 8, 8, 1, generator=g)
         with pytest.raises(ValueError, match="single logit"):
             CrossEntropyLoss().forward(logits=logits, targets=targets)
+
+
+def _per_pixel_ce(logits: torch.Tensor, targets: torch.Tensor, **kwargs) -> torch.Tensor:
+    """Unreduced F.cross_entropy of BHWC logits, [B, H, W]."""
+    return F.cross_entropy(logits.permute(0, 3, 1, 2), targets.long(), reduction="none", **kwargs)
+
+
+class TestOHEMCrossEntropyLoss:
+    """Tests for OHEMCrossEntropyLoss."""
+
+    def test_initialization(self):
+        """Hparams are stored; the loss is not exportable."""
+        node = OHEMCrossEntropyLoss(weight=0.5, ratio=2.0, min_kept=8, ignore_index=255)
+        assert (node.weight, node.ratio, node.min_kept, node.ignore_index) == (0.5, 2.0, 8, 255)
+        assert node.hparams == {"weight": 0.5, "ratio": 2.0, "min_kept": 8, "ignore_index": 255}
+        assert NodeTag.ONNX not in node.get_tags()
+
+    def test_equals_plain_ce_when_all_pixels_kept(self):
+        """With ratio and min_kept large enough to keep every pixel, OHEM is the plain mean."""
+        torch.manual_seed(0)
+        logits = torch.randn(2, 12, 10, 4)
+        targets = torch.randint(0, 4, (2, 12, 10))
+        ohem = OHEMCrossEntropyLoss(ratio=1e9, min_kept=2 * 12 * 10)
+        plain = F.cross_entropy(logits.permute(0, 3, 1, 2), targets)
+        assert torch.allclose(ohem.forward(logits, targets)["loss"], plain, atol=1e-6)
+
+    def test_drops_the_easy_background(self):
+        """Four confidently wrong background pixels among easy ones: OHEM exceeds the mean."""
+        logits = torch.zeros(1, 8, 8, 2)
+        logits[..., 0] = 8.0  # confident and correct background
+        logits[0, 0, :4, 0] = -8.0  # four pixels confidently predicted as foreground
+        logits[0, 0, :4, 1] = 8.0
+        targets = torch.zeros(1, 8, 8, dtype=torch.long)
+        ohem = OHEMCrossEntropyLoss(ratio=1.0, min_kept=4).forward(logits, targets)["loss"]
+        assert ohem > F.cross_entropy(logits.permute(0, 3, 1, 2), targets)
+        # Exactly the four hard pixels are kept.
+        assert torch.allclose(ohem, _per_pixel_ce(logits, targets)[0, 0, :4].mean())
+
+    def test_golden_kept_set(self):
+        """All foreground plus the top k = clamp(ratio * n_fg, min_kept, n_bg) background."""
+        torch.manual_seed(2)
+        logits = torch.randn(2, 8, 8, 2)
+        targets = (torch.rand(2, 8, 8) > 0.8).long()
+        loss = OHEMCrossEntropyLoss(ratio=2.0, min_kept=8).forward(logits, targets)["loss"]
+
+        per_pixel = _per_pixel_ce(logits, targets)
+        fg = targets > 0
+        k = min(max(int(2.0 * max(int(fg.sum()), 1)), 8), int((~fg).sum()))
+        expected = torch.cat([per_pixel[fg], torch.topk(per_pixel[~fg], k).values]).mean()
+        assert torch.allclose(loss, expected)
+
+    def test_no_foreground_keeps_min_kept_and_has_a_gradient(self):
+        """A batch of background only mines the hardest min_kept pixels."""
+        logits, _ = _seg_batch(num_classes=3)
+        targets = torch.zeros(2, 8, 8, dtype=torch.int32)
+        loss = OHEMCrossEntropyLoss(min_kept=16).forward(logits, targets)["loss"]
+        expected = torch.topk(_per_pixel_ce(logits, targets).flatten(), 16).values.mean()
+        assert torch.allclose(loss, expected)
+        loss.backward()
+        assert logits.grad is not None and logits.grad.abs().sum() > 0
+
+    def test_ignore_index_excludes_void_pixels(self):
+        """Void pixels do not count; keeping everything gives the mean over valid pixels."""
+        torch.manual_seed(0)
+        logits = torch.randn(1, 4, 4, 2)
+        targets = torch.zeros(1, 4, 4, dtype=torch.int64)
+        targets[0, 0, :] = 255  # a void row
+        targets[0, 1, 0] = 1  # one foreground pixel
+        ohem = OHEMCrossEntropyLoss(ratio=1e9, min_kept=64, ignore_index=255)
+        per_pixel = _per_pixel_ce(logits, targets, ignore_index=255)
+        expected = per_pixel[targets != 255].mean()
+        assert torch.allclose(ohem.forward(logits, targets)["loss"], expected)
+
+    def test_void_pixels_never_dilute_the_kept_set(self):
+        """When k is clamped to a small background pool, the zero-loss void pixels stay out."""
+        torch.manual_seed(1)
+        logits = torch.randn(1, 2, 4, 3)
+        targets = torch.full((1, 2, 4), 255, dtype=torch.int64)
+        targets[0, 0, :2] = 0  # two valid background pixels, the rest void
+        loss = OHEMCrossEntropyLoss(min_kept=4096, ignore_index=255).forward(logits, targets)
+        per_pixel = _per_pixel_ce(logits, targets, ignore_index=255)
+        assert torch.allclose(loss["loss"], per_pixel[targets == 0].mean())
+        assert loss["loss"] > per_pixel.mean()  # the diluted value would be smaller
+
+    def test_two_class_logits_fold_category_ids_like_a_binary_mask(self):
+        """COCO category ids 0 to 7 train a two-class net as background against any object."""
+        torch.manual_seed(0)
+        logits = torch.randn(2, 8, 8, 2)
+        categories = torch.randint(0, 8, (2, 8, 8), dtype=torch.int32)
+        binary = (categories > 0).to(torch.int32)
+        node = OHEMCrossEntropyLoss(min_kept=16)
+        assert torch.allclose(
+            node.forward(logits, categories)["loss"], node.forward(logits, binary)["loss"]
+        )
+
+    def test_fold_keeps_the_ignore_index(self):
+        """A void label survives the fold when it is the ignore_index."""
+        torch.manual_seed(0)
+        logits = torch.randn(2, 8, 8, 2)
+        targets = torch.randint(0, 8, (2, 8, 8))
+        targets[:, 0, :] = 255
+        node = OHEMCrossEntropyLoss(ratio=1e9, min_kept=2 * 8 * 8, ignore_index=255)
+        folded = torch.where(targets == 255, targets, targets.clamp(max=1))
+        expected = _per_pixel_ce(logits, folded, ignore_index=255)[targets != 255].mean()
+        assert torch.allclose(node.forward(logits, targets)["loss"], expected)
+
+    def test_multiclass_out_of_range_ids_still_raise(self):
+        """Only two-class logits fold; on K > 2 an id outside 0 to K-1 fails."""
+        with pytest.raises((IndexError, RuntimeError)):
+            OHEMCrossEntropyLoss().forward(torch.randn(2, 8, 8, 4), torch.full((2, 8, 8), 7))
+
+    def test_weight_scaling_and_trailing_target_channel(self):
+        """weight scales the loss; a [B, H, W, 1] target matches the [B, H, W] one."""
+        logits, targets = _seg_batch(num_classes=3)
+        one = OHEMCrossEntropyLoss(min_kept=16).forward(logits, targets)["loss"]
+        two = OHEMCrossEntropyLoss(weight=2.0, min_kept=16).forward(logits, targets)["loss"]
+        squeezed = OHEMCrossEntropyLoss(min_kept=16).forward(logits, targets.unsqueeze(-1))
+        assert torch.allclose(2.0 * one, two)
+        assert torch.allclose(one, squeezed["loss"])
+
+    def test_reload_keeps_the_hparams(self, tmp_path):
+        """A saved pipeline rebuilds the loss with its hparams."""
+        from cuvis_ai_core.pipeline.factory import PipelineBuilder
+
+        hparams = {"weight": 0.5, "ratio": 2.0, "min_kept": 8, "ignore_index": 255}
+        config = {
+            "metadata": {"name": "ohem_reload"},
+            "nodes": [
+                {
+                    "name": "ohem",
+                    "class_name": "cuvis_ai.node.losses.OHEMCrossEntropyLoss",
+                    "hparams": hparams,
+                }
+            ],
+            "connections": [],
+        }
+        yaml_path = tmp_path / "ohem.yaml"
+        PipelineBuilder().build_from_config(config).save_to_file(yaml_path, save_weights=False)
+        (loaded,) = PipelineBuilder().build_from_config(yaml_path).nodes
+        assert isinstance(loaded, OHEMCrossEntropyLoss)
+        assert loaded.hparams == hparams
 
 
 if __name__ == "__main__":
