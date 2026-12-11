@@ -14,10 +14,13 @@ The script fetches ``https://huggingface.co/datasets/<org>/<hf_repo>/raw/main/RE
 for each dataset, strips the HuggingFace YAML frontmatter (MkDocs
 would otherwise interpret it as page metadata), rewrites relative
 image links to absolute HF ``resolve/main`` URLs so they render outside
-the HF UI, inserts the blank line MkDocs needs before a list that follows
-prose (``tests/docs`` enforces it for every page), prepends a small
-"Mirrored from HuggingFace" attribution admonition, and writes the result
-to ``docs/catalogs/datasets/<display_slug>.md``.
+the HF UI, turns the card's light and dark banner (shown one at a time by HF's
+theme classes) into Material's ``#only-light`` / ``#only-dark`` pair, inserts
+the blank line MkDocs needs before a list that follows prose (``tests/docs``
+enforces it for every page), prepends a small "Mirrored from HuggingFace"
+attribution admonition, and writes the result to
+``docs/catalogs/datasets/<display_slug>.md``. A card that shows the dark banner
+without the light one is not written and counts as a failed card.
 
 The display slug can differ from the HF repo name — useful when the HF
 repo carries a long descriptive name but the docs want a shorter label
@@ -88,6 +91,24 @@ RELATIVE_LINK_RE = re.compile(
 LIST_ITEM_RE = re.compile(r"^[ \t]*(?:[-*+]|\d+\.)\s+")
 FENCE_LINE_RE = re.compile(r"^[ \t]*(```|~~~)")
 
+BANNER_URL = (
+    "https://raw.githubusercontent.com/cubert-hyperspectral/cuvis.sdk/main/branding/logo/banner.png"
+)
+BANNER_DARK_URL = BANNER_URL.removesuffix(".png") + "_dark.png"
+# HTML comments, fenced code blocks and inline code are matched whole, so an <img> inside them
+# is neither counted nor rewritten. A quoted attribute value may contain ">".
+IMG_OR_SKIPPED_RE = re.compile(
+    r"(?P<skipped><!--.*?-->|^[ \t]*(?P<fence>```|~~~).*?^[ \t]*(?P=fence)|`[^`\n]+`)"
+    r"""|<img\b(?:[^>"']|"[^"]*"|'[^']*')*>""",
+    re.IGNORECASE | re.DOTALL | re.MULTILINE,
+)
+IMG_SRC_RE = re.compile(r"""(?<![\w-])src\s*=\s*(["'])(.*?)\1""", re.IGNORECASE)
+IMG_CLASS_RE = re.compile(r"""\s+class\s*=\s*(["']).*?\1""", re.IGNORECASE)
+
+
+class UnpairedBannerError(ValueError):
+    """A card shows the dark banner without the light one, so no theme pair can be built."""
+
 
 def _fetch(url: str) -> str:
     req = Request(url, headers={"User-Agent": "cuvis-ai-docs-sync/1.0"})
@@ -129,6 +150,44 @@ def _blank_line_before_lists(text: str) -> str:
     return "\n".join(out) + ("\n" if text.endswith("\n") else "")
 
 
+def _banner_to_material_images(text: str) -> str:
+    """Turn the card's light and dark banner into Material's ``#only-light`` / ``#only-dark`` pair.
+
+    On Hugging Face the pair is two ``<img>`` tags that HF's theme classes show one at a time.
+    MkDocs knows none of those classes and would show both, so each banner gets Material's
+    fragment instead and loses its ``class``. Only ``<img>`` tags whose ``src`` is one of the
+    two ``cuvis.sdk`` branding URLs are touched, and only when the card shows both; a card that
+    shows the light banner alone stays as it is. Images inside HTML comments, fenced code blocks
+    (three backticks or tildes) and one-line single-backtick code spans are not shown, so they
+    are neither counted nor changed. The scan does not recognize longer fences, multi-line or
+    double-backtick code spans, indented code, or ``src=`` written inside another attribute's
+    value: an image there counts as shown, which can fail the card, or let through a card that
+    already shows only the dark banner on Hugging Face.
+
+    Raises:
+        UnpairedBannerError: The card shows the dark banner as an image but not the light one,
+            so the page would show the dark banner on the light scheme.
+    """
+    tags = [m.group(0) for m in IMG_OR_SKIPPED_RE.finditer(text) if not m["skipped"]]
+    sources = {src.group(2) for tag in tags if (src := IMG_SRC_RE.search(tag))}
+    if BANNER_DARK_URL not in sources:
+        return text
+    if BANNER_URL not in sources:
+        raise UnpairedBannerError(f"dark banner without its light partner: {BANNER_DARK_URL}")
+    fragments = {BANNER_URL: "#only-light", BANNER_DARK_URL: "#only-dark"}
+
+    def rewrite(match: re.Match[str]) -> str:
+        tag = match.group(0)
+        src = None if match["skipped"] else IMG_SRC_RE.search(tag)
+        if src is None or src.group(2) not in fragments:
+            return tag
+        quote, url = src.group(1), src.group(2)
+        tag = f"{tag[: src.start()]}src={quote}{url}{fragments[url]}{quote}{tag[src.end() :]}"
+        return IMG_CLASS_RE.sub("", tag)
+
+    return IMG_OR_SKIPPED_RE.sub(rewrite, text)
+
+
 def _header(hf_repo: str) -> str:
     page = HF_PAGE_URL.format(org=ORG, name=hf_repo)
     return (
@@ -154,6 +213,7 @@ def sync_one(display_slug: str, hf_repo: str) -> Path:
     body = _fetch(url)
     body = _strip_frontmatter(body)
     body = _absolutise_assets(body, hf_repo)
+    body = _banner_to_material_images(body)
     body = _blank_line_before_lists(body)
     if not body.strip():
         body = _empty_body_fallback(hf_repo)
@@ -172,7 +232,7 @@ def main() -> int:
     for display_slug, hf_repo in DATASETS:
         try:
             sync_one(display_slug, hf_repo)
-        except (HTTPError, URLError) as exc:
+        except (HTTPError, URLError, UnpairedBannerError) as exc:
             print(f"  FAILED {display_slug} ({hf_repo}): {exc}", file=sys.stderr)
             failures.append((display_slug, str(exc)))
     if failures:

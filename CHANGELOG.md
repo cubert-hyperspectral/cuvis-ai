@@ -8,6 +8,7 @@
   - `SegmentationAnomalyScore` (`cuvis_ai.node.conversion`): turns segmentation logits into the `scores` map and the `anomaly_score` of an anomaly node, the mean of the top `top_frac` of a frame's pixels. It counts the pixels with `topk_mean` of cuvis-ai-core, the rule `FrameScoreGate` uses, which gives the count the unet node took. Unlike the unet node it carries the `onnx` tag: it passes the ONNX export contract.
 - `cuvis_ai_builtin.yaml` lists the three nodes, generated with `emit_metadata`.
 - `tests/plugins/test_no_removed_plugin_classes.py` lets the `unet` manifest list its three copies while the pinned v0.6.0 ships them, and fails once a unet release drops one, so the exemption cannot go stale.
+- The README banner follows the reader's light or dark theme, and the dataset pages mirrored from Hugging Face show the banner that matches the docs color scheme: `scripts/sync_hf_readmes.py` turns the card's light and dark banner into Material's `#only-light` / `#only-dark` images and fails a card whose dark banner has no light partner. The README writes the product names as CUVIS.AI and CUVIS.SDK.
 
 ## 0.23.3 - 2026-12-07
 

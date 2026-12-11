@@ -1,6 +1,9 @@
-![image](https://github.com/cubert-hyperspectral/cuvis.sdk/blob/main/branding/logo/banner.png?raw=true)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/cubert-hyperspectral/cuvis.sdk/main/branding/logo/banner_dark.png">
+  <img alt="Cubert banner" src="https://raw.githubusercontent.com/cubert-hyperspectral/cuvis.sdk/main/branding/logo/banner.png">
+</picture>
 
-# Cuvis.AI
+# CUVIS.AI
 
 [![PyPI][pypi-badge]][pypi-link]
 [![CI][ci-badge]][ci-link]
@@ -15,23 +18,23 @@
 [cov-badge]: https://img.shields.io/codecov/c/github/cubert-hyperspectral/cuvis-ai?style=flat-square&logo=codecov&logoColor=white
 [cov-link]: https://codecov.io/gh/cubert-hyperspectral/cuvis-ai
 
-Cuvis.AI is an opensource and extensible framework for building AI powered processing pipelines for hyperspectral video data.
+CUVIS.AI is an opensource and extensible framework for building AI powered processing pipelines for hyperspectral video data.
 It allows you to process and structure spectral data, train and apply machine learning models, visualize and interpret results, and deploy applications in real time environments.
 Pipelines are built from reusable modular nodes and can be extended with custom plugins or external integrations.
-Cuvis.AI bridges the gap between hyperspectral hardware and real world applications and enables faster development, testing, and deployment of new solutions.
+CUVIS.AI bridges the gap between hyperspectral hardware and real world applications and enables faster development, testing, and deployment of new solutions.
 
 
 ## Platform
 
-Cuvis.AI is split across three repositories:
+CUVIS.AI is split across three repositories:
 
 | Repository | Role |
 |---|---|
-| [cuvis-ai-core](https://github.com/cubert-hyperspectral/cuvis-ai-core) | Framework: base `Node` class, pipeline orchestration, two-phase training, gRPC services, plugin system |
-| [cuvis-ai-schemas](https://github.com/cubert-hyperspectral/cuvis-ai-schemas) | Shared Protobuf / gRPC schema definitions and generated types |
-| **cuvis-ai** (this repo) | Catalog: 160+ built-in nodes for anomaly detection, preprocessing, band selection, and more |
+| [`cuvis-ai-core`](https://github.com/cubert-hyperspectral/cuvis-ai-core) | Framework: base `Node` class, pipeline orchestration, two-phase training, gRPC services, plugin system |
+| [`cuvis-ai-schemas`](https://github.com/cubert-hyperspectral/cuvis-ai-schemas) | Shared Protobuf / gRPC schema definitions and generated types |
+| **`cuvis-ai`** (this repo) | Catalog: 160+ built-in nodes for anomaly detection, preprocessing, band selection, and more |
 
-Data I/O lives in the [cuvis-ai-dataloader](https://github.com/cubert-hyperspectral/cuvis-ai-dataloader) plugin: pluggable hyperspectral DataModules (cu3s + COCO, TIFF + paired PNG). It owns the Cuvis SDK dependency, so install it there if you need `.cu3s` / `.cu3` reads.
+Data I/O lives in the [`cuvis-ai-dataloader`](https://github.com/cubert-hyperspectral/cuvis-ai-dataloader) plugin: pluggable hyperspectral DataModules (cu3s + COCO, TIFF + paired PNG). It owns the CUVIS.SDK dependency, so install it there if you need `.cu3s` / `.cu3` reads.
 
 ## Quick Start
 

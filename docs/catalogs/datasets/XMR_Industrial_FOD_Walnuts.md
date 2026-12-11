@@ -2,7 +2,8 @@
     This page mirrors the README of [`cubert-gmbh/XMR_Industrial_Foreign_Object_Detection_Walnuts`](https://huggingface.co/datasets/cubert-gmbh/XMR_Industrial_Foreign_Object_Detection_Walnuts).
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/cubert-hyperspectral/cuvis.sdk/main/branding/logo/banner.png" alt="Cubert Hyperspectral" width="560"/>
+  <img src="https://raw.githubusercontent.com/cubert-hyperspectral/cuvis.sdk/main/branding/logo/banner.png#only-light" alt="Cubert Hyperspectral" width="560"/>
+  <img src="https://raw.githubusercontent.com/cubert-hyperspectral/cuvis.sdk/main/branding/logo/banner_dark.png#only-dark" alt="Cubert Hyperspectral" width="560"/>
 </p>
 
 <p align="center">
