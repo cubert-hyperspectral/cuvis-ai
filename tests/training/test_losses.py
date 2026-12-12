@@ -765,10 +765,30 @@ class TestOHEMCrossEntropyLoss:
         expected = _per_pixel_ce(logits, folded, ignore_index=255)[targets != 255].mean()
         assert torch.allclose(node.forward(logits, targets)["loss"], expected)
 
-    def test_multiclass_out_of_range_ids_still_raise(self):
-        """Only two-class logits fold; on K > 2 an id outside 0 to K-1 fails."""
-        with pytest.raises((IndexError, RuntimeError)):
+    def test_multiclass_out_of_range_ids_raise(self):
+        """Only two-class logits fold; on K > 2 an id outside 0 to K-1 raises, naming the ids."""
+        with pytest.raises(ValueError, match="target ids span 7 to 7"):
             OHEMCrossEntropyLoss().forward(torch.randn(2, 8, 8, 4), torch.full((2, 8, 8), 7))
+
+    @pytest.mark.parametrize("num_classes", [2, 4])
+    def test_a_negative_id_other_than_ignore_index_raises(self, num_classes):
+        """A stray -1 next to the void label 255 is not a class: the node says so, not torch."""
+        targets = torch.zeros(1, 8, 8, dtype=torch.int32)
+        targets[0, 0, :2] = torch.tensor([-1, 255])
+        with pytest.raises(ValueError, match="target ids span -1 to 0"):
+            OHEMCrossEntropyLoss(ignore_index=255).forward(
+                torch.randn(1, 8, 8, num_classes), targets
+            )
+
+    def test_void_label_and_folded_ids_pass_the_id_check(self):
+        """ignore_index may lie outside the classes, and two-class logits take any id from 0 up."""
+        targets = torch.tensor([[[0, 1, 2, 7], [255, 255, 0, 3]]], dtype=torch.int32)
+        loss = OHEMCrossEntropyLoss(ignore_index=255).forward(torch.randn(1, 2, 4, 2), targets)
+        assert torch.isfinite(loss["loss"])
+        targets = torch.tensor([[[0, 1, 2, 3], [-100, -100, 0, 3]]], dtype=torch.int32)
+        assert torch.isfinite(
+            OHEMCrossEntropyLoss().forward(torch.randn(1, 2, 4, 4), targets)["loss"]
+        )
 
     def test_weight_scaling_and_trailing_target_channel(self):
         """weight scales the loss; a [B, H, W, 1] target matches the [B, H, W] one."""

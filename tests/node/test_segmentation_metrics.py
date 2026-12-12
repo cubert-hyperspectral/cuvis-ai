@@ -507,9 +507,10 @@ def test_empty_batch_adds_nothing() -> None:
     assert out == {"metrics": []}
     assert node.compute() == _approx(before)
     assert node.confusion_matrix().sum() == 32
-    # As the first batch of a pass it still starts a new pass.
+    # As the first batch of a pass it still starts a new pass, the counts included.
     out = node.forward(logits[:0], targets[:0], context=_ctx(0))
     assert out == {"metrics": []} and node.pooled_metrics() == {}
+    assert node.confusion_matrix().sum() == 0
 
 
 def test_without_a_context_an_empty_batch_adds_nothing() -> None:
@@ -562,43 +563,80 @@ def test_class_counts_go_to_torchmetrics_in_bounded_chunks(monkeypatch) -> None:
         )
 
 
+def _metric_states(node: SegMetrics) -> dict[str, torch.Tensor]:
+    """Every torchmetrics state tensor of the node, keyed by metric, state and list index."""
+    from torchmetrics import Metric as TorchMetric
+
+    return {
+        f"{metric_name}.{name}.{i}": tensor
+        for metric_name, metric in node.named_modules()
+        if isinstance(metric, TorchMetric)
+        for name, value in metric.metric_state.items()
+        for i, tensor in enumerate(value if isinstance(value, list) else [value])
+    }
+
+
+def _hits_then_misses(hits: int, misses: int) -> list[tuple[torch.Tensor, torch.Tensor]]:
+    """One batch of ``hits`` object frames found exactly, then ``misses`` single missed frames."""
+    targets = _mask_with_block(slice(2, 6), slice(2, 6))
+    hit = (_logits_from_mask(targets).repeat(hits, 1, 1, 1), targets.repeat(hits, 1, 1))
+    return [hit] + [(_logits_from_mask(torch.zeros_like(targets)), targets)] * misses
+
+
 @pytest.mark.parametrize("aggregation_level", ["samplewise", "global"])
 def test_true_half_precision_keeps_the_metric_states(aggregation_level: str) -> None:
     """Lightning's "bf16-true" and "16-true" convert the whole model with ``to(dtype=...)``.
 
-    The metric states keep their dtypes, so a frame count goes on past 256, where a bfloat16
-    count stops: 256 frames found and then 16 frames missed pool to a foreground IoU of
-    256 / 272 at both levels.
+    The metric states keep their dtypes and their values: 257 is no bfloat16 number, and a
+    bfloat16 frame count stops at 256. 257 frames found and then 16 frames missed pool to a
+    foreground IoU of 257 / 273 at both levels.
     """
-    from torchmetrics import Metric as TorchMetric
-
-    def state_dtypes(node: SegMetrics) -> dict[str, torch.dtype]:
-        return {
-            f"{metric_name}.{name}.{i}": tensor.dtype
-            for metric_name, metric in node.named_modules()
-            if isinstance(metric, TorchMetric)
-            for name, value in metric.metric_state.items()
-            for i, tensor in enumerate(value if isinstance(value, list) else [value])
-        }
-
-    targets = _mask_with_block(slice(2, 6), slice(2, 6))
-    miss = _logits_from_mask(torch.zeros_like(targets))
-    batches = [(_logits_from_mask(targets).repeat(256, 1, 1, 1), targets.repeat(256, 1, 1))]
-    batches += [(miss, targets)] * 16
+    batches = _hits_then_misses(257, 16)
     reference, node = (
         SegMetrics(name="SegMetrics", num_classes=2, aggregation_level=aggregation_level)
         for _ in range(2)
     )
     node.forward(*batches[0])
-    before = state_dtypes(node)
+    reference.forward(*batches[0])
 
     node = node.to(dtype=torch.bfloat16)
-    assert state_dtypes(node) == before
+    states, expected = _metric_states(node), _metric_states(reference)
+    assert states.keys() == expected.keys()
+    for name, state in states.items():
+        assert state.dtype == expected[name].dtype and torch.equal(state, expected[name]), name
     for batch in batches[1:]:
         node.forward(*batch)
-    for batch in batches:
         reference.forward(*batch)
-    assert node.compute()["fg_iou"] == pytest.approx(256 / 272)
+    assert node.compute()["fg_iou"] == pytest.approx(257 / 273)
+    assert node.compute() == _approx(reference.compute())
+
+
+@pytest.mark.parametrize("default_dtype", [torch.bfloat16, torch.float16])
+@pytest.mark.parametrize("aggregation_level", ["samplewise", "global"])
+def test_built_under_a_half_default_dtype_the_states_are_float32(
+    aggregation_level: str, default_dtype: torch.dtype
+) -> None:
+    """A node built while the default dtype is half (Lightning's ``module_init_context`` under
+    true half precision) still sums in float32, also after a reset."""
+    previous = torch.get_default_dtype()
+    torch.set_default_dtype(default_dtype)
+    try:
+        node = SegMetrics(name="SegMetrics", num_classes=2, aggregation_level=aggregation_level)
+    finally:
+        torch.set_default_dtype(previous)
+    reference = SegMetrics(name="SegMetrics", num_classes=2, aggregation_level=aggregation_level)
+    node.reset()
+
+    for batch in _hits_then_misses(257, 16):
+        node.forward(*batch)
+        reference.forward(*batch)
+    half = {
+        name
+        for name, s in _metric_states(node).items()
+        if s.dtype in (torch.float16, torch.bfloat16)
+    }
+    assert half == set()
+    assert node.compute()["fg_iou"] == pytest.approx(257 / 273)
     assert node.compute() == _approx(reference.compute())
 
 

@@ -1181,7 +1181,9 @@ class OHEMCrossEntropyLoss(LossNode):
     the mean over the pixels that are not void, and 0 when every pixel is void.
 
     On two-class logits every target id above 1 folds into 1, so a COCO category-id mask trains
-    as background against any object. Not exportable: the kept set depends on the targets, so
+    as background against any object. Any other id that is no class of the logits and not
+    ``ignore_index`` (a negative id, or on more than two classes an id of K or more) raises
+    ``ValueError``. Not exportable: the kept set depends on the targets, so
     ``forward`` indexes with boolean masks and picks ``k`` from a count. A loss runs in training
     and evaluation only, outside any exported span.
 
@@ -1251,6 +1253,12 @@ class OHEMCrossEntropyLoss(LossNode):
         -------
         dict[str, Tensor]
             Dictionary with "loss" key containing the scalar OHEM cross-entropy
+
+        Raises
+        ------
+        ValueError
+            When the logits have one channel, or a target id other than ``ignore_index`` is
+            no class of the logits: a negative id, or on K > 2 classes an id of K or more.
         """
         if logits.shape[-1] == 1:
             raise ValueError(
@@ -1259,6 +1267,7 @@ class OHEMCrossEntropyLoss(LossNode):
                 "AnomalyBCEWithLogits for single-logit binary heads."
             )
         logits_bchw, targets_bhw = _to_bchw_targets(logits, targets)
+        self._check_target_ids(targets_bhw, logits_bchw.shape[1])
         targets_bhw = _fold_targets(targets_bhw, logits_bchw.shape[1], self.ignore_index)
         per_pixel = F.cross_entropy(
             logits_bchw, targets_bhw, reduction="none", ignore_index=self.ignore_index
@@ -1280,6 +1289,27 @@ class OHEMCrossEntropyLoss(LossNode):
         else:  # every pixel is void: their losses are 0, so the sum is a zero with a graph
             loss = per_pixel.sum()
         return {"loss": self.weight * loss}
+
+    def _check_target_ids(self, targets: Tensor, num_classes: int) -> None:
+        """Raise ``ValueError`` for a target id other than ``ignore_index`` that is no class.
+
+        Two-class logits take every id from 0 up (the ids above 1 fold into 1); K > 2 classes
+        take 0 to K-1. torch would otherwise stop with its own IndexError, or on CUDA with a
+        device-side assert that ends the process's CUDA context.
+        """
+        labeled = targets[targets != self.ignore_index]
+        if labeled.numel() == 0:
+            return
+        lowest, highest = (int(v) for v in torch.aminmax(labeled))
+        if lowest >= 0 and (num_classes == 2 or highest < num_classes):
+            return
+        allowed = (
+            "0 and up (ids above 1 fold into 1)" if num_classes == 2 else f"0 to {num_classes - 1}"
+        )
+        raise ValueError(
+            f"{self.name}: target ids span {lowest} to {highest}, but {num_classes}-class logits "
+            f"take ids {allowed} and the void label ignore_index={self.ignore_index}"
+        )
 
 
 __all__ = [

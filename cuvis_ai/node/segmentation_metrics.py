@@ -237,7 +237,8 @@ class SegMetrics(Node):
 
     Under Lightning's true half precision ("16-true", "bf16-true") the trainer converts the
     whole model to half floats. The metric states of this node keep their float32 sums and int64
-    counts (see ``_apply``), and every ratio divides in float32.
+    counts with their values (see ``_apply``), also in a node built while the default dtype is
+    half, and every ratio divides in float32.
 
     Not exportable: the node runs at validation and test only and returns Python ``Metric``
     objects. It runs in one process only: in a run with more than one process ``forward`` raises
@@ -358,6 +359,9 @@ class SegMetrics(Node):
             names = class_names or [f"class_{c}" for c in range(num_classes)]
             self._iou_names = [f"iou_{name}" for name in names[1:]]
         self.POOLED_METRIC_NAMES = frozenset(self._pooled_objects())
+        # torchmetrics creates the float states in the default dtype, which is half when a
+        # model is built under true half precision; the sums start as float32 whatever it is.
+        super()._apply(lambda tensor: tensor.float() if tensor.is_floating_point() else tensor)
         self.reset()
 
     def reset(self) -> None:
@@ -367,17 +371,18 @@ class SegMetrics(Node):
                 module.reset()
 
     def _apply(self, fn: Callable[[Tensor], Tensor], recurse: bool = True) -> SegMetrics:
-        """Move the metric states with the module, but keep their dtypes.
+        """Move the metric states with the module, but keep their dtypes and values.
 
         ``Module.to(dtype=...)`` converts the float states of a torchmetrics object, and
         Lightning's "16-true" and "bf16-true" convert the whole model that way. A bfloat16 frame
         count stops at 256, so ``MeanIoU`` would pool any later frame as if it were not there.
-        The node holds no parameters, only these states.
+        Where ``fn`` would change a state's dtype, the original state moves to ``fn``'s device
+        instead, so no value is rounded. The node holds no parameters, only these states.
         """
 
         def keep_dtype(tensor: Tensor) -> Tensor:
             moved = fn(tensor)
-            return moved if moved.dtype == tensor.dtype else moved.to(tensor.dtype)
+            return moved if moved.dtype == tensor.dtype else tensor.to(moved.device)
 
         return super()._apply(keep_dtype, recurse)
 
