@@ -322,6 +322,7 @@ REFUSED_WITHIN_SPEC: dict[tuple[str, str], str] = {
     ("DeepSVDDCenterTracker", "alpha"): _OPEN,
     ("DeepSVDDSoftBoundaryLoss", "nu"): _OPEN,
     ("FrameScoreGate", "topk_frac"): _OPEN,
+    ("SegmentationAnomalyScore", "top_frac"): _OPEN,
     ("TwoStageBinaryDecider", "top_k_fraction"): _OPEN,
     ("ConcreteChannelMixer", "tau_start"): _OPEN,
     ("ConcreteChannelMixer", "tau_end"): _OPEN,
@@ -369,6 +370,7 @@ REFUSED_WITHIN_SPEC: dict[tuple[str, str], str] = {
     ("SavitzkyGolay", "window_length"): "odd, and above polyorder",
     ("BlobDetector", "max_area"): _JOINT,
     ("MaskComposite", "labels"): _JOINT,
+    ("SegMetrics", "class_names"): "needs num_classes and one distinct name per class id",
     ("ScoreHeatmapVisualizer", "cmap"): (
         "a name out of matplotlib's colormap registry, which differs between its versions"
     ),

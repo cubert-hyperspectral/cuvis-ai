@@ -12,7 +12,7 @@ from cuvis_ai_schemas.pipeline import PortSpec
 from loguru import logger
 from torch import Tensor
 
-from cuvis_ai.node._checks import require_eps
+from cuvis_ai.node._checks import require_eps, require_finite, require_int
 from cuvis_ai_core.node import Node
 
 # The reductions a torch loss takes. torch checks the name only when the loss is computed,
@@ -956,7 +956,8 @@ def _soft_dice_loss(
     return 1.0 - dice.mean()
 
 
-_SEG_LOGITS_SPEC = PortSpec(
+#: Port spec of per-pixel class logits, shared by the segmentation losses, metric and score.
+SEG_LOGITS_SPEC = PortSpec(
     dtype=torch.float32,
     shape=(-1, -1, -1, -1),
     description="Per-pixel class logits [B, H, W, num_classes]",
@@ -1013,7 +1014,7 @@ class DiceLoss(LossNode):
         }
     )
 
-    INPUT_SPECS = {"logits": _SEG_LOGITS_SPEC, "targets": _SEG_TARGETS_SPEC}
+    INPUT_SPECS = {"logits": SEG_LOGITS_SPEC, "targets": _SEG_TARGETS_SPEC}
     OUTPUT_SPECS = {"loss": _SEG_LOSS_OUT_SPEC}
 
     # eps: enforced by `require_eps` below.
@@ -1108,7 +1109,7 @@ class CrossEntropyLoss(LossNode):
         }
     )
 
-    INPUT_SPECS = {"logits": _SEG_LOGITS_SPEC, "targets": _SEG_TARGETS_SPEC}
+    INPUT_SPECS = {"logits": SEG_LOGITS_SPEC, "targets": _SEG_TARGETS_SPEC}
     OUTPUT_SPECS = {"loss": _SEG_LOSS_OUT_SPEC}
 
     def __init__(
@@ -1161,12 +1162,163 @@ class CrossEntropyLoss(LossNode):
         return {"loss": self.weight * loss}
 
 
+def _fold_targets(targets: Tensor, num_classes: int, ignore_index: int) -> Tensor:
+    """For two-class logits, fold every target id above 1 into 1; keep ``ignore_index``."""
+    if num_classes != 2:
+        return targets
+    return torch.where(targets == ignore_index, targets, targets.clamp(max=1))
+
+
+class OHEMCrossEntropyLoss(LossNode):
+    """Cross-entropy with online hard-example mining (OHEM) on the background.
+
+    Keeps every foreground pixel (class index ``> 0``) plus the hardest background pixels, the
+    top ``k = min(max(ratio * max(n_fg, 1), min_kept), n_bg)`` by per-pixel loss, rounded
+    down, and averages the cross-entropy over that kept set only. The model then has to learn
+    the background pixels it still fires on, instead of letting the large majority of easy
+    background pixels average the signal away. A batch without foreground still mines the
+    hardest ``max(ratio, min_kept)`` background pixels. When nothing can be kept, the loss is
+    the mean over the pixels that are not void, and 0 when every pixel is void.
+
+    On two-class logits every target id above 1 folds into 1, so a COCO category-id mask trains
+    as background against any object. Any other id that is no class of the logits and not
+    ``ignore_index`` (a negative id, or on more than two classes an id of K or more) raises
+    ``ValueError``. Not exportable: the kept set depends on the targets, so
+    ``forward`` indexes with boolean masks and picks ``k`` from a count. A loss runs in training
+    and evaluation only, outside any exported span.
+
+    Parameters
+    ----------
+    weight : float, optional
+        Scalar multiplier applied to the loss, for combining several losses (default: 1.0)
+    ratio : float, optional
+        Number of hard background pixels kept per foreground pixel (default: 3.0)
+    min_kept : int, optional
+        Lower bound on the number of background pixels kept, so batches with few or no
+        foreground pixels still give a gradient (default: 4096)
+    ignore_index : int, optional
+        Target value of void pixels, which stay out of the loss, out of the foreground and
+        background split and out of the kept set (default: -100, PyTorch's default). Set it to
+        the void label, such as 255: on two-class logits any other id above 1 trains as
+        foreground. On two-class logits 0 or 1 removes a class: with 0 every background pixel
+        is void, with 1 every object id folds into the void label.
+
+    Examples
+    --------
+    >>> ohem = OHEMCrossEntropyLoss(ratio=3.0, min_kept=4096, ignore_index=255)
+    >>> loss = ohem.forward(logits=logits_bhwk, targets=mask_bhw)["loss"]
+    """
+
+    _category = NodeCategory.LOSS
+    _tags = frozenset(
+        {NodeTag.TRAINING, NodeTag.DIFFERENTIABLE, NodeTag.TORCH, NodeTag.SEGMENTATION}
+    )
+
+    INPUT_SPECS = {"logits": SEG_LOGITS_SPEC, "targets": _SEG_TARGETS_SPEC}
+    OUTPUT_SPECS = {"loss": _SEG_LOSS_OUT_SPEC}
+    HPARAM_SPECS = {"ratio": {"min": 0.0}, "min_kept": {"min": 0}}
+
+    def __init__(
+        self,
+        weight: float = 1.0,
+        ratio: float = 3.0,
+        min_kept: int = 4096,
+        ignore_index: int = -100,
+        **kwargs,
+    ) -> None:
+        self.weight = float(weight)
+        self.ratio = require_finite("ratio", ratio)
+        self.min_kept = require_int("min_kept", min_kept, 0)
+        self.ignore_index = int(ignore_index)
+        super().__init__(
+            weight=self.weight,
+            ratio=self.ratio,
+            min_kept=self.min_kept,
+            ignore_index=self.ignore_index,
+            **kwargs,
+        )
+
+    def forward(self, logits: Tensor, targets: Tensor, **_: Any) -> dict[str, Tensor]:
+        """Compute the weighted OHEM cross-entropy from BHWC logits and a mask.
+
+        Parameters
+        ----------
+        logits : Tensor
+            Per-pixel class logits [B, H, W, K]
+        targets : Tensor
+            Integer class-index mask [B, H, W] (a trailing singleton channel
+            is squeezed)
+
+        Returns
+        -------
+        dict[str, Tensor]
+            Dictionary with "loss" key containing the scalar OHEM cross-entropy
+
+        Raises
+        ------
+        ValueError
+            When the logits have one channel, or a target id other than ``ignore_index`` is
+            no class of the logits: a negative id, or on K > 2 classes an id of K or more.
+        """
+        if logits.shape[-1] == 1:
+            raise ValueError(
+                "OHEMCrossEntropyLoss needs multiclass logits [B, H, W, K>=2]; softmax over a "
+                "single logit is constant, so the loss would always be zero. Use DiceLoss or "
+                "AnomalyBCEWithLogits for single-logit binary heads."
+            )
+        logits_bchw, targets_bhw = _to_bchw_targets(logits, targets)
+        self._check_target_ids(targets_bhw, logits_bchw.shape[1])
+        targets_bhw = _fold_targets(targets_bhw, logits_bchw.shape[1], self.ignore_index)
+        per_pixel = F.cross_entropy(
+            logits_bchw, targets_bhw, reduction="none", ignore_index=self.ignore_index
+        )
+        # Void pixels stay out of both sets: their per-pixel loss is 0 and would dilute the
+        # kept set whenever k is clamped to the pool size (small crops).
+        valid = targets_bhw != self.ignore_index
+        fg = (targets_bhw > 0) & valid
+        fg_losses = per_pixel[fg]
+        bg_losses = per_pixel[(~fg) & valid]
+        # Clamped as a float, so a large finite ratio whose product overflows to inf keeps the
+        # whole background instead of failing in int().
+        k = int(min(max(self.ratio * max(fg_losses.numel(), 1), self.min_kept), bg_losses.numel()))
+        kept = torch.cat([fg_losses, torch.topk(bg_losses, k).values])
+        if kept.numel():
+            loss = kept.mean()
+        elif bool(valid.any()):
+            loss = per_pixel[valid].mean()
+        else:  # every pixel is void: their losses are 0, so the sum is a zero with a graph
+            loss = per_pixel.sum()
+        return {"loss": self.weight * loss}
+
+    def _check_target_ids(self, targets: Tensor, num_classes: int) -> None:
+        """Raise ``ValueError`` for a target id other than ``ignore_index`` that is no class.
+
+        Two-class logits take every id from 0 up (the ids above 1 fold into 1); K > 2 classes
+        take 0 to K-1. torch would otherwise stop with its own IndexError, or on CUDA with a
+        device-side assert that ends the process's CUDA context.
+        """
+        labeled = targets[targets != self.ignore_index]
+        if labeled.numel() == 0:
+            return
+        lowest, highest = (int(v) for v in torch.aminmax(labeled))
+        if lowest >= 0 and (num_classes == 2 or highest < num_classes):
+            return
+        allowed = (
+            "0 and up (ids above 1 fold into 1)" if num_classes == 2 else f"0 to {num_classes - 1}"
+        )
+        raise ValueError(
+            f"{self.name}: target ids span {lowest} to {highest}, but {num_classes}-class logits "
+            f"take ids {allowed} and the void label ignore_index={self.ignore_index}"
+        )
+
+
 __all__ = [
     "LossNode",
     "OrthogonalityLoss",
     "AnomalyBCEWithLogits",
     "CrossEntropyLoss",
     "DiceLoss",
+    "OHEMCrossEntropyLoss",
     "MSEReconstructionLoss",
     "SelectorEntropyRegularizer",
     "SelectorDiversityRegularizer",

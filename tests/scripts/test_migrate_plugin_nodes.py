@@ -3,6 +3,7 @@ migrated pipeline builds from the built-ins and reproduces the former arithmetic
 
 from __future__ import annotations
 
+import importlib
 import math
 from pathlib import Path
 
@@ -135,6 +136,38 @@ def test_renamed_classes_keep_their_hparams():
     assert gate["class_name"] == RENAMED["cuvis_ai_patchcore.node.gate.FrameScoreGate"]
     assert gate["hparams"] == {"threshold": 1.0, "topk_frac": 0.001}
     assert "gate" in report.renamed
+
+
+@pytest.mark.parametrize(
+    "plugin_class",
+    [
+        "cuvis_ai_unet.node.losses.OHEMCrossEntropyLoss",
+        "cuvis_ai_unet.node.seg_metrics.SegMetrics",
+        "cuvis_ai_unet.node.scoring.SegmentationAnomalyScore",
+    ],
+)
+def test_unet_segmentation_nodes_become_the_builtins(plugin_class):
+    hparams = {"top_frac": 0.01} if plugin_class.endswith("Score") else {}
+    doc = {
+        "plugins": ["unet"],
+        "nodes": [{"name": "n", "class_name": plugin_class, "hparams": dict(hparams)}],
+        "connections": [],
+    }
+    report = Report(yaml_path=Path("p.yaml"))
+    new_doc, _ = migrate_doc(doc, {}, report)
+    (node,) = new_doc["nodes"]
+    builtin = node["class_name"]
+    assert builtin.startswith("cuvis_ai.node.")
+    assert builtin.rsplit(".", 1)[1] == plugin_class.rsplit(".", 1)[1]
+    assert node["hparams"] == hparams
+    module, name = builtin.rsplit(".", 1)
+    assert hasattr(importlib.import_module(module), name)
+    # The built-in metric and loss refuse a single-logit head, which the unet nodes accepted.
+    refuses_single_logit = not plugin_class.endswith("Score")
+    assert any("single-logit" in n for n in report.notes) is refuses_single_logit
+    # The built-in score can average one pixel fewer at a top_frac other than 0.001.
+    is_score = plugin_class.endswith("Score")
+    assert any("recheck frame thresholds" in n for n in report.notes) is is_score
 
 
 def test_score_range_becomes_the_pooled_statistical_normalizer():
