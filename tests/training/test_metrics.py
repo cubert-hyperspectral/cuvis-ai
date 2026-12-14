@@ -757,7 +757,6 @@ class TestAnomalyDetectionMetricsPixelStride:
 class TestAnomalyDetectionMetricsValid:
     """The optional ``valid`` mask: void pixels and frames leave every value as if absent."""
 
-    PIXEL_NAMES = ("precision", "recall", "f1_score", "iou")
     IMAGE_NAMES = ("image_precision", "image_recall", "image_f1")
 
     @staticmethod
