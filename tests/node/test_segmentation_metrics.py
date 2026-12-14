@@ -468,6 +468,8 @@ def test_without_num_classes_keeps_the_old_names_and_adds_false_alarms() -> None
         ({"num_classes": 3, "class_names": ["bg", "a"]}, "one name per class id"),
         ({"num_classes": 3, "class_names": ["bg", "a", "a"]}, "distinct, non-empty"),
         ({"num_classes": 3, "class_names": ["bg", "a", ""]}, "distinct, non-empty"),
+        # Names that are no strings, and some not hashable: refused before they meet a set.
+        ({"num_classes": 3, "class_names": [{"a": 1}, {"b": 2}, {"c": 3}]}, "distinct, non-empty"),
         ({"aggregation_level": "mean"}, "aggregation_level must be 'samplewise' or 'global'"),
         ({"aggregation_level": None}, "aggregation_level must be 'samplewise' or 'global'"),
     ],

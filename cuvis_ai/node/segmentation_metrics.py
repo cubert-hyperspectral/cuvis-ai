@@ -315,9 +315,10 @@ class SegMetrics(Node):
                     f"class_names needs one name per class id 0 to {num_classes - 1}, background "
                     f"first ({num_classes} names), got {len(class_names)}"
                 )
-            if len(set(class_names)) != len(class_names) or not all(
-                isinstance(n, str) and n for n in class_names
-            ):
+            # The type check runs first: set() would raise TypeError on a name that is no string.
+            if not all(isinstance(n, str) and n for n in class_names) or len(
+                set(class_names)
+            ) != len(class_names):
                 raise ValueError(f"class_names must be distinct, non-empty strings: {class_names}")
         super().__init__(
             num_classes=num_classes,
