@@ -57,6 +57,7 @@ from cuvis_ai.node.pretreatments.crosstalk import BandCrosstalkCorrector
 from cuvis_ai.node.pretreatments.logarithm import Logarithm
 from cuvis_ai.node.pretreatments.savitzky_golay import SavitzkyGolay
 from cuvis_ai.node.pretreatments.standardize import Standardize
+from cuvis_ai.node.segmentation_metrics import SegMetrics
 from cuvis_ai.node.spectral_angle_mapper import SpectralAngleMapper
 from cuvis_ai.node.spectrum_plot import SpectraPlot, SpectrumPlotNode
 from cuvis_ai.node.svm import OneClassSVMDetector
@@ -280,6 +281,8 @@ REFUSED = [
     (DiceLoss, {"ignore_index": 2.5}, "ignore_index"),
     (PatchSampler, {"ignore_index": True}, "ignore_index"),
     (PatchSampler, {"ignore_index": 2.5}, "ignore_index"),
+    (SegMetrics, {"ignore_index": True}, "ignore_index"),
+    (SegMetrics, {"ignore_index": 2.5}, "ignore_index"),
     # only DiceLoss has a mask without void pixels; int(None) raised a TypeError here
     (OHEMCrossEntropyLoss, {"ignore_index": None}, "ignore_index"),
     (CrossEntropyLoss, {"ignore_index": None}, "ignore_index"),
@@ -338,6 +341,7 @@ STILL_BUILDS = [
     (DiceLoss, {"ignore_index": "255"}),
     (PatchSampler, {"ignore_index": 255.0}),
     (PatchSampler, {"ignore_index": "255"}),
+    (SegMetrics, {"ignore_index": 255.0}),
     # DiceLoss without a void label
     (DiceLoss, {"ignore_index": None}),
     (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": [0.0, 0.0, 1.0]}),

@@ -526,6 +526,112 @@ def test_without_a_context_an_empty_batch_adds_nothing() -> None:
     assert node.confusion_matrix().sum() == 32
 
 
+VOID = 255
+# The frames A, B and D with three void pixels: A's wrong pixels (1, 1) and (3, 3) and B's
+# class 1 false alarm at (0, 0). Counted by hand over the valid pixels only.
+VOID_POOLED = {
+    "fg_iou": (4 / 5 + 3 / 4) / 2,  # A: inter 4, union 5; D: inter 3, union 4
+    "fg_dice": (8 / 9 + 6 / 7) / 2,
+    "pixel_acc": 42 / 45,  # valid pixels: A 14, B 15, D 16; wrong: A (2, 3), B (3, 3), D (2, 2)
+    "false_alarm_frame_rate": 1.0,  # B still predicts class 4 at (3, 3)
+    "false_alarm_pixel_rate": 1 / 15,
+    "iou_a": 1.0,
+    "iou_b": 4 / 6,  # A: inter 1, union 2; D: inter 3, union 4
+    "iou_c": math.nan,  # its one prediction, (3, 3) on A, is void
+    "iou_d": math.nan,
+    "miou_objects": (1.0 + 4 / 6) / 2,
+}
+VOID_POOLED_GLOBAL = {
+    **VOID_POOLED,
+    "fg_iou": (4 + 3) / (5 + 4),
+    "fg_dice": 2 * (4 + 3) / (5 + 4 + 4 + 3),
+}
+
+
+def _void_node(**kwargs) -> SegMetrics:
+    return SegMetrics(
+        name="SegMetrics", num_classes=5, class_names=NAMES, ignore_index=VOID, **kwargs
+    )
+
+
+@pytest.mark.parametrize(
+    ("aggregation_level", "expected"),
+    [("samplewise", VOID_POOLED), ("global", VOID_POOLED_GLOBAL)],
+)
+def test_void_pixels_stay_out_of_every_value_and_count(aggregation_level: str, expected) -> None:
+    node = _void_node(aggregation_level=aggregation_level)
+    logits, targets = _batch("A", "B", "D")
+    targets[0, 1, 1] = targets[0, 3, 3] = targets[1, 0, 0] = VOID
+
+    batch = _by_name(node.forward(logits, targets, context=_ctx()))
+
+    assert batch == _approx({n: v for n, v in expected.items() if not math.isnan(v)})
+    assert node.compute() == _approx(expected)
+    objects = torch.zeros(5, 5, dtype=torch.int64)
+    objects[0, 0], objects[1, 1], objects[2, 0], objects[2, 2] = 21, 3, 2, 4
+    every_frame = objects.clone()
+    every_frame[0, 0] += 14  # B's valid background pixels predicted as background
+    every_frame[0, 4] = 1
+    assert torch.equal(node.confusion_matrix(object_frames_only=True), objects)
+    assert torch.equal(node.confusion_matrix(), every_frame)
+
+
+@pytest.mark.parametrize("aggregation_level", ["samplewise", "global"])
+def test_a_frame_without_valid_pixels_counts_nowhere(aggregation_level: str) -> None:
+    """An all-void frame is no object frame and no clean frame: the batch reads as without it."""
+    alone = _void_node(aggregation_level=aggregation_level)
+    expected = _by_name(alone.forward(*_batch("A", "B"), context=_ctx()))
+    node = _void_node(aggregation_level=aggregation_level)
+    logits, targets = _batch("A", "B", "C", "D")
+    targets[2:] = VOID  # a clean frame and an object frame with a prediction
+
+    assert _by_name(node.forward(logits, targets, context=_ctx())) == pytest.approx(expected)
+    assert node.compute() == _approx(alone.compute())
+    for object_frames_only in (False, True):
+        assert torch.equal(
+            node.confusion_matrix(object_frames_only=object_frames_only),
+            alone.confusion_matrix(object_frames_only=object_frames_only),
+        )
+
+
+def test_an_object_frame_whose_object_is_void_is_a_clean_frame() -> None:
+    node = _void_node()
+    logits, targets = _batch("D")
+    targets[targets == 2] = VOID  # D's 2 x 2 object, and with it the class 2 predicted there
+
+    assert _by_name(node.forward(logits, targets, context=_ctx())) == {
+        "pixel_acc": 1.0,
+        "false_alarm_frame_rate": 0.0,
+        "false_alarm_pixel_rate": 0.0,
+    }
+    assert node.confusion_matrix()[0, 0] == 12 and node.confusion_matrix().sum() == 12
+
+
+def test_a_batch_of_void_pixels_only_adds_nothing() -> None:
+    node = _void_node()
+    node.forward(*_batch("A", "B"), context=_ctx())
+    expected, counts = node.compute(), node.confusion_matrix()
+    logits, targets = _batch("C", "D")
+
+    out = node.forward(logits, torch.full_like(targets, VOID), context=_ctx(batch_idx=1))
+
+    assert out == {"metrics": []}
+    assert node.compute() == _approx(expected)
+    assert torch.equal(node.confusion_matrix(), counts)
+
+
+def test_the_void_label_passes_the_id_check_and_a_stray_negative_id_does_not() -> None:
+    """With num_classes set 255 lies outside the classes; without it a -1 no longer counts as
+    background."""
+    logits, targets = _batch("A")
+    targets[0, 0, 0] = VOID
+    _void_node().forward(logits, targets, context=_ctx())
+    SegMetrics(name="SegMetrics", ignore_index=VOID).forward(logits, targets, context=_ctx())
+    targets[0, 0, 1] = -1
+    with pytest.raises(ValueError, match="only the void label ignore_index=255 may be negative"):
+        SegMetrics(name="SegMetrics", ignore_index=VOID).forward(logits, targets, context=_ctx())
+
+
 def test_class_counts_go_to_torchmetrics_in_bounded_chunks(monkeypatch) -> None:
     """In deterministic mode and on MPS torchmetrics counts class pairs with a [pixels, K * K]
     table. The node feeds the class-wise counts in chunks, and every value stays the same."""
@@ -732,7 +838,12 @@ def test_more_than_one_process_raises(monkeypatch) -> None:
 def test_reload_keeps_the_hparams_and_runs_at_val_and_test_only(tmp_path) -> None:
     from cuvis_ai_core.pipeline.factory import PipelineBuilder
 
-    hparams = {"num_classes": 5, "class_names": NAMES, "aggregation_level": "global"}
+    hparams = {
+        "num_classes": 5,
+        "class_names": NAMES,
+        "aggregation_level": "global",
+        "ignore_index": 255,
+    }
     config = {
         "metadata": {"name": "seg_reload"},
         "nodes": [
@@ -751,7 +862,7 @@ def test_reload_keeps_the_hparams_and_runs_at_val_and_test_only(tmp_path) -> Non
     (loaded,) = [n for n in restored.nodes if n.name == "seg"]
     assert isinstance(loaded, SegMetrics)
     assert loaded.num_classes == 5 and loaded.class_names == NAMES
-    assert loaded.aggregation_level == "global"
+    assert loaded.aggregation_level == "global" and loaded.ignore_index == 255
     assert loaded.POOLED_METRIC_NAMES == FOREGROUND | FALSE_ALARMS | CLASS_WISE
 
     logits, targets = _batch("A", "B")

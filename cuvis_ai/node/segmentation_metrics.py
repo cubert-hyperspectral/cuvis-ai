@@ -2,7 +2,9 @@
 
 ``SegMetrics`` scores a segmentation head at validation and test. Its foreground metrics compare
 ``argmax >= 1`` with ``target >= 1``. Every pass also counts false alarms on the frames without
-objects, and with ``num_classes`` set the node adds class-wise IoU and a confusion matrix.
+objects, and with ``num_classes`` set the node adds class-wise IoU and a confusion matrix. Void
+pixels, the target id ``ignore_index``, stay out of every count, by the void label rule the node
+shares with ``OHEMCrossEntropyLoss`` and ``SegmentationAnomalyScore``.
 ``AnomalyDetectionMetrics`` covers binary anomaly decisions; this node covers class logits.
 
 A trainer turns per-batch metrics into one value per pass on one of two paths. A name in
@@ -56,7 +58,12 @@ from torchmetrics.classification import (
 from torchmetrics.functional.segmentation import dice_score
 from torchmetrics.segmentation import DiceScore, MeanIoU
 
-from cuvis_ai.node.losses import SEG_LOGITS_SPEC
+from cuvis_ai.node.losses import (
+    SEG_LOGITS_SPEC,
+    VOID_LABEL_DEFAULT,
+    require_ignore_index,
+    void_mask,
+)
 from cuvis_ai_core.node import Node
 
 _FOREGROUND_NAMES = ("fg_iou", "fg_dice", "pixel_acc")
@@ -210,21 +217,20 @@ class _ClassMetrics(nn.Module):
 class SegMetrics(Node):
     """Foreground, class-wise and false-alarm segmentation metrics over per-pixel class logits.
 
-    A frame is an object frame when its target holds a pixel ``>= 1`` and a clean frame
-    otherwise. Foreground means class ``>= 1`` (``argmax >= 1`` for the prediction).
+    A frame is an object frame when its target holds a valid pixel ``>= 1``, and a clean frame
+    when it holds valid pixels and none ``>= 1``; a frame whose pixels are all void counts
+    nowhere. Foreground means class ``>= 1`` (``argmax >= 1`` for the prediction).
 
     Parameters
     ----------
     num_classes : int or None, optional
         Number of classes K including background 0 (the torchmetrics name). ``None`` reports
         the foreground metrics and the false-alarm rates only. When set, ``logits`` must have K
-        channels and every target id must lie in 0 to K-1, or ``forward`` raises
-        ``ValueError``. A two-class head trained on a mask of category ids
+        channels and every target id other than ``ignore_index`` must lie in 0 to K-1, or
+        ``forward`` raises ``ValueError``. A two-class head trained on a mask of category ids
         (``OHEMCrossEntropyLoss`` folds the ids above 1 into 1) keeps ``None``: with 2 the ids
-        above 1 raise, with ``None`` every id ``>= 1`` counts as foreground. There is no void
-        label: an id such as 255, OHEM's ``ignore_index``, counts as foreground with ``None``
-        and raises with K set, so keep void pixels out of the targets this node sees
-        (default: None)
+        above 1 raise, with ``None`` every id ``>= 1`` counts as foreground and a negative id
+        other than ``ignore_index`` raises (default: None)
     class_names : list of str or None, optional
         One name per class id, background first (K names), used in the metric names
         ``iou_<name>``. A list or a tuple: a set or a dict has no order and raises. Needs
@@ -237,6 +243,14 @@ class SegMetrics(Node):
         FP + FN) and Dice = 2TP / (2TP + FP + FN), the rule of ``iou_<name>``; large objects
         weigh more. The setting is saved in the pipeline yaml, not in the metric name, so
         compare runs with the same setting (default: "samplewise")
+    ignore_index : int, optional
+        Target id of void pixels, which stay out of every value and count, as in
+        ``OHEMCrossEntropyLoss``: give both nodes the same id. Like OHEM on two-class logits,
+        the node folds the ids above 1 into 1 before the void test when ``num_classes`` is
+        ``None``, so ``ignore_index=1`` makes every object id void; with K set the ids are
+        compared as they are. A void pixel enters ``fg_iou`` and ``fg_dice`` as background in
+        both the prediction and the target, which leaves their counts untouched (default: -100,
+        PyTorch's default)
 
     Metrics
     -------
@@ -250,15 +264,16 @@ class SegMetrics(Node):
         the score would move with the number of clean frames. Clean frames count in the
         false-alarm rates instead.
     ``pixel_acc``
-        Foreground-binary pixel accuracy over every pixel of the pass, a ``BinaryAccuracy``.
+        Foreground-binary pixel accuracy over every valid pixel of the pass, a
+        ``BinaryAccuracy``.
         With very little foreground it reads close to 1 for almost any model: a sanity floor,
         so rank models by IoU.
     ``false_alarm_frame_rate``
         Fraction of the clean frames with at least one pixel predicted as foreground: the
         false-positive rate over the clean frames of the pass, one sample per frame.
     ``false_alarm_pixel_rate``
-        Fraction of the clean-frame pixels predicted as foreground: the false-positive rate
-        over their pixels.
+        Fraction of the valid clean-frame pixels predicted as foreground: the false-positive
+        rate over those pixels.
     ``iou_<name>`` (``num_classes`` set)
         IoU of object class k (1 to K-1) on the object frames, the frame rule of ``fg_iou``:
         ``argmax == k`` against ``target == k``, with the intersections and the unions summed over
@@ -333,8 +348,10 @@ class SegMetrics(Node):
         num_classes: int | None = None,
         class_names: list[str] | None = None,
         aggregation_level: str = "samplewise",
+        ignore_index: int = VOID_LABEL_DEFAULT,
         **kwargs: Any,
     ) -> None:
+        ignore_index = require_ignore_index(ignore_index)
         if aggregation_level not in _AGGREGATION_LEVELS:
             raise ValueError(
                 f"aggregation_level must be 'samplewise' or 'global', got {aggregation_level!r}"
@@ -374,11 +391,13 @@ class SegMetrics(Node):
             num_classes=num_classes,
             class_names=class_names,
             aggregation_level=aggregation_level,
+            ignore_index=ignore_index,
             **kwargs,
         )
         self.num_classes = num_classes
         self.class_names = class_names
         self.aggregation_level = aggregation_level
+        self.ignore_index = ignore_index
 
         # Every pooled metric is a registered torchmetrics module: the pipeline moves it with
         # the node, and Lightning finds it when the trainer logs it. torchmetrics states are not
@@ -447,8 +466,8 @@ class SegMetrics(Node):
         in the class docstring) and updates the state that ``compute()``, ``pooled_metrics()``
         and ``confusion_matrix()`` read. The state resets when the context says
         ``batch_idx == 0``, so every val or test pass starts fresh; calls without a context pool
-        until ``reset()``. A batch without pixels (no frames, or frames of size 0) adds
-        nothing and reports no values.
+        until ``reset()``. A batch without pixels (no frames, or frames of size 0) or without a
+        valid pixel adds nothing and reports no values.
 
         Parameters
         ----------
@@ -470,8 +489,9 @@ class SegMetrics(Node):
         RuntimeError
             In a run with more than one process.
         ValueError
-            When the logits have one channel. With ``num_classes`` set, also when the logits
-            do not have K channels or a target id lies outside 0 to K-1.
+            When the logits have one channel, or a target id other than ``ignore_index`` is no
+            class: a negative id, or with ``num_classes`` set an id of K or more. With
+            ``num_classes`` set, also when the logits do not have K channels.
         """
         self._check_one_process()
         if logits.shape[-1] == 1:
@@ -485,20 +505,30 @@ class SegMetrics(Node):
             self.reset()
         if targets.numel() == 0:
             return {"metrics": []}
-        if self.num_classes is not None:
-            self._check_class_ids(self.num_classes, logits, targets)
+        if self.num_classes is not None and logits.shape[-1] != self.num_classes:
+            raise ValueError(
+                f"{self.name}: num_classes={self.num_classes}, but the logits have "
+                f"{logits.shape[-1]} channels"
+            )
+        valid = ~void_mask(self.name, targets, self.ignore_index, num_classes=self.num_classes)
+        if not bool(valid.any()):
+            return {"metrics": []}
         pred_cls = logits.argmax(dim=-1)  # [B, H, W]
-        pred_fg = pred_cls >= 1
-        tgt_fg = targets >= 1
+        # A void pixel is background in both masks, so the foreground counts never see it.
+        pred_fg = (pred_cls >= 1) & valid
+        tgt_fg = (targets >= 1) & valid
         object_frame = tgt_fg.flatten(1).any(dim=1)  # [B]
+        clean_frame = valid.flatten(1).any(dim=1) & ~object_frame  # all-void frames: neither
         stage = getattr(context, "stage", ExecutionStage.VAL)
         epoch = getattr(context, "epoch", 0)
 
-        values = self._update_foreground(pred_fg, tgt_fg, object_frame)
-        values.update(self._update_false_alarms(pred_fg[~object_frame]))
+        values = self._update_foreground(pred_fg, tgt_fg, valid, object_frame)
+        values.update(self._update_false_alarms(pred_fg[clean_frame], valid[clean_frame]))
         if self.class_metrics is not None:
             values.update(
-                self._update_class_metrics(self.class_metrics, targets, pred_cls, object_frame)
+                self._update_class_metrics(
+                    self.class_metrics, targets, pred_cls, valid, object_frame, clean_frame
+                )
             )
         return {
             "metrics": [
@@ -520,24 +550,11 @@ class SegMetrics(Node):
                 "the graph for a fit on several devices and evaluate on one device afterwards."
             )
 
-    def _check_class_ids(self, k: int, logits: Tensor, targets: Tensor) -> None:
-        """Raise ``ValueError`` unless the logits have K channels and the ids lie in 0 to K-1."""
-        if logits.shape[-1] != k:
-            raise ValueError(
-                f"{self.name}: num_classes={k}, but the logits have {logits.shape[-1]} channels"
-            )
-        lowest, highest = (int(v) for v in torch.aminmax(targets))
-        if lowest < 0 or highest >= k:
-            raise ValueError(
-                f"{self.name}: target ids span {lowest} to {highest}, outside 0 to {k - 1} "
-                f"(num_classes={k})"
-            )
-
     def _update_foreground(
-        self, pred_fg: Tensor, tgt_fg: Tensor, object_frame: Tensor
+        self, pred_fg: Tensor, tgt_fg: Tensor, valid: Tensor, object_frame: Tensor
     ) -> dict[str, float]:
         """Add the batch to ``fg_iou``, ``fg_dice`` and ``pixel_acc``; return its values."""
-        values = {"pixel_acc": float(self.pixel_acc_metric(pred_fg, tgt_fg))}
+        values = {"pixel_acc": float(self.pixel_acc_metric(pred_fg[valid], tgt_fg[valid]))}
         if not bool(object_frame.any()):
             return values
         pred_obj = pred_fg[object_frame].long()  # class ids 0 / 1, as input_format="index" wants
@@ -560,37 +577,46 @@ class SegMetrics(Node):
         values.update({"fg_iou": float(iou), "fg_dice": float(dice)})
         return values
 
-    def _update_false_alarms(self, clean_pred_fg: Tensor) -> dict[str, float]:
+    def _update_false_alarms(self, clean_pred_fg: Tensor, clean_valid: Tensor) -> dict[str, float]:
         """Add the batch's clean frames to the false-alarm rates; return the batch's rates.
 
-        A clean frame's targets are all background, so every pixel predicted as foreground is a
-        false positive, and so is every frame with such a pixel.
+        A clean frame's valid targets are all background, so every valid pixel predicted as
+        foreground is a false positive, and so is every frame with such a pixel. Void pixels are
+        already background in ``clean_pred_fg``; the pixel rate leaves them out of its count.
         """
         if clean_pred_fg.shape[0] == 0:
             return {}
         alarm_frame = clean_pred_fg.flatten(1).any(dim=1)
         frame_rate = self.false_alarm_frame_metric(alarm_frame, torch.zeros_like(alarm_frame))
-        pixel_rate = self.false_alarm_pixel_metric(clean_pred_fg, torch.zeros_like(clean_pred_fg))
+        pixels = clean_pred_fg[clean_valid]
+        pixel_rate = self.false_alarm_pixel_metric(pixels, torch.zeros_like(pixels))
         return {
             "false_alarm_frame_rate": float(frame_rate),
             "false_alarm_pixel_rate": float(pixel_rate),
         }
 
     def _update_class_metrics(
-        self, cm: _ClassMetrics, targets: Tensor, pred_cls: Tensor, object_frame: Tensor
+        self,
+        cm: _ClassMetrics,
+        targets: Tensor,
+        pred_cls: Tensor,
+        valid: Tensor,
+        object_frame: Tensor,
+        clean_frame: Tensor,
     ) -> dict[str, float]:
-        """Add the batch to the class-wise metrics; return the batch's class IoU values."""
+        """Add the batch's valid pixels to the class-wise metrics; return its class IoU values."""
         k = cm.object_confmat.num_classes
-        clean = ~object_frame
-        if bool(clean.any()):
+        if bool(clean_frame.any()):
+            clean = valid & clean_frame[:, None, None]
             for preds, target in _pixel_chunks(pred_cls[clean], targets[clean], k):
                 cm.clean_confmat.update(preds, target)
         if not bool(object_frame.any()):
             return {}
         # The object pixels are counted once; the batch's own K x K counts are the difference and
         # feed every class-wise value.
+        objects = valid & object_frame[:, None, None]
         before = cm.object_confmat.confmat.clone()
-        for preds, target in _pixel_chunks(pred_cls[object_frame], targets[object_frame], k):
+        for preds, target in _pixel_chunks(pred_cls[objects], targets[objects], k):
             cm.object_confmat.update(preds, target)
         counts = cm.object_confmat.confmat - before
         cm.miou.update(counts)
