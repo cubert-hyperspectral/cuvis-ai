@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any, ClassVar
 
 import torch
+import torch.distributed as dist
 from cuvis_ai_schemas.enums import ExecutionStage, NodeCategory, NodeTag
 from cuvis_ai_schemas.execution import Context, Metric
 from cuvis_ai_schemas.pipeline import PortSpec
@@ -135,7 +136,10 @@ class AnomalyDetectionMetrics(Node):
     pixel is, and a frame without a valid pixel stays out of the image_* metrics. The pixel
     metrics and ``average_precision`` take the valid pixels of the ``pixel_stride`` sample;
     a batch whose sample holds none (all void, or every valid pixel between the samples)
-    leaves them as they are.
+    leaves them as they are. With ``valid`` the node runs in one process only: in a run with
+    more than one process ``forward`` raises ``RuntimeError``, since a process whose sample
+    holds no valid pixel would skip the ``average_precision`` ``compute()`` that every
+    process has to call together.
     """
 
     _category = NodeCategory.METRIC
@@ -272,7 +276,14 @@ class AnomalyDetectionMetrics(Node):
         -------
         dict[str, Any]
             Dictionary with "metrics" key containing list of Metric objects
+
+        Raises
+        ------
+        RuntimeError
+            With ``valid`` in a run with more than one process (class docstring).
         """
+        if valid is not None:
+            self._check_one_process()
         values: dict[str, float] = {}
         epoch_key = (context.stage, context.epoch)
 
@@ -330,6 +341,17 @@ class AnomalyDetectionMetrics(Node):
         ]
 
         return {"metrics": metrics}
+
+    def _check_one_process(self) -> None:
+        """Raise ``RuntimeError`` in a run with more than one process (class docstring)."""
+        if dist.is_available() and dist.is_initialized() and dist.get_world_size() > 1:
+            raise RuntimeError(
+                f"{self.name}: AnomalyDetectionMetrics takes valid in one process only, but this "
+                f"run has {dist.get_world_size()} processes (torch.distributed). A process whose "
+                "sample holds no valid pixel skips the average_precision compute(), which every "
+                "process has to call together, so the others would wait for it forever. Validate "
+                "and test with devices=1, or leave valid unconnected on several devices."
+            )
 
     def _update_frames(
         self,

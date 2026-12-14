@@ -892,6 +892,29 @@ class TestAnomalyDetectionMetricsValid:
         assert out["metrics"] == []
         assert {n: float(m.compute()) for n, m in node.pooled_metrics().items()} == before
 
+    def test_valid_in_a_run_with_more_than_one_process_raises(self, monkeypatch):
+        """``average_precision``'s ``compute()`` is a collective, and with ``valid`` a process
+        whose sample holds no valid pixel skips it, so the node stops before it counts."""
+        import torch.distributed as dist
+
+        decisions, targets, logits, valid = self._batch()
+        inputs = {"decisions": decisions, "targets": targets, "logits": logits}
+        expected = self._reference(decisions, targets, logits, valid)
+        del expected["average_precision"]
+        node = AnomalyDetectionMetrics()
+        monkeypatch.setattr(dist, "is_available", lambda: True)
+        monkeypatch.setattr(dist, "is_initialized", lambda: True)
+        monkeypatch.setattr(dist, "get_world_size", lambda group=None: 2)
+        with pytest.raises(RuntimeError, match="valid in one process only, but this run has 2"):
+            node.forward(**inputs, valid=valid, context=self._ctx())
+        assert node.pooled_metrics() == {}
+
+        # A process group of one process, as with a DDP strategy on one device, is fine. No
+        # logits: with no real process group the AP compute() could not sync.
+        monkeypatch.setattr(dist, "get_world_size", lambda group=None: 1)
+        out = node.forward(decisions=decisions, targets=targets, valid=valid, context=self._ctx())
+        assert self._values(out) == pytest.approx(expected)
+
     def test_valid_is_an_optional_bool_input(self):
         spec = AnomalyDetectionMetrics.INPUT_SPECS["valid"]
         assert spec.optional is True and spec.dtype == torch.bool
