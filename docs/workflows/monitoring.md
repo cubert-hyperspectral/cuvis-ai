@@ -160,8 +160,15 @@ Comprehensive anomaly detection performance metrics.
 | `decisions` | `bool` | `(B,H,W,1)` | Binary predictions |
 | `targets` | `bool` | `(B,H,W,1)` | Ground truth masks |
 | `logits` | `float32` | `(B,H,W,1)` | Optional anomaly scores for AP |
+| `valid` | `bool` | `(B,H,W,1)` | Optional mask of the pixels that are not void |
 
 **Execution**: VAL, TEST stages only
+
+**Void pixels (`valid`)**: a segmentation pipeline connects the `valid` output of
+`SegmentationAnomalyScore` here, next to its `targets_bool`. Every metric then counts only the
+pixels that are not void, those whose target id is not the score node's `ignore_index`: a frame is
+anomalous when a valid target pixel is, and a frame without a valid pixel stays out of the
+image-level metrics. Without `valid` the void pixels count as background.
 
 **Pixel subsample (`pixel_stride`)**: the five metrics above are pixel metrics, so a
 full-frame validation step flattens every pixel of `decisions`, `targets` and `logits`.

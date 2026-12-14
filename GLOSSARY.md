@@ -281,6 +281,11 @@ _Avoid_: labels (as the umbrella)
 **Mask**:
 A region of pixels, as a model returns it or as a mask prompt draws it.
 
+**Void label**:
+The target id, a node's `ignore_index`, of the pixels a mask leaves undecided, such as an unsure border.
+Void pixels stay out of every loss, count and metric.
+_Avoid_: ignore label, don't-care label
+
 **Prompt**:
 What the user gives the model to say which object is meant: a point, a box, a mask, an exemplar or a text.
 
