@@ -1,8 +1,9 @@
 # The training variant of the rfdetr manifest: the trainable RF-DETR model, its loss and its
 # mAP metric. They build the model with RF-DETR's training stack, which the plugin keeps
-# behind its train extra. The augment extra adds Albumentations, which RFDETRTrainable needs
-# for aug_config="rfdetr_1_8" and for Albumentations transforms given as a dict, so a training
-# environment builds every aug_config the plugin documents. Same package, repo and tag as
+# behind its train extra. The augment extra adds Albumentations, which RFDETRTrainable's
+# training transforms need for aug_config="rfdetr_1_8" and for Albumentations transforms given
+# as a dict (the node builds without it and fails at the first training batch), so a training
+# environment runs every aug_config the plugin documents. Same package, repo and tag as
 # rfdetr.yaml (manifests of one package merge into one requirement in a composed environment,
 # cuvis-ai-rfdetr[augment,train]); keep both tags equal
 # (tests/plugins/test_rfdetr_manifest_sync.py).
