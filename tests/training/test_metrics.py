@@ -754,6 +754,151 @@ class TestAnomalyDetectionMetricsPixelStride:
         assert restored.hparams == metric_node.hparams
 
 
+class TestAnomalyDetectionMetricsValid:
+    """The optional ``valid`` mask: void pixels and frames leave every value as if absent."""
+
+    PIXEL_NAMES = ("precision", "recall", "f1_score", "iou")
+    IMAGE_NAMES = ("image_precision", "image_recall", "image_f1")
+
+    @staticmethod
+    def _ctx(batch_idx: int = 0) -> Context:
+        return Context(stage=ExecutionStage.VAL, epoch=0, batch_idx=batch_idx)
+
+    @staticmethod
+    def _values(outputs) -> dict[str, float]:
+        return {m.name: m.value for m in outputs["metrics"]}
+
+    @staticmethod
+    def _batch():
+        """Three 4 x 4 frames: a clean one, an anomalous one, one whose pixels are all void.
+
+        The void pixels sit where they would change a value: predicted anomalous on the clean
+        frame, anomalous in the target of the anomalous frame, and the void frame predicts an
+        anomaly its target lacks.
+        """
+        torch.manual_seed(0)
+        decisions = torch.zeros(3, 4, 4, 1, dtype=torch.bool)
+        targets = torch.zeros(3, 4, 4, 1, dtype=torch.bool)
+        valid = torch.ones(3, 4, 4, 1, dtype=torch.bool)
+        decisions[0, 0, 0] = True  # a false alarm on frame 0, made void
+        valid[0, 0, 0] = False
+        targets[1, :2, :2] = True
+        decisions[1, :2, :3] = True
+        targets[1, 3, 3] = True  # a missed pixel, made void
+        valid[1, 3, 3] = False
+        decisions[2] = True
+        valid[2] = False
+        logits = torch.randn(3, 4, 4, 1)
+        return decisions, targets, logits, valid
+
+    def _reference(self, decisions, targets, logits, valid) -> dict[str, float]:
+        """Pixel values from the valid pixels alone, frame values from the frames that have
+        one, with the void pixels cleared."""
+        pixels = AnomalyDetectionMetrics().forward(
+            decisions=decisions[valid].view(1, -1, 1, 1),
+            targets=targets[valid].view(1, -1, 1, 1),
+            logits=logits[valid].view(1, -1, 1, 1),
+            context=self._ctx(),
+        )
+        keep = valid.flatten(1).any(dim=1)
+        frames = AnomalyDetectionMetrics().forward(
+            decisions=(decisions & valid)[keep],
+            targets=(targets & valid)[keep],
+            context=self._ctx(),
+        )
+        expected = {n: v for n, v in self._values(pixels).items() if n not in self.IMAGE_NAMES}
+        expected.update({n: self._values(frames)[n] for n in self.IMAGE_NAMES})
+        return expected
+
+    def test_void_pixels_and_frames_leave_every_value_as_if_absent(self):
+        decisions, targets, logits, valid = self._batch()
+        out = AnomalyDetectionMetrics().forward(
+            decisions=decisions, targets=targets, logits=logits, valid=valid, context=self._ctx()
+        )
+        expected = self._reference(decisions, targets, logits, valid)
+        assert self._values(out) == pytest.approx(expected)
+        # without valid the void pixels count: the values differ
+        plain = AnomalyDetectionMetrics().forward(
+            decisions=decisions, targets=targets, logits=logits, context=self._ctx()
+        )
+        assert self._values(plain)["precision"] != pytest.approx(expected["precision"])
+        assert self._values(plain)["image_precision"] != pytest.approx(expected["image_precision"])
+
+    def test_without_decisions_average_precision_takes_the_valid_pixels_only(self):
+        decisions, targets, logits, valid = self._batch()
+        out = AnomalyDetectionMetrics().forward(
+            targets=targets, logits=logits, valid=valid, context=self._ctx()
+        )
+        expected = self._reference(decisions, targets, logits, valid)["average_precision"]
+        assert self._values(out) == pytest.approx({"average_precision": expected})
+
+    def test_valid_is_subsampled_like_the_targets(self):
+        torch.manual_seed(1)
+        decisions = torch.randint(0, 2, (2, 6, 6, 1)).bool()
+        targets = torch.randint(0, 2, (2, 6, 6, 1)).bool()
+        logits = torch.randn(2, 6, 6, 1)
+        valid = torch.randint(0, 2, (2, 6, 6, 1)).bool()
+        out = AnomalyDetectionMetrics(pixel_stride=2).forward(
+            decisions=decisions, targets=targets, logits=logits, valid=valid, context=self._ctx()
+        )
+
+        def strided(x):
+            return x[:, ::2, ::2]
+
+        expected = self._reference(
+            strided(decisions), strided(targets), strided(logits), strided(valid)
+        )
+        # the frame values come from the full-resolution masks
+        keep = valid.flatten(1).any(dim=1)
+        frames = AnomalyDetectionMetrics().forward(
+            decisions=(decisions & valid)[keep],
+            targets=(targets & valid)[keep],
+            context=self._ctx(),
+        )
+        expected.update({n: self._values(frames)[n] for n in self.IMAGE_NAMES})
+        assert self._values(out) == pytest.approx(expected)
+
+    def test_valid_pixels_between_the_strided_samples_update_the_frame_metrics_only(self):
+        """The full frame has a valid pixel, the stride-2 sample has none: the frame metrics
+        count the frame and the pixel metrics and AP skip the batch instead of failing."""
+        decisions = torch.ones(1, 4, 4, 1, dtype=torch.bool)
+        targets = torch.ones(1, 4, 4, 1, dtype=torch.bool)
+        valid = torch.zeros(1, 4, 4, 1, dtype=torch.bool)
+        valid[0, 1, 1] = True  # rows and columns 0 and 2 are sampled
+        node = AnomalyDetectionMetrics(pixel_stride=2)
+        out = node.forward(
+            decisions=decisions,
+            targets=targets,
+            logits=torch.randn(1, 4, 4, 1),
+            valid=valid,
+            context=self._ctx(),
+        )
+        assert set(self._values(out)) == set(self.IMAGE_NAMES)
+        assert set(node.pooled_metrics()) == set(self.IMAGE_NAMES)
+
+    def test_a_batch_of_void_pixels_only_adds_nothing(self):
+        decisions, targets, logits, valid = self._batch()
+        node = AnomalyDetectionMetrics()
+        node.forward(decisions=decisions, targets=targets, logits=logits, context=self._ctx())
+        before = {n: float(m.compute()) for n, m in node.pooled_metrics().items()}
+
+        out = node.forward(
+            decisions=decisions,
+            targets=targets,
+            logits=logits,
+            valid=torch.zeros_like(valid),
+            context=self._ctx(batch_idx=1),
+        )
+
+        assert out["metrics"] == []
+        assert {n: float(m.compute()) for n, m in node.pooled_metrics().items()} == before
+
+    def test_valid_is_an_optional_bool_input(self):
+        spec = AnomalyDetectionMetrics.INPUT_SPECS["valid"]
+        assert spec.optional is True and spec.dtype == torch.bool
+        assert spec.shape == (-1, -1, -1, 1)
+
+
 class TestScoreStatisticsMetric:
     """Tests for ScoreStatisticsMetric."""
 

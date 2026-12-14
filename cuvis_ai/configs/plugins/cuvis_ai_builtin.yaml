@@ -2743,6 +2743,11 @@ capabilities:
       shape: [-1, -1, -1, 1]
       optional: true
       description: Optional anomaly logits/probabilities for AP
+    valid:
+      dtype: bool
+      shape: [-1, -1, -1, 1]
+      optional: true
+      description: Optional mask of the pixels that are not void [B, H, W, 1]
   output_specs:
     metrics:
       dtype: ''

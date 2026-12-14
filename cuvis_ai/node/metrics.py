@@ -88,6 +88,15 @@ class ExplainedVarianceMetric(Node):
         return {"metrics": metrics}
 
 
+def _sampled_pixels(grid: Tensor, stride: int, valid: Tensor | None) -> Tensor:
+    """The pixels of a ``[B, H, W, 1]`` grid in the ``stride`` sample, flattened.
+
+    With ``valid`` (already subsampled) only its pixels, in the same order.
+    """
+    sampled = subsample_hw(grid.squeeze(-1), stride)
+    return sampled.flatten() if valid is None else sampled[valid]
+
+
 class AnomalyDetectionMetrics(Node):
     """Compute anomaly detection metrics (precision, recall, F1, etc.).
 
@@ -119,6 +128,14 @@ class AnomalyDetectionMetrics(Node):
     every pixel. It changes only how many pixels those metrics score, never the
     ``scores`` grid a decider, overlay or heatmap reads, and never the frame-level
     image_* reduction above.
+
+    ``valid`` is optional too: the pixels that are not void, such as the ``valid`` output of
+    ``SegmentationAnomalyScore``. With it every value counts the valid pixels only: a frame
+    is anomalous when a valid target pixel is, predicted anomalous when a valid decision
+    pixel is, and a frame without a valid pixel stays out of the image_* metrics. The pixel
+    metrics and ``average_precision`` take the valid pixels of the ``pixel_stride`` sample;
+    a batch whose sample holds none (all void, or every valid pixel between the samples)
+    leaves them as they are.
     """
 
     _category = NodeCategory.METRIC
@@ -140,6 +157,12 @@ class AnomalyDetectionMetrics(Node):
             dtype=torch.float32,
             shape=(-1, -1, -1, 1),
             description="Optional anomaly logits/probabilities for AP",
+            optional=True,
+        ),
+        "valid": PortSpec(
+            dtype=torch.bool,
+            shape=(-1, -1, -1, 1),
+            description="Optional mask of the pixels that are not void [B, H, W, 1]",
             optional=True,
         ),
     }
@@ -218,6 +241,7 @@ class AnomalyDetectionMetrics(Node):
         context: Context,
         decisions: Tensor | None = None,
         logits: Tensor | None = None,
+        valid: Tensor | None = None,
     ) -> dict[str, Any]:
         """Compute anomaly detection metrics using torchmetrics.
 
@@ -225,7 +249,7 @@ class AnomalyDetectionMetrics(Node):
         s-th row and column first, so those metrics are computed on that subsample; the
         frame-level ``image_*`` metrics always see the full-resolution tensors.
 
-        The two optional ports default to ``None`` because the pipeline passes no
+        The optional ports default to ``None`` because the pipeline passes no
         argument at all for an optional port nothing feeds.
 
         Parameters
@@ -240,6 +264,9 @@ class AnomalyDetectionMetrics(Node):
             (when ``logits`` is given) is emitted.
         logits : Tensor | None
             Optional anomaly logits/probabilities for ``average_precision``.
+        valid : Tensor | None
+            Optional mask of the pixels that are not void [B, H, W, 1]; every value then
+            counts the valid pixels only (class docstring).
 
         Returns
         -------
@@ -250,35 +277,23 @@ class AnomalyDetectionMetrics(Node):
         epoch_key = (context.stage, context.epoch)
 
         if decisions is not None:
-            # Frame-level reduction first, on the full-resolution masks: a stride
-            # subsample must never decide whether a frame counts as anomalous.
-            frame_pred = decisions.flatten(1).any(dim=1).to(torch.int64)
-            frame_gt = targets.flatten(1).any(dim=1).to(torch.int64)
-            if self._image_last_key != epoch_key:
-                self.image_precision_metric.reset()
-                self.image_recall_metric.reset()
-                self.image_f1_metric.reset()
-                self._image_last_key = epoch_key
-            values["image_precision"] = self.image_precision_metric(frame_pred, frame_gt).item()
-            values["image_recall"] = self.image_recall_metric(frame_pred, frame_gt).item()
-            values["image_f1"] = self.image_f1_metric(frame_pred, frame_gt).item()
+            self._update_frames(values, decisions, targets, valid, epoch_key)
 
-            # Ensure consistent shapes and flatten spatial dimensions
-            pixel_decisions = decisions.squeeze(-1)  # [B, H, W]
-            pixel_targets = targets.squeeze(-1)  # [B, H, W]
-
-            # Subsample the pixel grid before anything is flattened: every copy below
-            # (and the AP sigmoid) then costs ceil(H/s)*ceil(W/s) per frame instead of H*W.
-            full_elements = pixel_decisions.numel()
-            pixel_decisions = subsample_hw(pixel_decisions, self.pixel_stride)
-            pixel_targets = subsample_hw(pixel_targets, self.pixel_stride)
+        # Subsample the pixel grid before anything is flattened: every copy below
+        # (and the AP sigmoid) then costs ceil(H/s)*ceil(W/s) per frame instead of H*W.
+        # The valid mask is subsampled the same way, so it marks the same pixels.
+        pixel_valid = None if valid is None else subsample_hw(valid.squeeze(-1), self.pixel_stride)
+        targets_flat = _sampled_pixels(targets, self.pixel_stride, pixel_valid)
+        # A sample without a valid pixel leaves the pixel metrics and AP as they are:
+        # torchmetrics cannot reduce an empty batch.
+        if decisions is not None and targets_flat.numel():
+            preds_flat = _sampled_pixels(decisions, self.pixel_stride, pixel_valid)
             warn_below_vectorized_cutoff(
-                self.name, pixel_decisions.numel(), full_elements, self._stride_warn_state
+                self.name,
+                subsample_hw(decisions.squeeze(-1), self.pixel_stride).numel(),  # a view
+                decisions.squeeze(-1).numel(),
+                self._stride_warn_state,
             )
-
-            # Flatten to [N] where N = B*ceil(H/s)*ceil(W/s) for torchmetrics
-            preds_flat = pixel_decisions.flatten()
-            targets_flat = pixel_targets.flatten()
 
             if self._pixel_last_key != epoch_key:
                 self.precision_metric.reset()
@@ -291,11 +306,9 @@ class AnomalyDetectionMetrics(Node):
             values["recall"] = self.recall_metric(preds_flat, targets_flat).item()
             values["f1_score"] = self.f1_metric(preds_flat, targets_flat).item()
             values["iou"] = self.iou_metric(preds_flat, targets_flat).item()
-        else:
-            targets_flat = subsample_hw(targets.squeeze(-1), self.pixel_stride).flatten()
 
-        if logits is not None:
-            raw_scores = subsample_hw(logits.squeeze(-1), self.pixel_stride).flatten().float()
+        if logits is not None and targets_flat.numel():
+            raw_scores = _sampled_pixels(logits, self.pixel_stride, pixel_valid).float()
             probs_for_ap = torch.sigmoid(raw_scores)
 
             if self._ap_last_key != epoch_key:
@@ -317,6 +330,38 @@ class AnomalyDetectionMetrics(Node):
         ]
 
         return {"metrics": metrics}
+
+    def _update_frames(
+        self,
+        values: dict[str, float],
+        decisions: Tensor,
+        targets: Tensor,
+        valid: Tensor | None,
+        epoch_key: tuple[ExecutionStage, int],
+    ) -> None:
+        """Add the batch's frames to the image_* metrics and put their values in ``values``.
+
+        The frames are reduced on the full-resolution masks: a stride subsample must never
+        decide whether a frame counts as anomalous. With ``valid`` a frame counts by its
+        valid pixels, and a frame without one stays out.
+        """
+        if valid is not None:
+            decisions, targets = decisions & valid, targets.bool() & valid
+        frame_pred = decisions.flatten(1).any(dim=1).to(torch.int64)
+        frame_gt = targets.flatten(1).any(dim=1).to(torch.int64)
+        if valid is not None:
+            keep = valid.flatten(1).any(dim=1)
+            frame_pred, frame_gt = frame_pred[keep], frame_gt[keep]
+            if frame_pred.numel() == 0:
+                return
+        if self._image_last_key != epoch_key:
+            self.image_precision_metric.reset()
+            self.image_recall_metric.reset()
+            self.image_f1_metric.reset()
+            self._image_last_key = epoch_key
+        values["image_precision"] = self.image_precision_metric(frame_pred, frame_gt).item()
+        values["image_recall"] = self.image_recall_metric(frame_pred, frame_gt).item()
+        values["image_f1"] = self.image_f1_metric(frame_pred, frame_gt).item()
 
     def pooled_metrics(self) -> dict[str, TorchMetric]:
         """Live torchmetrics objects for the epoch-pooled metrics, keyed by name.
