@@ -151,9 +151,8 @@ class _ClassIoU(TorchMetric):
         self.add_state("intersection", torch.tensor(0, dtype=torch.int64), dist_reduce_fx="sum")
         self.add_state("union", torch.tensor(0, dtype=torch.int64), dist_reduce_fx="sum")
 
-    def update(self, counts: Tensor) -> None:
-        """Add the class's intersection and union of one batch's K x K pixel counts."""
-        intersection, union = _intersection_union(counts)
+    def update(self, intersection: Tensor, union: Tensor) -> None:
+        """Add the class's entry of one batch's per-class intersections and unions."""
         self.intersection += intersection[self.class_id]
         self.union += union[self.class_id]
 
@@ -181,9 +180,8 @@ class _ObjectClassMeanIoU(TorchMetric):
         self.add_state("intersection", zeros.clone(), dist_reduce_fx="sum")
         self.add_state("union", zeros.clone(), dist_reduce_fx="sum")
 
-    def update(self, counts: Tensor) -> None:
-        """Add the per-class intersections and unions of one batch's K x K pixel counts."""
-        intersection, union = _intersection_union(counts)
+    def update(self, intersection: Tensor, union: Tensor) -> None:
+        """Add one batch's per-class intersections and unions."""
         self.intersection += intersection
         self.union += union
 
@@ -622,11 +620,11 @@ class SegMetrics(Node):
         before = cm.object_confmat.confmat.clone()
         for preds, target in _pixel_chunks(pred_cls[objects], targets[objects], k):
             cm.object_confmat.update(preds, target)
-        counts = cm.object_confmat.confmat - before
-        cm.miou.update(counts)
+        intersection, union = _intersection_union(cm.object_confmat.confmat - before)
+        cm.miou.update(intersection, union)
         for metric in cm.class_iou:
-            metric.update(counts)
-        class_iou = _iou(*_intersection_union(counts))
+            metric.update(intersection, union)
+        class_iou = _iou(intersection, union)
         values = {name: float(class_iou[c]) for c, name in enumerate(self._iou_names, 1)}
         values["miou_objects"] = float(_object_class_miou(class_iou))
         return values
