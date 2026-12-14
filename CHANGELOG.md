@@ -32,6 +32,7 @@
 - `OHEMCrossEntropyLoss`, `SegMetrics` and `SegmentationAnomalyScore` refuse a boolean or a fractional `ignore_index` when they are built; OHEM took any value `int()` took, so `True` made class 1 the void label. A negative target id other than `ignore_index` now raises a `ValueError` in `SegMetrics` without `num_classes` and in `SegmentationAnomalyScore`, where it counted as background; with `num_classes` set `SegMetrics` takes the void label next to the class ids.
 - `SegMetrics` counts its class-wise values from one K x K pixel count per batch, where it took one pass over the object pixels per class and one more for `miou_objects`. The values do not change.
 - `SegMetrics` refuses `class_names` that hold anything but strings with a `ValueError`; a list of dicts raised a `TypeError`.
+- `AnomalyDetectionMetrics` starts every metric over at the first batch of a new stage or epoch, and `pooled_metrics()` lists a metric only once it has seen a batch since then. An epoch without `decisions` (an uncalibrated decider upstream) listed the pixel and frame metrics of an earlier epoch, which Lightning had already reset.
 - GLOSSARY.md and the monitoring page write the product names as CUVIS.AI and CUVIS.NEXT.
 
 ## 0.23.3 - 2026-12-07

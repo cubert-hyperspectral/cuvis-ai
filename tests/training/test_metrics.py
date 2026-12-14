@@ -602,6 +602,24 @@ class TestAnomalyDetectionMetricsPooled:
         pooled = metric_node.pooled_metrics()
         assert "average_precision" in pooled
 
+    def test_pooled_metrics_lists_only_what_the_current_epoch_counted(self):
+        """After Lightning resets the logged objects at the end of epoch 0, an epoch without
+        ``decisions`` lists average_precision alone, not the empty pixel and frame objects."""
+        metric_node = AnomalyDetectionMetrics()
+        decisions = torch.zeros(1, 4, 4, 1, dtype=torch.bool)
+        targets = torch.zeros(1, 4, 4, 1, dtype=torch.bool)
+        logits = torch.randn(1, 4, 4, 1)
+        metric_node.forward(
+            decisions=decisions, targets=targets, logits=logits, context=self._ctx()
+        )
+        for metric in metric_node.pooled_metrics().values():
+            metric.reset()  # what Lightning does with every logged object at the epoch end
+
+        epoch_1 = Context(stage=ExecutionStage.VAL, epoch=1, batch_idx=0)
+        metric_node.forward(targets=targets, logits=logits, context=epoch_1)
+
+        assert set(metric_node.pooled_metrics()) == {"average_precision"}
+
 
 class TestAnomalyDetectionMetricsPixelStride:
     """Tests for the ``pixel_stride`` pixel subsample."""
@@ -891,6 +909,23 @@ class TestAnomalyDetectionMetricsValid:
 
         assert out["metrics"] == []
         assert {n: float(m.compute()) for n, m in node.pooled_metrics().items()} == before
+
+    def test_an_epoch_of_void_pixels_only_lists_nothing(self):
+        """Its first batch starts the epoch over although it counts nothing, so a node the
+        trainer does not log hands on no counts of the epoch before."""
+        decisions, targets, logits, valid = self._batch()
+        inputs = {"decisions": decisions, "targets": targets, "logits": logits}
+        node = AnomalyDetectionMetrics()
+        node.forward(**inputs, valid=valid, context=self._ctx())
+        assert set(node.pooled_metrics()) == AnomalyDetectionMetrics.POOLED_METRIC_NAMES
+
+        epoch_1 = Context(stage=ExecutionStage.VAL, epoch=1, batch_idx=0)
+        out = node.forward(**inputs, valid=torch.zeros_like(valid), context=epoch_1)
+
+        assert out["metrics"] == []
+        assert node.pooled_metrics() == {}
+        objects = [getattr(node, n) for n in vars(node)["_modules"] if n.endswith("_metric")]
+        assert len(objects) == 8 and all(m.update_count == 0 for m in objects)
 
     def test_valid_in_a_run_with_more_than_one_process_raises(self, monkeypatch):
         """``average_precision``'s ``compute()`` is a collective, and with ``valid`` a process

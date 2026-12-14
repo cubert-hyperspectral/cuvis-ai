@@ -234,9 +234,7 @@ class AnomalyDetectionMetrics(Node):
         self.image_precision_metric = BinaryPrecision(validate_args=False)
         self.image_recall_metric = BinaryRecall(validate_args=False)
         self.image_f1_metric = BinaryF1Score(validate_args=False)
-        self._ap_last_key: tuple[ExecutionStage, int] | None = None
-        self._pixel_last_key: tuple[ExecutionStage, int] | None = None
-        self._image_last_key: tuple[ExecutionStage, int] | None = None
+        self._last_key: tuple[ExecutionStage, int] | None = None
         self._stride_warn_state: dict[str, bool] = {}
 
     def forward(
@@ -285,10 +283,16 @@ class AnomalyDetectionMetrics(Node):
         if valid is not None:
             self._check_one_process()
         values: dict[str, float] = {}
+        # A new (stage, epoch) starts every metric over, before any batch can be skipped, so
+        # an epoch whose batches count nothing hands on none of the epoch before.
         epoch_key = (context.stage, context.epoch)
+        if self._last_key != epoch_key:
+            for metric in self._pooled_objects().values():
+                metric.reset()
+            self._last_key = epoch_key
 
         if decisions is not None:
-            self._update_frames(values, decisions, targets, valid, epoch_key)
+            self._update_frames(values, decisions, targets, valid)
 
         # Subsample the pixel grid before anything is flattened: every copy below
         # (and the AP sigmoid) then costs ceil(H/s)*ceil(W/s) per frame instead of H*W.
@@ -306,13 +310,6 @@ class AnomalyDetectionMetrics(Node):
                 self._stride_warn_state,
             )
 
-            if self._pixel_last_key != epoch_key:
-                self.precision_metric.reset()
-                self.recall_metric.reset()
-                self.f1_metric.reset()
-                self.iou_metric.reset()
-                self._pixel_last_key = epoch_key
-
             values["precision"] = self.precision_metric(preds_flat, targets_flat).item()
             values["recall"] = self.recall_metric(preds_flat, targets_flat).item()
             values["f1_score"] = self.f1_metric(preds_flat, targets_flat).item()
@@ -321,10 +318,6 @@ class AnomalyDetectionMetrics(Node):
         if logits is not None and targets_flat.numel():
             raw_scores = _sampled_pixels(logits, self.pixel_stride, pixel_valid).float()
             probs_for_ap = torch.sigmoid(raw_scores)
-
-            if self._ap_last_key != epoch_key:
-                self.average_precision_metric.reset()
-                self._ap_last_key = epoch_key
 
             self.average_precision_metric.update(probs_for_ap, targets_flat)
             values["average_precision"] = self.average_precision_metric.compute().item()
@@ -359,7 +352,6 @@ class AnomalyDetectionMetrics(Node):
         decisions: Tensor,
         targets: Tensor,
         valid: Tensor | None,
-        epoch_key: tuple[ExecutionStage, int],
     ) -> None:
         """Add the batch's frames to the image_* metrics and put their values in ``values``.
 
@@ -376,14 +368,22 @@ class AnomalyDetectionMetrics(Node):
             frame_pred, frame_gt = frame_pred[keep], frame_gt[keep]
             if frame_pred.numel() == 0:
                 return
-        if self._image_last_key != epoch_key:
-            self.image_precision_metric.reset()
-            self.image_recall_metric.reset()
-            self.image_f1_metric.reset()
-            self._image_last_key = epoch_key
         values["image_precision"] = self.image_precision_metric(frame_pred, frame_gt).item()
         values["image_recall"] = self.image_recall_metric(frame_pred, frame_gt).item()
         values["image_f1"] = self.image_f1_metric(frame_pred, frame_gt).item()
+
+    def _pooled_objects(self) -> dict[str, TorchMetric]:
+        """Every epoch-pooled torchmetrics object, keyed by metric name."""
+        return {
+            "precision": self.precision_metric,
+            "recall": self.recall_metric,
+            "f1_score": self.f1_metric,
+            "iou": self.iou_metric,
+            "image_precision": self.image_precision_metric,
+            "image_recall": self.image_recall_metric,
+            "image_f1": self.image_f1_metric,
+            "average_precision": self.average_precision_metric,
+        }
 
     def pooled_metrics(self) -> dict[str, TorchMetric]:
         """Live torchmetrics objects for the epoch-pooled metrics, keyed by name.
@@ -391,25 +391,17 @@ class AnomalyDetectionMetrics(Node):
         Every metric named in :data:`POOLED_METRIC_NAMES` accumulates across the epoch
         (reset only at the ``(stage, epoch)`` boundary), so the trainer logs each live
         object with ``on_epoch=True`` and Lightning computes a single pooled value and
-        resets it at epoch end, exact and batch-size-invariant. A metric is present
-        only once it has seen at least one batch: the pixel and frame-level ones once a
-        batch with ``decisions`` has been seen, ``average_precision`` once a batch with
-        ``logits`` has been seen. Returns an empty mapping until then, so nothing is
-        logged for a run that never produced the matching input.
+        resets it at epoch end, exact and batch-size-invariant. A metric is present only
+        once it has seen a batch in the current ``(stage, epoch)``: the pixel and
+        frame-level ones a batch with ``decisions``, ``average_precision`` a batch with
+        ``logits``. An epoch that never produced the matching input therefore logs nothing
+        for it.
         """
-        pooled: dict[str, TorchMetric] = {}
-        if self._pixel_last_key is not None:
-            pooled["precision"] = self.precision_metric
-            pooled["recall"] = self.recall_metric
-            pooled["f1_score"] = self.f1_metric
-            pooled["iou"] = self.iou_metric
-        if self._image_last_key is not None:
-            pooled["image_precision"] = self.image_precision_metric
-            pooled["image_recall"] = self.image_recall_metric
-            pooled["image_f1"] = self.image_f1_metric
-        if self._ap_last_key is not None:
-            pooled["average_precision"] = self.average_precision_metric
-        return pooled
+        return {
+            name: metric
+            for name, metric in self._pooled_objects().items()
+            if metric.update_count > 0
+        }
 
 
 class ScoreStatisticsMetric(Node):
