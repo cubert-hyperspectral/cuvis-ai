@@ -293,10 +293,9 @@ class SegMetrics(Node):
 
     A pass starts at a batch whose context says ``batch_idx == 0``: one val or test loop over one
     loader (``forward``). ``forward`` returns the batch's own values on the ``metrics`` port. A
-    batch reports the
-    false-alarm rates only when it holds clean frames, and ``fg_iou``, ``fg_dice``,
-    ``iou_<name>`` and ``miou_objects`` only where its object frames give them a value, so no
-    batch reports NaN.
+    batch reports the false-alarm rates only when it holds clean frames, and ``fg_iou``,
+    ``fg_dice``, ``iou_<name>`` and ``miou_objects`` only where its object frames give them a
+    value, so no batch reports NaN.
 
     With ``torch.use_deterministic_algorithms(True)``, and on Apple MPS in any mode, torchmetrics
     counts pixels with a comparison table instead of ``torch.bincount``: pixels times K * K

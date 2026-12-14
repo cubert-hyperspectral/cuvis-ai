@@ -305,7 +305,7 @@ class SegmentationAnomalyScore(Node):
             dtype=torch.int32,
             shape=(-1, -1, -1),
             description="Optional integer class mask [B, H, W]; when connected, "
-            "emits targets_bool for a paired AUROC node",
+            "emits targets_bool and valid for a paired metric node",
             optional=True,
         ),
     }
