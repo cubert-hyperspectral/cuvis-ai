@@ -64,6 +64,12 @@ def test_read_pin_installs_the_manifest_extras(tmp_path):
     assert pin.requirement == f"cuvis-ai-rfdetr[train] @ git+{repo}@v1.2.3"
 
 
+@pytest.mark.parametrize("extras", ["train", [["train"]], {"train": True}])
+def test_read_pin_refuses_extras_that_are_no_list_of_names(tmp_path, extras):
+    with pytest.raises(ValueError, match="rfdetr_train.yaml: extras must be a list"):
+        helper.read_pin(_git_manifest(tmp_path, "rfdetr_train", extras=extras))
+
+
 @pytest.mark.parametrize(
     ("stem", "document"),
     [
