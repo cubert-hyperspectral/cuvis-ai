@@ -12,7 +12,9 @@ A trainer turns per-batch metrics into one value per pass on one of two paths. A
 object ``pooled_metrics()`` returns and Lightning computes it once at the end of the epoch, and
 ``evaluate_split`` (the evaluation after a fit, and the test of a statistical-only trainrun)
 computes the same objects once at the end of its pass. The logged value is then the value pooled
-over the whole pass. Every other name is logged per batch: Lightning averages the batch values
+over the whole pass. With several val loaders each loader is a pass of its own: Lightning counts
+``batch_idx`` from 0 in every loader and logs each loader's values under its own
+``dataloader_idx`` key when that loader ends. Every other name is logged per batch: Lightning averages the batch values
 weighted by the batch size, ``evaluate_split`` takes their plain mean. Every metric of this node
 is pooled, so its logged values do not depend on the batch size. They equal ``compute()`` read
 after an ``evaluate_split`` pass, or a ``Predictor`` pass with ``stage=ExecutionStage.TEST``
@@ -289,7 +291,9 @@ class SegMetrics(Node):
     when every class is NaN. A NaN class is left out of ``miou_objects``; a class that is only
     predicted has IoU 0 and stays in. ``confusion_matrix()`` returns the K x K pixel counts.
 
-    ``forward`` returns the batch's own values on the ``metrics`` port. A batch reports the
+    A pass starts at a batch whose context says ``batch_idx == 0``: one val or test loop over one
+    loader (``forward``). ``forward`` returns the batch's own values on the ``metrics`` port. A
+    batch reports the
     false-alarm rates only when it holds clean frames, and ``fg_iou``, ``fg_dice``,
     ``iou_<name>`` and ``miou_objects`` only where its object frames give them a value, so no
     batch reports NaN.
@@ -465,8 +469,9 @@ class SegMetrics(Node):
         Returns the batch's own values on the ``metrics`` port (which names a batch reports is
         in the class docstring) and updates the state that ``compute()``, ``pooled_metrics()``
         and ``confusion_matrix()`` read. The state resets when the context says
-        ``batch_idx == 0``, so every val or test pass starts fresh; calls without a context pool
-        until ``reset()``. A batch without pixels (no frames, or frames of size 0) or without a
+        ``batch_idx == 0``, so every val or test pass starts fresh, and so does every loader of
+        a pass over several val loaders, since Lightning counts ``batch_idx`` from 0 in each;
+        calls without a context pool until ``reset()``. A batch without pixels (no frames, or frames of size 0) or without a
         valid pixel adds nothing and reports no values.
 
         Parameters
@@ -668,7 +673,8 @@ class SegMetrics(Node):
         NaN here afterwards. ``GradientTrainer.fit`` ends with cuvis-ai-core's post-fit
         evaluation, an ``evaluate_split`` pass over the val and then the test split of the data
         module. After a fit the values are those of the last split evaluated there (the test
-        split when there is one), and NaN when the data module has neither.
+        split when there is one), and NaN when the data module has neither. After a pass over
+        several val loaders they are those of the last loader: each loader is a pass of its own.
         """
         nan = float("nan")
         return {
@@ -683,7 +689,8 @@ class SegMetrics(Node):
         counts behind ``iou_<name>`` and ``miou_objects``. Returns an int64 CPU tensor, all zeros
         before the first batch. The counts survive ``GradientTrainer.validate`` and ``test``
         (the trainer does not log them, so Lightning does not reset them) and reset when the
-        next pass sends its first batch. A pass without batches, such as an empty split, keeps
+        next pass sends its first batch; with several val loaders each loader is a pass, so the
+        counts are those of the last loader. A pass without batches, such as an empty split, keeps
         the counts of the pass before; ``reset()`` clears them. Needs ``num_classes``.
         """
         cm = self.class_metrics

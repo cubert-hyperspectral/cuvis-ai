@@ -439,6 +439,26 @@ def test_reset_at_batch_zero_starts_a_new_pass() -> None:
     assert node.confusion_matrix()[2].tolist() == [1, 0, 3, 0, 0]
 
 
+def test_a_second_val_loader_starts_a_pass_of_its_own() -> None:
+    """Lightning counts batch_idx from 0 in each val loader, so each loader is one pass. It logs
+    a loader's values when that loader ends (``tests/training``); ``compute()`` and
+    ``confusion_matrix()`` then hold the last loader."""
+    node = SegMetrics(name="SegMetrics", num_classes=5, class_names=NAMES)
+    last = SegMetrics(name="SegMetrics", num_classes=5, class_names=NAMES)
+    for batch_idx, names in enumerate((("A", "B"), ("C",))):  # loader 0
+        node.forward(*_batch(*names), context=_ctx(batch_idx))
+    for batch_idx, names in enumerate((("D",), ("F",))):  # loader 1
+        node.forward(*_batch(*names), context=_ctx(batch_idx))
+        last.forward(*_batch(*names), context=_ctx(batch_idx))
+
+    assert node.compute() == _approx(last.compute())
+    for object_frames_only in (False, True):
+        assert torch.equal(
+            node.confusion_matrix(object_frames_only=object_frames_only),
+            last.confusion_matrix(object_frames_only=object_frames_only),
+        )
+
+
 def test_without_num_classes_keeps_the_old_names_and_adds_false_alarms() -> None:
     node = SegMetrics(name="SegMetrics")
     class_logits, class_targets = _batch("A", "B")
