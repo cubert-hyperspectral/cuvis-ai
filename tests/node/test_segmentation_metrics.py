@@ -611,6 +611,17 @@ def test_true_half_precision_keeps_the_metric_states(aggregation_level: str) -> 
         reference.forward(*batch)
     assert node.compute()["fg_iou"] == pytest.approx(257 / 273)
     assert node.compute() == _approx(reference.compute())
+    _assert_same_confusion_matrix(node, reference)
+
+
+def _assert_same_confusion_matrix(node: SegMetrics, reference: SegMetrics) -> None:
+    """Both pixel counts of ``node`` are int64 and equal those of ``reference``."""
+    for object_frames_only in (False, True):
+        counts = node.confusion_matrix(object_frames_only=object_frames_only)
+        assert counts.dtype == torch.int64
+        assert torch.equal(
+            counts, reference.confusion_matrix(object_frames_only=object_frames_only)
+        )
 
 
 @pytest.mark.parametrize("default_dtype", [torch.bfloat16, torch.float16])
@@ -640,6 +651,7 @@ def test_built_under_a_half_default_dtype_the_states_are_float32(
     assert half == set()
     assert node.compute()["fg_iou"] == pytest.approx(257 / 273)
     assert node.compute() == _approx(reference.compute())
+    _assert_same_confusion_matrix(node, reference)
 
 
 def test_batch_values_under_a_float16_default_dtype_match_float32() -> None:
@@ -680,6 +692,7 @@ def test_more_than_one_process_raises(monkeypatch) -> None:
     with pytest.raises(RuntimeError, match="one process only, but this run has 2 processes"):
         node.forward(*_batch("A", "B"), context=_ctx())
     assert node.pooled_metrics() == {}
+    assert node.confusion_matrix().sum() == 0  # the counts the trainer never logs stay empty too
 
     # A process group of one process, as with a DDP strategy on one device, is fine.
     monkeypatch.setattr(dist, "get_world_size", lambda group=None: 1)
