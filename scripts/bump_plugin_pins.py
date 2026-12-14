@@ -9,11 +9,14 @@ tag is not a plain ``vX.Y.Z`` semver.
 This is a **tag-only** bump: the rich ``capabilities:`` block (ports, icon, category) is not
 regenerated, because that needs the plugin installed and introspected. To avoid silently
 shipping a stale node list when a release adds nodes, each bump runs a best-effort
-**capability drift** check: the plugin's own declared node set at the new tag is fetched and
-compared against the manifest's ``capabilities`` class names. The check is one-directional --
-a class the release declares but the manifest omits is flagged as a likely new node, while the
-manifest listing *more* nodes than the plugin's example is expected (example manifests are often
-curated subsets) and is not flagged. A flagged or unverifiable node set signals the workflow to
+**capability drift** check, once per repository: the plugin's own declared node set at the new
+tag is fetched and compared against the ``capabilities`` class names of all catalog manifests of
+that repository together (a plugin can span several, such as ``rfdetr`` and its train-extra
+variant ``rfdetr_train``; manifests group by GitHub owner/repo, case and a trailing slash or
+``.git`` aside). The check is one-directional -- a class the release declares but no manifest of
+the repository lists is flagged as a likely new node, reported once with the manifests' joined
+names, while the manifests listing *more* nodes than the plugin's example is expected (example
+manifests are often curated subsets) and is not flagged. A flagged or unverifiable node set signals the workflow to
 mark the PR for manual capabilities regeneration; the tag is bumped either way. Removals are not
 detected by this heuristic (they surface at provision/load time).
 
@@ -51,6 +54,12 @@ CHANGELOG = Path("CHANGELOG.md")
 def _token() -> str | None:
     """Return a GitHub token from the environment, if present."""
     return os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+
+
+def _repo_key(owner_repo: str) -> str:
+    """Group key of a GitHub ``owner/repo``: GitHub names ignore case; a trailing slash or
+    ``.git`` is spelling."""
+    return owner_repo.rstrip("/").removesuffix(".git").lower()
 
 
 def _semver(tag: str) -> tuple[int, int, int] | None:
@@ -145,14 +154,15 @@ def bump_pins() -> tuple[list[tuple[str, str, str]], list[tuple[str, set[str]]]]
     }
     # A plugin may span several manifests of one repo (rfdetr and its train-extra variant
     # rfdetr_train), so the drift check compares the release against all of them together and
-    # runs once per repo. Grouped by GitHub owner/repo, so URL spellings do not matter.
+    # runs once per repo. Grouped by _repo_key, so URL spellings do not matter.
     names_by_repo: dict[str, list[str]] = {}
     listed_by_repo: dict[str, set[str]] = {}
     for doc in manifests.values():
         match = _GITHUB.match(doc.get("repo") or "")
         if match and doc.get("name"):
-            names_by_repo.setdefault(match.group(1), []).append(doc["name"])
-            listed_by_repo.setdefault(match.group(1), set()).update(
+            key = _repo_key(match.group(1))
+            names_by_repo.setdefault(key, []).append(doc["name"])
+            listed_by_repo.setdefault(key, set()).update(
                 _extract_class_names(doc.get("capabilities"))
             )
     drift_checked: set[str] = set()
@@ -164,7 +174,8 @@ def bump_pins() -> tuple[list[tuple[str, str, str]], list[tuple[str, set[str]]]]
         if not match:
             print(f"skip {name}: unsupported repo url {repo}")
             continue
-        owner_repo = match.group(1)
+        owner_repo = match.group(1).rstrip("/")
+        key = _repo_key(owner_repo)
         latest = _latest_release_tag(owner_repo)
         if not latest:
             print(f"skip {name}: no published release")
@@ -184,17 +195,17 @@ def bump_pins() -> tuple[list[tuple[str, str, str]], list[tuple[str, set[str]]]]
         bumps.append((name, tag, latest))
         print(f"bumped {name}: {tag} -> {latest}")
 
-        if owner_repo in drift_checked:
+        if key in drift_checked:
             continue
-        drift_checked.add(owner_repo)
-        names = ", ".join(names_by_repo[owner_repo])
+        drift_checked.add(key)
+        names = ", ".join(names_by_repo[key])
         released_nodes = _released_node_set(owner_repo, name, latest)
         if released_nodes is None:
             print(
                 f"  ! {names}: could not verify node set at {latest}; check capabilities manually"
             )
             drifts.append((names, set()))
-        elif added := released_nodes - listed_by_repo[owner_repo]:
+        elif added := released_nodes - listed_by_repo[key]:
             # One-directional: a class the release declares but the catalog manifests omit is a
             # likely new node. The reverse (manifest has more) is expected, since a plugin's own
             # example manifest is often a curated subset, so it is not treated as drift.

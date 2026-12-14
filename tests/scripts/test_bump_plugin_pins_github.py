@@ -101,8 +101,9 @@ def _release(monkeypatch, tmp_path, nodes: set[str]) -> list:
         "https://github.com/org/plug.git",
         "https://github.com/org/plug",
         "git@github.com:org/plug.git",
+        "https://github.com/Org/Plug/",
     ],
-    ids=["same-url", "without-dot-git", "ssh"],
+    ids=["same-url", "without-dot-git", "ssh", "case-and-trailing-slash"],
 )
 def test_drift_check_counts_every_manifest_of_one_repo(monkeypatch, tmp_path, train_repo):
     _write_manifest(tmp_path / "plug.yaml", "plug", ["p.A", "p.B"])
