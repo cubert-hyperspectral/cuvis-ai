@@ -26,8 +26,11 @@ its fitted ``.pt`` so that every such node runs on the built-in class, with the 
 
 Classes without a built-in (``PatchCoreDetector``, ``SteerViTExtractor``,
 ``RFDETRSegmenter``, ``MaskPersistence``, ``SamShellGate`` ...) are left as they are and listed
-in the report. The ``plugins:`` list gains ``cuvis_ai_builtin`` when needed; a plugin is
-dropped only with ``--plugins-dir``, when none of the classes its manifest lists remains.
+in the report. The ``plugins:`` list gains ``cuvis_ai_builtin`` when needed, and
+``rfdetr_train`` when the pipeline uses an rfdetr training node (``RFDETRTrainable``,
+``RFDETRCriterionLoss``, ``RFDETRMapMetric``), which left the ``rfdetr`` manifest for the one
+that installs the plugin's train extra. A plugin is dropped only with ``--plugins-dir``, when
+none of the classes its manifest lists remains.
 
 Examples
 --------
@@ -120,6 +123,15 @@ NOT_REWRITTEN = {
         "rewrite by hand to SpectralAngleMapper + BinaryDecider + ScoreMapSuppression"
     ),
 }
+#: The rfdetr training nodes moved to the ``rfdetr_train`` manifest (the plugin's train extra).
+RFDETR_TRAIN_PLUGIN = "rfdetr_train"
+RFDETR_TRAIN_CLASSES = frozenset(
+    {
+        "cuvis_ai_rfdetr.node.rfdetr_trainable.RFDETRTrainable",
+        "cuvis_ai_rfdetr.node.rfdetr_loss.RFDETRCriterionLoss",
+        "cuvis_ai_rfdetr.node.rfdetr_map_metric.RFDETRMapMetric",
+    }
+)
 #: ScoreFusion modes the built-in reproduces bit for bit.
 EXACT_FUSION_MODES = ("mean", "min", "max")
 
@@ -327,6 +339,13 @@ def migrate_doc(
     plugins = list(doc.get("plugins") or [])
     if (report.renamed or report.rewritten) and BUILTIN_PLUGIN not in plugins:
         plugins.insert(0, BUILTIN_PLUGIN)
+    used = {node["class_name"] for node in doc.get("nodes", [])}
+    if used & RFDETR_TRAIN_CLASSES and RFDETR_TRAIN_PLUGIN not in plugins:
+        at = plugins.index("rfdetr") + 1 if "rfdetr" in plugins else len(plugins)
+        plugins.insert(at, RFDETR_TRAIN_PLUGIN)
+        report.notes.append(
+            f"plugin {RFDETR_TRAIN_PLUGIN} added: the rfdetr training nodes need its train extra"
+        )
     doc["plugins"] = plugins
     return doc, state
 

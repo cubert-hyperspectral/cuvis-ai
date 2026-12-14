@@ -256,6 +256,34 @@ def test_plugins_without_remaining_classes_are_dropped(tmp_path):
     assert any("steervit dropped" in n for n in report.notes)
 
 
+_TRAINABLE = "cuvis_ai_rfdetr.node.rfdetr_trainable.RFDETRTrainable"
+_LOSS = "cuvis_ai_rfdetr.node.rfdetr_loss.RFDETRCriterionLoss"
+_COMPOSITE = "cuvis_ai_rfdetr.node.percentile_composite.PercentileComposite"
+
+
+@pytest.mark.parametrize(
+    ("classes", "plugins", "expected"),
+    [
+        # training only: rfdetr provides none of the nodes any more and is pruned
+        ([_TRAINABLE, _LOSS], ["rfdetr"], ["rfdetr_train"]),
+        # training plus another rfdetr node: both manifests stay, the variant after rfdetr
+        ([_COMPOSITE, _TRAINABLE], ["rfdetr"], ["rfdetr", "rfdetr_train"]),
+        # already listed: nothing to add
+        ([_TRAINABLE], ["rfdetr_train"], ["rfdetr_train"]),
+    ],
+    ids=["training-only", "training-and-inference", "already-listed"],
+)
+def test_rfdetr_training_nodes_get_the_rfdetr_train_plugin(tmp_path, classes, plugins, expected):
+    nodes = [{"name": f"n{i}", "class_name": c, "hparams": {}} for i, c in enumerate(classes)]
+    src = tmp_path / "p.yaml"
+    src.write_text(yaml.safe_dump({"plugins": plugins, "nodes": nodes, "connections": []}))
+    report = migrate_file(src, tmp_path / "out", Path("cuvis_ai/configs/plugins"))
+    doc = yaml.safe_load((tmp_path / "out" / "p.yaml").read_text())
+    assert doc["plugins"] == expected
+    added = any("rfdetr_train added" in n for n in report.notes)
+    assert added == ("rfdetr_train" not in plugins)
+
+
 # ----- state ----------------------------------------------------------------------------------
 
 
