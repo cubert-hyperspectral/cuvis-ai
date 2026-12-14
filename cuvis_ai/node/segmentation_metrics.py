@@ -52,7 +52,6 @@ from torchmetrics.classification import (
     BinaryJaccardIndex,
     BinaryStatScores,
     MulticlassConfusionMatrix,
-    MulticlassJaccardIndex,
 )
 from torchmetrics.functional.segmentation import dice_score
 from torchmetrics.segmentation import DiceScore, MeanIoU
@@ -81,15 +80,29 @@ def _pixel_chunks(
         yield preds[start : start + step], targets[start : start + step]
 
 
-def _object_class_miou(counts: Tensor) -> Tensor:
-    """Mean IoU of the object classes 1 to K-1 from K x K pixel counts, NaN classes left out.
+def _intersection_union(counts: Tensor) -> tuple[Tensor, Tensor]:
+    """Per-class pixel intersection and union of K x K counts.
 
-    Rows are target classes, columns predicted classes. A class whose union is empty has IoU
-    NaN, as torchmetrics reports it with ``zero_division=float("nan")``.
+    Rows are target classes, columns predicted classes: class k's intersection is the diagonal
+    entry, its union the pixels of row k and column k.
     """
-    tp = counts.diag().float()
-    union = counts.sum(dim=0).float() + counts.sum(dim=1).float() - tp
-    return (tp / union)[1:].nanmean()
+    intersection = counts.diag()
+    return intersection, counts.sum(dim=0) + counts.sum(dim=1) - intersection
+
+
+def _iou(intersection: Tensor, union: Tensor) -> Tensor:
+    """Intersection over union in float32, NaN where the union is empty.
+
+    NaN is what torchmetrics reports with ``zero_division=float("nan")``. The int64 counts are
+    cast first: a division of two int64 tensors takes the default dtype, which Lightning's
+    "16-true" sets to float16, and float16 ends at 65504.
+    """
+    return intersection.float() / union.float()
+
+
+def _object_class_miou(class_iou: Tensor) -> Tensor:
+    """Mean of the per-class IoU over the object classes 1 to K-1, NaN classes left out."""
+    return class_iou[1:].nanmean()
 
 
 class _FalsePositiveRate(BinaryStatScores):
@@ -112,39 +125,76 @@ class _FalsePositiveRate(BinaryStatScores):
         return fp.float() / (fp + tn).float()
 
 
-class _ObjectClassMeanIoU(MulticlassJaccardIndex):
+class _ClassIoU(TorchMetric):
+    """IoU of one class over the pass, summed from the K x K pixel counts of each batch.
+
+    The intersection and the union are int64, so they stay exact past 2**24, and no state is
+    float64, which Apple MPS lacks. An empty union gives NaN.
+    """
+
+    is_differentiable = False
+    higher_is_better = True
+    full_state_update = False
+
+    def __init__(self, class_id: int) -> None:
+        super().__init__()
+        self.class_id = class_id
+        self.add_state("intersection", torch.tensor(0, dtype=torch.int64), dist_reduce_fx="sum")
+        self.add_state("union", torch.tensor(0, dtype=torch.int64), dist_reduce_fx="sum")
+
+    def update(self, counts: Tensor) -> None:
+        """Add the class's intersection and union of one batch's K x K pixel counts."""
+        intersection, union = _intersection_union(counts)
+        self.intersection += intersection[self.class_id]
+        self.union += union[self.class_id]
+
+    def compute(self) -> Tensor:
+        """Intersection over union of the pass in float32, NaN for an empty union."""
+        return _iou(self.intersection, self.union)
+
+
+class _ObjectClassMeanIoU(TorchMetric):
     """Mean IoU over the object classes 1 to K-1 whose union is not empty.
 
     ``MulticlassJaccardIndex(average="macro")`` averages the background class too, and its
     ``ignore_index=0`` would drop the background pixels, where the false positives of the object
-    classes lie. So this keeps the per-class values, NaN for an empty union, and averages classes
-    1 to K-1 that are not NaN.
+    classes lie. So this sums the per-class intersections and unions of the pass and averages the
+    IoU of classes 1 to K-1 that are not NaN. Its states are int64, like those of ``_ClassIoU``.
     """
 
+    is_differentiable = False
+    higher_is_better = True
+    full_state_update = False
+
     def __init__(self, num_classes: int) -> None:
-        super().__init__(
-            num_classes=num_classes,
-            average="none",
-            zero_division=float("nan"),
-            validate_args=False,
-        )
+        super().__init__()
+        zeros = torch.zeros(num_classes, dtype=torch.int64)
+        self.add_state("intersection", zeros.clone(), dist_reduce_fx="sum")
+        self.add_state("union", zeros.clone(), dist_reduce_fx="sum")
+
+    def update(self, counts: Tensor) -> None:
+        """Add the per-class intersections and unions of one batch's K x K pixel counts."""
+        intersection, union = _intersection_union(counts)
+        self.intersection += intersection
+        self.union += union
 
     def compute(self) -> Tensor:
         """Mean of the per-class IoU of classes 1 to K-1, NaN classes left out."""
-        return _object_class_miou(self.confmat)
+        return _object_class_miou(_iou(self.intersection, self.union))
 
 
 class _ClassMetrics(nn.Module):
-    """The class-wise torchmetrics objects of a ``SegMetrics`` with ``num_classes`` set."""
+    """The class-wise torchmetrics objects of a ``SegMetrics`` with ``num_classes`` set.
+
+    Each batch counts its object pixels once, into ``object_confmat``; the batch's K x K counts
+    then feed the per-class IoU and the mean IoU, so no class takes a pass of its own.
+    """
 
     def __init__(self, num_classes: int) -> None:
         super().__init__()
         # IoU of object class k on the object frames: argmax == k against target == k. NaN for
         # an empty union, where torchmetrics reports 0 by default.
-        self.iou = nn.ModuleList(
-            BinaryJaccardIndex(zero_division=float("nan"), validate_args=False)
-            for _ in range(1, num_classes)
-        )
+        self.iou = nn.ModuleList(_ClassIoU(k) for k in range(1, num_classes))
         self.miou = _ObjectClassMeanIoU(num_classes)
         # The pixel counts behind confusion_matrix(). The trainer never logs them, so Lightning
         # does not reset them at the end of an epoch the way it resets self.miou.
@@ -152,9 +202,9 @@ class _ClassMetrics(nn.Module):
         self.clean_confmat = MulticlassConfusionMatrix(num_classes, validate_args=False)
 
     @property
-    def class_iou(self) -> list[BinaryJaccardIndex]:
+    def class_iou(self) -> list[_ClassIoU]:
         """The per-class IoU objects, class 1 first."""
-        return [cast(BinaryJaccardIndex, metric) for metric in self.iou]
+        return [cast(_ClassIoU, metric) for metric in self.iou]
 
 
 class SegMetrics(Node):
@@ -210,12 +260,12 @@ class SegMetrics(Node):
         Fraction of the clean-frame pixels predicted as foreground: the false-positive rate
         over their pixels.
     ``iou_<name>`` (``num_classes`` set)
-        IoU of object class k (1 to K-1) on the object frames, the frame rule of ``fg_iou``: a
-        ``BinaryJaccardIndex`` of ``argmax == k`` against ``target == k`` sums the intersections
-        and the unions of the pass.
+        IoU of object class k (1 to K-1) on the object frames, the frame rule of ``fg_iou``:
+        ``argmax == k`` against ``target == k``, with the intersections and the unions summed over
+        the pass. Every class-wise value comes from one K x K pixel count per batch, the counts
+        of ``confusion_matrix(object_frames_only=True)``.
     ``miou_objects`` (``num_classes`` set)
-        Mean of the ``iou_<name>`` values over the object classes whose union is not empty: a
-        ``MulticlassJaccardIndex`` over the object frames gives the per-class values.
+        Mean of the ``iou_<name>`` values over the object classes whose union is not empty.
 
     A value with nothing to count is NaN: ``fg_iou`` and ``fg_dice`` in ``compute()`` for a pass
     without object frames, the false-alarm rates for a pass without clean frames, ``iou_<name>``
@@ -537,17 +587,18 @@ class SegMetrics(Node):
                 cm.clean_confmat.update(preds, target)
         if not bool(object_frame.any()):
             return {}
-        pred_obj, tgt_obj = pred_cls[object_frame], targets[object_frame]
-        # The batch's own counts are the difference, so its miou_objects needs no second pass.
+        # The object pixels are counted once; the batch's own K x K counts are the difference and
+        # feed every class-wise value.
         before = cm.object_confmat.confmat.clone()
-        for preds, target in _pixel_chunks(pred_obj, tgt_obj, k):
+        for preds, target in _pixel_chunks(pred_cls[object_frame], targets[object_frame], k):
             cm.object_confmat.update(preds, target)
-            cm.miou.update(preds, target)
-        values = {
-            name: float(metric(pred_obj == c, tgt_obj == c))
-            for c, (name, metric) in enumerate(zip(self._iou_names, cm.class_iou, strict=True), 1)
-        }
-        values["miou_objects"] = float(_object_class_miou(cm.object_confmat.confmat - before))
+        counts = cm.object_confmat.confmat - before
+        cm.miou.update(counts)
+        for metric in cm.class_iou:
+            metric.update(counts)
+        class_iou = _iou(*_intersection_union(counts))
+        values = {name: float(class_iou[c]) for c, name in enumerate(self._iou_names, 1)}
+        values["miou_objects"] = float(_object_class_miou(class_iou))
         return values
 
     def _pooled_objects(self) -> dict[str, TorchMetric]:

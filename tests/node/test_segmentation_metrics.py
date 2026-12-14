@@ -565,6 +565,34 @@ def test_class_counts_go_to_torchmetrics_in_bounded_chunks(monkeypatch) -> None:
         )
 
 
+def test_each_pixel_enters_the_class_wise_counts_once(monkeypatch) -> None:
+    """One K x K count per batch feeds every class-wise value: no pass per class and no second
+    pass for ``miou_objects``. The pixels the class-wise counting sees add up to the batch."""
+    from torchmetrics.classification import BinaryConfusionMatrix, MulticlassConfusionMatrix
+
+    counted: list[int] = []
+    multiclass_update = MulticlassConfusionMatrix.update
+    binary_update = BinaryConfusionMatrix.update
+
+    def _multiclass_spy(self, preds, target) -> None:
+        counted.append(preds.numel())
+        multiclass_update(self, preds, target)
+
+    def _binary_spy(self, preds, target) -> None:
+        counted.append(preds.numel())
+        binary_update(self, preds, target)
+
+    # torchmetrics wraps update when a metric is built, so the spies go in before the node.
+    monkeypatch.setattr(MulticlassConfusionMatrix, "update", _multiclass_spy)
+    monkeypatch.setattr(BinaryConfusionMatrix, "update", _binary_spy)
+    node = SegMetrics(name="SegMetrics", num_classes=5, class_names=NAMES)
+    logits, targets = _batch("A", "B", "C", "D")
+    batch = _by_name(node.forward(logits, targets, context=_ctx()))
+
+    assert sum(counted) == targets.numel()  # 4 frames of 4 x 4 pixels, each counted once
+    assert batch["iou_b"] == pytest.approx(4 / 7)  # the values still come from those counts
+
+
 def _metric_states(node: SegMetrics) -> dict[str, torch.Tensor]:
     """Every torchmetrics state tensor of the node, keyed by metric, state and list index."""
     from torchmetrics import Metric as TorchMetric
