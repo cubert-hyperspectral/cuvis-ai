@@ -76,4 +76,5 @@ def test_rfdetr_manifests_pin_one_release() -> None:
     """Both manifests install one package, so the composer needs one source for it."""
     plain = load_plugin_manifest(RFDETR_MANIFEST_PATH)
     train = load_plugin_manifest(RFDETR_TRAIN_MANIFEST_PATH)
-    assert (train.repo, train.tag) == (plain.repo, plain.tag)
+    for field in ("repo", "tag", "path"):  # path: a local override must go into both
+        assert getattr(train, field, None) == getattr(plain, field, None), field
