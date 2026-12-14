@@ -29,8 +29,13 @@ Classes without a built-in (``PatchCoreDetector``, ``SteerViTExtractor``,
 in the report. The ``plugins:`` list gains ``cuvis_ai_builtin`` when needed, and
 ``rfdetr_train`` when the pipeline uses an rfdetr training node (``RFDETRTrainable``,
 ``RFDETRCriterionLoss``, ``RFDETRMapMetric``), which left the ``rfdetr`` manifest for the one
-that installs the plugin's train extra. A plugin is dropped only with ``--plugins-dir``, when
-none of the classes its manifest lists remains.
+that installs the plugin's train extra. With ``--plugins-dir`` it is added only when that folder
+has ``rfdetr_train.yaml`` and its ``rfdetr.yaml`` no longer lists the training nodes; otherwise
+the report says why it was not. A plugin is dropped only with ``--plugins-dir``, when none of
+the classes its manifest lists remains.
+
+A trainrun is not migrated: it references its pipeline by path (core writes it beside the
+trainrun as ``<stem>_pipeline.yaml``), and that pipeline file is what this tool rewrites.
 
 Examples
 --------
@@ -242,9 +247,20 @@ def _stretch_channels(doc: dict[str, Any], node: str, state: dict[str, Any] | No
 
 
 def migrate_doc(
-    doc: dict[str, Any], state: dict[str, Any] | None, report: Report
+    doc: dict[str, Any],
+    state: dict[str, Any] | None,
+    report: Report,
+    plugins_dir: Path | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
-    """Return the migrated pipeline document and node states (inputs are not modified)."""
+    """Return the migrated pipeline document and node states (inputs are not modified).
+
+    ``plugins_dir`` is the folder the pipeline will load its manifests from; without it the
+    ``plugins:`` list is migrated for this repository's manifests.
+    """
+    if "nodes" not in doc and "pipeline" in doc:
+        raise MigrationError(
+            f"a trainrun, not a pipeline: migrate the pipeline it references ({doc['pipeline']!r})"
+        )
     doc = yaml.safe_load(yaml.safe_dump(doc, sort_keys=False))  # deep copy, plain types, key order
     state = dict(state) if state is not None else None
     fused: dict[str, str] = {}  # ScoreFusion-like nodes
@@ -339,15 +355,35 @@ def migrate_doc(
     plugins = list(doc.get("plugins") or [])
     if (report.renamed or report.rewritten) and BUILTIN_PLUGIN not in plugins:
         plugins.insert(0, BUILTIN_PLUGIN)
-    used = {node["class_name"] for node in doc.get("nodes", [])}
-    if used & RFDETR_TRAIN_CLASSES and RFDETR_TRAIN_PLUGIN not in plugins:
-        at = plugins.index("rfdetr") + 1 if "rfdetr" in plugins else len(plugins)
-        plugins.insert(at, RFDETR_TRAIN_PLUGIN)
-        report.notes.append(
-            f"plugin {RFDETR_TRAIN_PLUGIN} added: the rfdetr training nodes need its train extra"
-        )
+    training = {node["class_name"] for node in doc.get("nodes", [])} & RFDETR_TRAIN_CLASSES
+    if training and RFDETR_TRAIN_PLUGIN not in plugins:
+        # A plugins folder that still lists the training nodes in rfdetr.yaml (or has no
+        # rfdetr_train.yaml) cannot resolve rfdetr_train: leave the pipeline as it loads there.
+        if plugins_dir is None or (
+            (plugins_dir / f"{RFDETR_TRAIN_PLUGIN}.yaml").is_file()
+            and not training & _manifest_classes(plugins_dir / "rfdetr.yaml")
+        ):
+            at = plugins.index("rfdetr") + 1 if "rfdetr" in plugins else len(plugins)
+            plugins.insert(at, RFDETR_TRAIN_PLUGIN)
+            report.notes.append(
+                f"plugin {RFDETR_TRAIN_PLUGIN} added: the rfdetr training nodes need its "
+                "train extra"
+            )
+        else:
+            report.notes.append(
+                f"plugin {RFDETR_TRAIN_PLUGIN} not added: {plugins_dir} has no "
+                f"{RFDETR_TRAIN_PLUGIN}.yaml or its rfdetr.yaml still lists the training nodes"
+            )
     doc["plugins"] = plugins
     return doc, state
+
+
+def _manifest_classes(manifest: Path) -> set[str]:
+    """The class names a manifest file lists; empty when the file is missing."""
+    if not manifest.is_file():
+        return set()
+    caps = yaml.safe_load(manifest.read_text(encoding="utf-8")).get("capabilities") or []
+    return {c.get("class_name") for c in caps if isinstance(c, dict)}
 
 
 def prune_plugins(doc: dict[str, Any], plugins_dir: Path, report: Report) -> None:
@@ -359,9 +395,7 @@ def prune_plugins(doc: dict[str, Any], plugins_dir: Path, report: Report) -> Non
         if plugin == BUILTIN_PLUGIN or not manifest.is_file():
             kept.append(plugin)
             continue
-        caps = yaml.safe_load(manifest.read_text(encoding="utf-8")).get("capabilities") or []
-        classes = {c.get("class_name") for c in caps if isinstance(c, dict)}
-        if classes & used:
+        if _manifest_classes(manifest) & used:
             kept.append(plugin)
         else:
             report.notes.append(f"plugin {plugin} dropped: none of its classes remains")
@@ -406,7 +440,7 @@ def migrate_file(yaml_path: Path, out_dir: Path, plugins_dir: Path | None = None
         torch.load(pt_path, map_location="cpu", weights_only=True) if pt_path.is_file() else None
     )
     state = checkpoint.get("state_dict") if checkpoint is not None else None
-    new_doc, new_state = migrate_doc(doc, state, report)
+    new_doc, new_state = migrate_doc(doc, state, report, plugins_dir)
     if plugins_dir is not None:
         prune_plugins(new_doc, plugins_dir, report)
     out_dir.mkdir(parents=True, exist_ok=True)

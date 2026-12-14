@@ -42,7 +42,7 @@ EXPECTED_PROVIDES = {
 }
 EXPECTED = {
     RFDETR_MANIFEST_PATH: ("rfdetr", []),
-    RFDETR_TRAIN_MANIFEST_PATH: ("rfdetr_train", ["train"]),
+    RFDETR_TRAIN_MANIFEST_PATH: ("rfdetr_train", ["train", "augment"]),
 }
 MANIFESTS = sorted(EXPECTED, key=str)
 

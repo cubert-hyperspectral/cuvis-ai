@@ -1,12 +1,14 @@
 # The training variant of the rfdetr manifest: the trainable RF-DETR model, its loss and its
 # mAP metric. They build the model with RF-DETR's training stack, which the plugin keeps
-# behind its train extra, so this manifest requests that extra. Same package, repo and tag
-# as rfdetr.yaml (manifests of one package merge into one requirement in a composed
-# environment, cuvis-ai-rfdetr[train]); keep both tags equal
+# behind its train extra. The augment extra adds Albumentations, which RFDETRTrainable needs
+# for aug_config="rfdetr_1_8" and for Albumentations transforms given as a dict, so a training
+# environment builds every aug_config the plugin documents. Same package, repo and tag as
+# rfdetr.yaml (manifests of one package merge into one requirement in a composed environment,
+# cuvis-ai-rfdetr[augment,train]); keep both tags equal
 # (tests/plugins/test_rfdetr_manifest_sync.py).
 #
-# A pipeline or trainrun that uses one of these nodes lists `rfdetr_train`, next to `rfdetr`
-# when it also uses one of the inference, band or gate nodes:
+# A pipeline that uses one of these nodes (for a trainrun: the pipeline it references) lists
+# `rfdetr_train`, next to `rfdetr` when it also uses one of the inference, band or gate nodes:
 #   plugins: [rfdetr, rfdetr_train]
 
 name: rfdetr_train
@@ -15,7 +17,7 @@ name: rfdetr_train
 repo: "https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr.git"
 tag: "v0.6.0"
 package_name: "cuvis-ai-rfdetr"
-extras: [train]
+extras: [train, augment]
 capabilities:
 - class_name: cuvis_ai_rfdetr.node.rfdetr_trainable.RFDETRTrainable
   category: model
