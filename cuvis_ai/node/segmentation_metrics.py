@@ -14,13 +14,13 @@ object ``pooled_metrics()`` returns and Lightning computes it once at the end of
 computes the same objects once at the end of its pass. The logged value is then the value pooled
 over the whole pass. With several val loaders each loader is a pass of its own: Lightning counts
 ``batch_idx`` from 0 in every loader and logs each loader's values under its own
-``dataloader_idx`` key when that loader ends. Every other name is logged per batch: Lightning averages the batch values
-weighted by the batch size, ``evaluate_split`` takes their plain mean. Every metric of this node
-is pooled, so its logged values do not depend on the batch size. They equal ``compute()`` read
-after an ``evaluate_split`` pass, or a ``Predictor`` pass with ``stage=ExecutionStage.TEST``
-(or ``VAL``): at its default inference stage the node does not run. After
-``GradientTrainer.validate`` or ``test`` ``compute()`` reads NaN, and after a fit it holds the
-post-fit evaluation of the last split (see its docstring).
+``dataloader_idx`` key when that loader ends. Every other name is logged per batch: Lightning
+averages the batch values weighted by the batch size, ``evaluate_split`` takes their plain mean.
+Every metric of this node is pooled, so its logged values do not depend on the batch size. They
+equal ``compute()`` read after an ``evaluate_split`` pass, or a ``Predictor`` pass with
+``stage=ExecutionStage.TEST`` (or ``VAL``): at its default inference stage the node does not run.
+After ``GradientTrainer.validate`` or ``test`` ``compute()`` reads NaN, and after a fit it holds
+the post-fit evaluation of the last split (see its docstring).
 
 Only the trainer's logger gets these pooled values. The ``metrics`` port carries each batch's
 own values, so a node wired to the port, such as a ``TensorBoardMonitorNode``, writes per-batch
@@ -471,8 +471,8 @@ class SegMetrics(Node):
         and ``confusion_matrix()`` read. The state resets when the context says
         ``batch_idx == 0``, so every val or test pass starts fresh, and so does every loader of
         a pass over several val loaders, since Lightning counts ``batch_idx`` from 0 in each;
-        calls without a context pool until ``reset()``. A batch without pixels (no frames, or frames of size 0) or without a
-        valid pixel adds nothing and reports no values.
+        calls without a context pool until ``reset()``. A batch without pixels (no frames, or
+        frames of size 0) or without a valid pixel adds nothing and reports no values.
 
         Parameters
         ----------
