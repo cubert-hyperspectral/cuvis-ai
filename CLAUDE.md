@@ -43,6 +43,9 @@ plugin (local checkout only, not published or referenced from public docs);
   `capabilities:` list of `class_name` entries (optional `category` / `tags` / `icon_svg` / port specs;
   a `kind: data_module` entry instead carries `data_module_name` + `extras`).
   `cuvis_ai/configs/plugins/cuvis_ai_builtin.yaml` exposes this repo's own nodes the same way.
+- One package may have variant manifests that ask for a pip extra with a top-level `extras:`, with the same
+  source and `package_name` (`cuvis_ai_onnx`, `rfdetr_train`); see "Optional heavy dependencies" in
+  `docs/reference/plugin-development/guide.md` for when a node moves to the variant.
 - Pipelines reference plugins by **bare name only** — a top-level `plugins:` list (e.g.
   `- cuvis_ai_builtin`, `- sam3`). Each name resolves to a manifest in the plugins directory; there
   are no inline or catalog refs.
