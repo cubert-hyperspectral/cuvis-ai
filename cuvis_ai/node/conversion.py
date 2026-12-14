@@ -13,7 +13,12 @@ import torch
 from cuvis_ai_schemas.enums import ExecutionStage, NodeCategory, NodeTag
 from cuvis_ai_schemas.pipeline import PortSpec
 
-from cuvis_ai.node.losses import SEG_LOGITS_SPEC
+from cuvis_ai.node.losses import (
+    SEG_LOGITS_SPEC,
+    VOID_LABEL_DEFAULT,
+    require_ignore_index,
+    void_mask,
+)
 from cuvis_ai.utils.welford import WelfordAccumulator
 from cuvis_ai_core.node import Node
 from cuvis_ai_core.node.metric_utils import topk_mean
@@ -240,9 +245,15 @@ class SegmentationAnomalyScore(Node):
       ``max(1, ceil(top_frac * H * W))``, the rule of ``cuvis_ai_core.node.metric_utils.topk_mean``
       that ``FrameScoreGate`` uses too (400 pixels of a 987 x 405 frame at 0.001).
 
-    - ``targets_bool``: the boolean foreground mask ``targets >= 1``, only when an integer
-      ``targets`` mask is connected, so the node also runs at inference, where there is none.
-      There is no void label: an id such as 255 counts as foreground.
+    - ``targets_bool``: the boolean foreground mask ``targets >= 1``, False on void pixels, only
+      when an integer ``targets`` mask is connected, so the node also runs at inference, where
+      there is none.
+
+    - ``valid``: the pixels that are not void, with ``targets`` only. Wire it to the ``valid``
+      input of ``AnomalyDetectionMetrics`` next to ``targets_bool``; without it the metrics
+      count the void pixels as background. ``scores`` and ``anomaly_score`` do not depend on
+      the targets: a deployed model sees none, and a threshold calibrated on the validation
+      split has to see the score the model gives at inference.
 
     The node computes no metric itself. It runs at validation, test and inference; training
     does not need it.
@@ -252,11 +263,17 @@ class SegmentationAnomalyScore(Node):
     top_frac : float, optional
         Fraction of the highest-scoring pixels averaged into ``anomaly_score``, in ``(0, 1]``
         (default: 0.001, the top 0.1 %). At least one pixel is always kept.
+    ignore_index : int, optional
+        Target id of void pixels, as in ``OHEMCrossEntropyLoss`` and ``SegMetrics``: give the
+        nodes that see one mask the same id. The ids above 1 fold into 1 before the void test,
+        as in OHEM on two-class logits, so ``ignore_index=1`` makes every object id void
+        (default: -100, PyTorch's default)
 
     Raises
     ------
     ValueError
-        If ``top_frac`` is not in ``(0, 1]``.
+        If ``top_frac`` is not in ``(0, 1]``, or ``ignore_index`` is no integer. ``forward``
+        raises it for a negative target id other than ``ignore_index``.
 
     Examples
     --------
@@ -306,19 +323,29 @@ class SegmentationAnomalyScore(Node):
         "targets_bool": PortSpec(
             dtype=torch.bool,
             shape=(-1, -1, -1, 1),
-            description="Boolean foreground mask [B, H, W, 1] (only when targets connected)",
+            description="Boolean foreground mask [B, H, W, 1], False on void pixels "
+            "(only when targets connected)",
+            optional=True,
+        ),
+        "valid": PortSpec(
+            dtype=torch.bool,
+            shape=(-1, -1, -1, 1),
+            description="Pixels that are not void [B, H, W, 1] (only when targets connected)",
             optional=True,
         ),
     }
 
-    def __init__(self, top_frac: float = 0.001, **kwargs: Any) -> None:
+    def __init__(
+        self, top_frac: float = 0.001, ignore_index: int = VOID_LABEL_DEFAULT, **kwargs: Any
+    ) -> None:
         message = f"SegmentationAnomalyScore: top_frac must be in (0, 1], got {top_frac!r}."
         if isinstance(top_frac, bool):  # float(True) is 1.0, which the range check accepts
             raise ValueError(message)
         self.top_frac = float(top_frac)
         if not 0.0 < self.top_frac <= 1.0:
             raise ValueError(message)
-        super().__init__(top_frac=self.top_frac, **kwargs)
+        self.ignore_index = require_ignore_index(ignore_index)
+        super().__init__(top_frac=self.top_frac, ignore_index=self.ignore_index, **kwargs)
 
     @torch.no_grad()
     def forward(
@@ -334,13 +361,19 @@ class SegmentationAnomalyScore(Node):
         logits : torch.Tensor
             Per-pixel class logits [B, H, W, K]
         targets : torch.Tensor or None, optional
-            Integer class mask [B, H, W]; when given, ``targets_bool`` is returned too
+            Integer class mask [B, H, W]; when given, ``targets_bool`` and ``valid`` are
+            returned too
 
         Returns
         -------
         dict[str, torch.Tensor]
             ``scores`` [B, H, W, 1], ``anomaly_score`` [B] and, with ``targets``,
-            ``targets_bool`` [B, H, W, 1]
+            ``targets_bool`` and ``valid`` [B, H, W, 1]
+
+        Raises
+        ------
+        ValueError
+            For a negative target id other than ``ignore_index``.
         """
         if logits.shape[-1] == 1:
             # A sigmoid binary head: the softmax over one channel is always 1 and the
@@ -356,5 +389,7 @@ class SegmentationAnomalyScore(Node):
             "anomaly_score": topk_mean(scores, self.top_frac),
         }
         if targets is not None:
-            out["targets_bool"] = (targets >= 1).unsqueeze(-1).contiguous()
+            valid = ~void_mask(self.name, targets, self.ignore_index, num_classes=None)
+            out["targets_bool"] = ((targets >= 1) & valid).unsqueeze(-1).contiguous()
+            out["valid"] = valid.unsqueeze(-1).contiguous()
         return out

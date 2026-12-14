@@ -24,7 +24,13 @@ def _hot_pixels(count: int, h: int = H, w: int = W) -> torch.Tensor:
 def test_contract_and_stages() -> None:
     assert set(SegmentationAnomalyScore.INPUT_SPECS) == {"logits", "targets"}
     assert SegmentationAnomalyScore.INPUT_SPECS["targets"].optional is True
-    assert set(SegmentationAnomalyScore.OUTPUT_SPECS) == {"scores", "anomaly_score", "targets_bool"}
+    assert set(SegmentationAnomalyScore.OUTPUT_SPECS) == {
+        "scores",
+        "anomaly_score",
+        "targets_bool",
+        "valid",
+    }
+    assert SegmentationAnomalyScore.OUTPUT_SPECS["valid"].optional is True
     assert SegmentationAnomalyScore.get_category() == NodeCategory.TRANSFORM
     assert NodeTag.ONNX in SegmentationAnomalyScore.get_tags()
     expected = {ExecutionStage.VAL, ExecutionStage.TEST, ExecutionStage.INFERENCE}
@@ -62,6 +68,46 @@ def test_targets_give_a_bool_foreground_mask() -> None:
     assert out["targets_bool"].dtype == torch.bool
     assert out["targets_bool"].shape == (B, H, W, 1)
     assert torch.equal(out["targets_bool"][..., 0], targets >= 1)
+    # no target id is the default void label, so every pixel is valid
+    assert out["valid"].dtype == torch.bool and out["valid"].shape == (B, H, W, 1)
+    assert bool(out["valid"].all())
+
+
+def test_void_pixels_are_no_foreground_and_not_valid() -> None:
+    """The scores stay a function of the logits: a deployed model sees no targets, and a
+    threshold calibrated on val has to see the score it meets at inference."""
+    logits = torch.randn(B, H, W, K)
+    targets = torch.randint(0, 4, (B, H, W), dtype=torch.int32)
+    targets[:, :2] = 255  # a void border
+    plain = SegmentationAnomalyScore().forward(logits=logits)
+    out = SegmentationAnomalyScore(ignore_index=255).forward(logits=logits, targets=targets)
+
+    valid = targets != 255
+    assert torch.equal(out["valid"][..., 0], valid)
+    assert torch.equal(out["targets_bool"][..., 0], (targets >= 1) & valid)
+    assert torch.equal(out["scores"], plain["scores"])
+    assert torch.equal(out["anomaly_score"], plain["anomaly_score"])
+
+
+def test_ignore_index_1_folds_every_object_id_into_the_void_label() -> None:
+    """The rule of OHEMCrossEntropyLoss on two-class logits: the ids above 1 fold into 1 first."""
+    targets = torch.tensor([[[0, 1, 2, 7]]], dtype=torch.int32)
+    out = SegmentationAnomalyScore(ignore_index=1).forward(
+        logits=torch.randn(1, 1, 4, K), targets=targets
+    )
+    assert out["valid"][..., 0].tolist() == [[[True, False, False, False]]]
+    assert not bool(out["targets_bool"].any())
+
+
+@pytest.mark.parametrize("ignore_index", [255, -100])
+def test_a_negative_id_other_than_the_void_label_raises(ignore_index: int) -> None:
+    """A stray -1 counted as background before; now the node names the ids."""
+    targets = torch.zeros(1, 4, 4, dtype=torch.int32)
+    targets[0, 0, :2] = torch.tensor([-1, 255])
+    with pytest.raises(ValueError, match="target ids span -1 to"):
+        SegmentationAnomalyScore(ignore_index=ignore_index).forward(
+            logits=torch.randn(1, 4, 4, K), targets=targets
+        )
 
 
 @pytest.mark.parametrize("k", [2, 4])
@@ -144,7 +190,7 @@ def test_export_reproduces_forward(k: int) -> None:
         assert torch.allclose(got, want, atol=1e-6)
 
 
-def test_reload_keeps_top_frac(tmp_path) -> None:
+def test_reload_keeps_the_hparams(tmp_path) -> None:
     from cuvis_ai_core.pipeline.factory import PipelineBuilder
 
     config = {
@@ -153,7 +199,7 @@ def test_reload_keeps_top_frac(tmp_path) -> None:
             {
                 "name": "score",
                 "class_name": "cuvis_ai.node.conversion.SegmentationAnomalyScore",
-                "hparams": {"top_frac": 0.01},
+                "hparams": {"top_frac": 0.01, "ignore_index": 255},
             }
         ],
         "connections": [],
@@ -162,4 +208,4 @@ def test_reload_keeps_top_frac(tmp_path) -> None:
     PipelineBuilder().build_from_config(config).save_to_file(yaml_path, save_weights=False)
     (loaded,) = PipelineBuilder().build_from_config(yaml_path).nodes
     assert isinstance(loaded, SegmentationAnomalyScore)
-    assert loaded.top_frac == 0.01
+    assert loaded.top_frac == 0.01 and loaded.ignore_index == 255

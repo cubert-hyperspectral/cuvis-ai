@@ -1748,10 +1748,16 @@ capabilities:
       dtype: bool
       shape: [-1, -1, -1, 1]
       optional: true
-      description: Boolean foreground mask [B, H, W, 1] (only when targets connected)
+      description: Boolean foreground mask [B, H, W, 1], False on void pixels (only when targets connected)
+    valid:
+      dtype: bool
+      shape: [-1, -1, -1, 1]
+      optional: true
+      description: Pixels that are not void [B, H, W, 1] (only when targets connected)
   doc_summary: Turn segmentation logits into an anomaly score map and a score per frame.
   hparams:
     top_frac: {type: float, default: 0.001, max: 1.0, description: 'Fraction of the highest-scoring pixels averaged into ``anomaly_score``, in ``(0, 1]`` (default: 0.001, the top 0.1 %). At least one pixel is always kept.'}
+    ignore_index: {type: int, default: -100, description: "Target id of void pixels, as in ``OHEMCrossEntropyLoss`` and ``SegMetrics``: give the nodes that see one mask the same id. The ids above 1 fold into 1 before the void test, as in OHEM on two-class logits, so ``ignore_index=1`` makes every object id void (default: -100, PyTorch's default)"}
 - class_name: cuvis_ai.node.data.CU3SDataNode
   category: source
   tags: [hyperspectral, metadata, onnx]

@@ -34,6 +34,7 @@ from cuvis_ai.node.clustering.gmm import GaussianMixtureClusterer
 from cuvis_ai.node.clustering.kmeans import KMeansClusterer
 from cuvis_ai.node.colormap import ClassMapToRGB
 from cuvis_ai.node.compositing import LegendStrip, TitleOverlay
+from cuvis_ai.node.conversion import SegmentationAnomalyScore
 from cuvis_ai.node.dimensionality_reduction import PCA
 from cuvis_ai.node.losses import (
     AnomalyBCEWithLogits,
@@ -283,6 +284,8 @@ REFUSED = [
     (PatchSampler, {"ignore_index": 2.5}, "ignore_index"),
     (SegMetrics, {"ignore_index": True}, "ignore_index"),
     (SegMetrics, {"ignore_index": 2.5}, "ignore_index"),
+    (SegmentationAnomalyScore, {"ignore_index": True}, "ignore_index"),
+    (SegmentationAnomalyScore, {"ignore_index": 2.5}, "ignore_index"),
     # only DiceLoss has a mask without void pixels; int(None) raised a TypeError here
     (OHEMCrossEntropyLoss, {"ignore_index": None}, "ignore_index"),
     (CrossEntropyLoss, {"ignore_index": None}, "ignore_index"),
