@@ -73,11 +73,13 @@ class Pin:
     package: str
     repo: str
     tag: str
+    extras: tuple[str, ...] = ()
 
     @property
     def requirement(self) -> str:
-        """The pip requirement that installs the plugin at its tag."""
-        return f"{self.package} @ git+{self.repo}@{self.tag}"
+        """The pip requirement that installs the plugin at its tag, with the manifest's extras."""
+        extras = f"[{','.join(self.extras)}]" if self.extras else ""
+        return f"{self.package}{extras} @ git+{self.repo}@{self.tag}"
 
 
 def read_pin(manifest_path: Path) -> Pin | None:
@@ -104,7 +106,8 @@ def read_pin(manifest_path: Path) -> Pin | None:
     capabilities = document.get("capabilities") or []
     if not any(entry.get("kind", "node") == "node" for entry in capabilities):
         return None
-    return Pin(name=manifest_path.stem, package=package, repo=repo, tag=tag)
+    extras = tuple(document.get("extras") or ())
+    return Pin(name=manifest_path.stem, package=package, repo=repo, tag=tag, extras=extras)
 
 
 def external_node_manifests(plugins_dir: Path | None = None) -> list[Pin]:

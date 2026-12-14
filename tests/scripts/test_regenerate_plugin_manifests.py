@@ -53,6 +53,17 @@ def test_read_pin_of_a_git_sourced_node_manifest(tmp_path):
     )
 
 
+def test_read_pin_installs_the_manifest_extras(tmp_path):
+    """A variant manifest (rfdetr_train) is checked in an env that has its extra."""
+    repo = "https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr.git"
+    manifest = _git_manifest(
+        tmp_path, "rfdetr_train", package_name="cuvis-ai-rfdetr", repo=repo, extras=["train"]
+    )
+    pin = helper.read_pin(manifest)
+    assert pin.extras == ("train",)
+    assert pin.requirement == f"cuvis-ai-rfdetr[train] @ git+{repo}@v1.2.3"
+
+
 @pytest.mark.parametrize(
     ("stem", "document"),
     [
