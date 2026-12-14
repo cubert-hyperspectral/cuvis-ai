@@ -20,8 +20,18 @@ from torchmetrics.classification import (
 )
 
 from cuvis_ai.node._checks import require_eps
-from cuvis_ai_core.node.metric_utils import subsample_hw, warn_below_vectorized_cutoff
+from cuvis_ai_core.node.metric_utils import (
+    VECTORIZED_CUTOFF,
+    subsample_hw,
+    warn_below_vectorized_cutoff,
+)
 from cuvis_ai_core.node.node import Node
+
+# In deterministic mode and on Apple MPS torchmetrics counts a binned average-precision batch of
+# at most VECTORIZED_CUTOFF pixels with a [pixels * T, 4 * T] comparison table (T thresholds)
+# instead of torch.bincount: 40,000 pixels at 200 thresholds would take about 51 GB. Such a batch
+# goes to torchmetrics in chunks of at most this many table entries, as in SegMetrics.
+_MAX_AP_TABLE = 2**24
 
 
 class ExplainedVarianceMetric(Node):
@@ -96,6 +106,24 @@ def _sampled_pixels(grid: Tensor, stride: int, valid: Tensor | None) -> Tensor:
     """
     sampled = subsample_hw(grid.squeeze(-1), stride)
     return sampled.flatten() if valid is None else sampled[valid]
+
+
+def _update_average_precision(
+    metric: BinaryAveragePrecision, probs: Tensor, targets: Tensor
+) -> None:
+    """Add one batch to ``metric``, in chunks where torchmetrics would count it with a table.
+
+    The per-threshold counts of the chunks add up to those of one update, so the value is the
+    same (module comment on ``_MAX_AP_TABLE``).
+    """
+    thresholds = metric.thresholds
+    table_path = torch.are_deterministic_algorithms_enabled() or probs.is_mps
+    if thresholds is None or not table_path or probs.numel() > VECTORIZED_CUTOFF:
+        metric.update(probs, targets)
+        return
+    step = max(1, _MAX_AP_TABLE // (4 * thresholds.numel() ** 2))
+    for start in range(0, probs.numel(), step):
+        metric.update(probs[start : start + step], targets[start : start + step])
 
 
 class AnomalyDetectionMetrics(Node):
@@ -299,9 +327,11 @@ class AnomalyDetectionMetrics(Node):
         # The valid mask is subsampled the same way, so it marks the same pixels.
         pixel_valid = None if valid is None else subsample_hw(valid.squeeze(-1), self.pixel_stride)
         targets_flat = _sampled_pixels(targets, self.pixel_stride, pixel_valid)
-        # A sample without a valid pixel leaves the pixel metrics and AP as they are:
-        # torchmetrics cannot reduce an empty batch.
-        if decisions is not None and targets_flat.numel():
+        # With valid, a sample without a valid pixel leaves the pixel metrics and AP as they
+        # are: torchmetrics cannot reduce an empty batch. Without valid nothing is skipped, so
+        # every process of a distributed run makes the same AP compute(), a collective.
+        has_pixels = valid is None or targets_flat.numel() > 0
+        if decisions is not None and has_pixels:
             preds_flat = _sampled_pixels(decisions, self.pixel_stride, pixel_valid)
             warn_below_vectorized_cutoff(
                 self.name,
@@ -315,11 +345,11 @@ class AnomalyDetectionMetrics(Node):
             values["f1_score"] = self.f1_metric(preds_flat, targets_flat).item()
             values["iou"] = self.iou_metric(preds_flat, targets_flat).item()
 
-        if logits is not None and targets_flat.numel():
+        if logits is not None and has_pixels:
             raw_scores = _sampled_pixels(logits, self.pixel_stride, pixel_valid).float()
             probs_for_ap = torch.sigmoid(raw_scores)
 
-            self.average_precision_metric.update(probs_for_ap, targets_flat)
+            _update_average_precision(self.average_precision_metric, probs_for_ap, targets_flat)
             values["average_precision"] = self.average_precision_metric.compute().item()
 
         metrics = [

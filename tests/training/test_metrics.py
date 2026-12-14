@@ -950,6 +950,47 @@ class TestAnomalyDetectionMetricsValid:
         out = node.forward(decisions=decisions, targets=targets, valid=valid, context=self._ctx())
         assert self._values(out) == pytest.approx(expected)
 
+    def test_without_valid_an_empty_batch_still_updates_average_precision(self):
+        """Without ``valid`` nothing is skipped: every process of a distributed run makes the
+        same average_precision ``compute()``, a collective, as on a batch with pixels."""
+        node = AnomalyDetectionMetrics()
+        out = node.forward(
+            targets=torch.zeros(0, 4, 4, 1, dtype=torch.bool),
+            logits=torch.zeros(0, 4, 4, 1),
+            context=self._ctx(),
+        )
+        assert [m.name for m in out["metrics"]] == ["average_precision"]
+        assert node.average_precision_metric.update_count == 1
+
+    def test_deterministic_mode_feeds_average_precision_in_chunks(self, monkeypatch):
+        """In deterministic mode torchmetrics counts a batch of at most 50,000 pixels with a
+        [pixels * T, 4 * T] table; the node feeds it in chunks, and the value stays the same."""
+        torch.manual_seed(2)
+        targets = torch.rand(1, 64, 64, 1) < 0.3
+        logits = torch.randn(1, 64, 64, 1)
+        valid = torch.ones(1, 64, 64, 1, dtype=torch.bool)
+        valid[0, :8] = False  # 3584 valid pixels
+        n_valid, thresholds = int(valid.sum()), 50
+        reference = AnomalyDetectionMetrics(ap_thresholds=thresholds).forward(
+            targets=targets, logits=logits, valid=valid, context=self._ctx()
+        )
+
+        node = AnomalyDetectionMetrics(ap_thresholds=thresholds)
+        sizes: list[int] = []
+        update = node.average_precision_metric.update
+
+        def spy(preds, target):
+            sizes.append(preds.numel())
+            update(preds, target)
+
+        monkeypatch.setattr(node.average_precision_metric, "update", spy)
+        monkeypatch.setattr(torch, "are_deterministic_algorithms_enabled", lambda: True)
+        out = node.forward(targets=targets, logits=logits, valid=valid, context=self._ctx())
+
+        step = 2**24 // (thresholds * 4 * thresholds)
+        assert sum(sizes) == n_valid and len(sizes) > 1 and max(sizes) <= step
+        assert self._values(out) == pytest.approx(self._values(reference))
+
     def test_valid_is_an_optional_bool_input(self):
         spec = AnomalyDetectionMetrics.INPUT_SPECS["valid"]
         assert spec.optional is True and spec.dtype == torch.bool
