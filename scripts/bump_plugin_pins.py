@@ -138,8 +138,19 @@ def bump_pins() -> tuple[list[tuple[str, str, str]], list[tuple[str, set[str]]]]
     """
     bumps: list[tuple[str, str, str]] = []
     drifts: list[tuple[str, set[str]]] = []
-    for manifest in sorted(CATALOG.glob("*.yaml")):
-        data = yaml.safe_load(manifest.read_text(encoding="utf-8")) or {}
+    manifests = {
+        path: yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        for path in sorted(CATALOG.glob("*.yaml"))
+    }
+    # A plugin may span several manifests of one repo (rfdetr and its train-extra variant
+    # rfdetr_train), so the drift check compares the release against all of them together.
+    listed_by_repo: dict[str, set[str]] = {}
+    for doc in manifests.values():
+        if doc.get("repo"):
+            listed_by_repo.setdefault(doc["repo"], set()).update(
+                _extract_class_names(doc.get("capabilities"))
+            )
+    for manifest, data in manifests.items():
         name, repo, tag = data.get("name"), data.get("repo"), data.get("tag")
         if not (name and repo and tag):
             continue  # local-path / self-reference / non-tagged entry
@@ -167,7 +178,7 @@ def bump_pins() -> tuple[list[tuple[str, str, str]], list[tuple[str, set[str]]]]
         bumps.append((name, tag, latest))
         print(f"bumped {name}: {tag} -> {latest}")
 
-        manifest_nodes = _extract_class_names(data.get("capabilities"))
+        manifest_nodes = listed_by_repo[repo]
         released_nodes = _released_node_set(owner_repo, name, latest)
         if released_nodes is None:
             print(f"  ! {name}: could not verify node set at {latest}; check capabilities manually")

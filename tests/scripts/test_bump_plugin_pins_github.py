@@ -1,4 +1,4 @@
-"""The two GitHub readers of bump-plugin-pins: release tag and raw file contents."""
+"""bump-plugin-pins: its two GitHub readers (release tag, raw file contents) and its drift check."""
 
 from __future__ import annotations
 
@@ -70,3 +70,38 @@ def test_other_http_errors_propagate(monkeypatch):
         bump_plugin_pins._latest_release_tag("org/repo")
     with pytest.raises(urllib.error.HTTPError):
         bump_plugin_pins._fetch_text("org/repo", "plugin.yaml", "v1")
+
+
+def _write_manifest(path, name: str, classes: list[str], extras: str = "") -> None:
+    caps = "".join(f"- class_name: {c}\n" for c in classes)
+    path.write_text(
+        f'name: {name}\nrepo: "https://github.com/org/plug.git"\ntag: "v0.1.0"\n'
+        f"{extras}capabilities:\n{caps}",
+        encoding="utf-8",
+    )
+
+
+def test_drift_check_counts_every_manifest_of_one_repo(monkeypatch, tmp_path):
+    _write_manifest(tmp_path / "plug.yaml", "plug", ["p.A", "p.B"])
+    _write_manifest(tmp_path / "plug_train.yaml", "plug_train", ["p.T"], "extras: [train]\n")
+    monkeypatch.setattr(bump_plugin_pins, "CATALOG", tmp_path)
+    monkeypatch.setattr(bump_plugin_pins, "_latest_release_tag", lambda _repo: "v0.2.0")
+    monkeypatch.setattr(bump_plugin_pins, "_released_node_set", lambda *_: {"p.A", "p.B", "p.T"})
+
+    bumps, drifts = bump_plugin_pins.bump_pins()
+
+    assert bumps == [("plug", "v0.1.0", "v0.2.0"), ("plug_train", "v0.1.0", "v0.2.0")]
+    assert drifts == []
+    for name in ("plug", "plug_train"):
+        assert 'tag: "v0.2.0"' in (tmp_path / f"{name}.yaml").read_text(encoding="utf-8")
+
+
+def test_drift_check_still_flags_a_node_no_manifest_lists(monkeypatch, tmp_path):
+    _write_manifest(tmp_path / "plug.yaml", "plug", ["p.A"])
+    monkeypatch.setattr(bump_plugin_pins, "CATALOG", tmp_path)
+    monkeypatch.setattr(bump_plugin_pins, "_latest_release_tag", lambda _repo: "v0.2.0")
+    monkeypatch.setattr(bump_plugin_pins, "_released_node_set", lambda *_: {"p.A", "p.New"})
+
+    _, drifts = bump_plugin_pins.bump_pins()
+
+    assert drifts == [("plug", {"p.New"})]

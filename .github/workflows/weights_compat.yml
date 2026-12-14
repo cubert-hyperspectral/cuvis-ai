@@ -48,6 +48,7 @@ jobs:
           - dinomaly
           - efficientad
           - rfdetr
+          - rfdetr_train
           - rtsam2
           - sam3
           - steervit
