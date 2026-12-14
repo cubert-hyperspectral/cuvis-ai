@@ -72,36 +72,57 @@ def test_other_http_errors_propagate(monkeypatch):
         bump_plugin_pins._fetch_text("org/repo", "plugin.yaml", "v1")
 
 
-def _write_manifest(path, name: str, classes: list[str], extras: str = "") -> None:
+def _write_manifest(
+    path, name: str, classes: list[str], repo: str = "https://github.com/org/plug.git"
+) -> None:
     caps = "".join(f"- class_name: {c}\n" for c in classes)
     path.write_text(
-        f'name: {name}\nrepo: "https://github.com/org/plug.git"\ntag: "v0.1.0"\n'
-        f"{extras}capabilities:\n{caps}",
-        encoding="utf-8",
+        f'name: {name}\nrepo: "{repo}"\ntag: "v0.1.0"\ncapabilities:\n{caps}', encoding="utf-8"
     )
 
 
-def test_drift_check_counts_every_manifest_of_one_repo(monkeypatch, tmp_path):
-    _write_manifest(tmp_path / "plug.yaml", "plug", ["p.A", "p.B"])
-    _write_manifest(tmp_path / "plug_train.yaml", "plug_train", ["p.T"], "extras: [train]\n")
+def _release(monkeypatch, tmp_path, nodes: set[str]) -> list:
+    """Serve ``v0.2.0`` declaring ``nodes``; return the repos the node set was fetched for."""
+    fetched: list = []
     monkeypatch.setattr(bump_plugin_pins, "CATALOG", tmp_path)
     monkeypatch.setattr(bump_plugin_pins, "_latest_release_tag", lambda _repo: "v0.2.0")
-    monkeypatch.setattr(bump_plugin_pins, "_released_node_set", lambda *_: {"p.A", "p.B", "p.T"})
+
+    def released(owner_repo, name, tag):
+        fetched.append((owner_repo, name))
+        return set(nodes)
+
+    monkeypatch.setattr(bump_plugin_pins, "_released_node_set", released)
+    return fetched
+
+
+@pytest.mark.parametrize(
+    "train_repo",
+    [
+        "https://github.com/org/plug.git",
+        "https://github.com/org/plug",
+        "git@github.com:org/plug.git",
+    ],
+    ids=["same-url", "without-dot-git", "ssh"],
+)
+def test_drift_check_counts_every_manifest_of_one_repo(monkeypatch, tmp_path, train_repo):
+    _write_manifest(tmp_path / "plug.yaml", "plug", ["p.A", "p.B"])
+    _write_manifest(tmp_path / "plug_train.yaml", "plug_train", ["p.T"], train_repo)
+    fetched = _release(monkeypatch, tmp_path, {"p.A", "p.B", "p.T"})
 
     bumps, drifts = bump_plugin_pins.bump_pins()
 
     assert bumps == [("plug", "v0.1.0", "v0.2.0"), ("plug_train", "v0.1.0", "v0.2.0")]
     assert drifts == []
+    assert fetched == [("org/plug", "plug")]  # one node-set check per repo
     for name in ("plug", "plug_train"):
         assert 'tag: "v0.2.0"' in (tmp_path / f"{name}.yaml").read_text(encoding="utf-8")
 
 
-def test_drift_check_still_flags_a_node_no_manifest_lists(monkeypatch, tmp_path):
+def test_a_new_node_is_reported_once_per_repo(monkeypatch, tmp_path):
     _write_manifest(tmp_path / "plug.yaml", "plug", ["p.A"])
-    monkeypatch.setattr(bump_plugin_pins, "CATALOG", tmp_path)
-    monkeypatch.setattr(bump_plugin_pins, "_latest_release_tag", lambda _repo: "v0.2.0")
-    monkeypatch.setattr(bump_plugin_pins, "_released_node_set", lambda *_: {"p.A", "p.New"})
+    _write_manifest(tmp_path / "plug_train.yaml", "plug_train", ["p.T"])
+    _release(monkeypatch, tmp_path, {"p.A", "p.T", "p.New"})
 
     _, drifts = bump_plugin_pins.bump_pins()
 
-    assert drifts == [("plug", {"p.New"})]
+    assert drifts == [("plug, plug_train", {"p.New"})]

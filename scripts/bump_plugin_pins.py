@@ -133,8 +133,9 @@ def bump_pins() -> tuple[list[tuple[str, str, str]], list[tuple[str, set[str]]]]
     """Rewrite stale ``tag:`` pins in place.
 
     Returns ``(bumps, drifts)`` where ``bumps`` is ``(name, old, new)`` and ``drifts`` is
-    ``(name, added)``: node class names the release declares but the manifest omits. An empty
-    ``added`` set is the sentinel for "node set could not be verified".
+    ``(names, added)``, one per repo: the comma-joined names of the repo's manifests and the node
+    class names the release declares but none of them lists. An empty ``added`` set is the
+    sentinel for "node set could not be verified".
     """
     bumps: list[tuple[str, str, str]] = []
     drifts: list[tuple[str, set[str]]] = []
@@ -143,13 +144,18 @@ def bump_pins() -> tuple[list[tuple[str, str, str]], list[tuple[str, set[str]]]]
         for path in sorted(CATALOG.glob("*.yaml"))
     }
     # A plugin may span several manifests of one repo (rfdetr and its train-extra variant
-    # rfdetr_train), so the drift check compares the release against all of them together.
+    # rfdetr_train), so the drift check compares the release against all of them together and
+    # runs once per repo. Grouped by GitHub owner/repo, so URL spellings do not matter.
+    names_by_repo: dict[str, list[str]] = {}
     listed_by_repo: dict[str, set[str]] = {}
     for doc in manifests.values():
-        if doc.get("repo"):
-            listed_by_repo.setdefault(doc["repo"], set()).update(
+        match = _GITHUB.match(doc.get("repo") or "")
+        if match and doc.get("name"):
+            names_by_repo.setdefault(match.group(1), []).append(doc["name"])
+            listed_by_repo.setdefault(match.group(1), set()).update(
                 _extract_class_names(doc.get("capabilities"))
             )
+    drift_checked: set[str] = set()
     for manifest, data in manifests.items():
         name, repo, tag = data.get("name"), data.get("repo"), data.get("tag")
         if not (name and repo and tag):
@@ -178,18 +184,24 @@ def bump_pins() -> tuple[list[tuple[str, str, str]], list[tuple[str, set[str]]]]
         bumps.append((name, tag, latest))
         print(f"bumped {name}: {tag} -> {latest}")
 
-        manifest_nodes = listed_by_repo[repo]
+        if owner_repo in drift_checked:
+            continue
+        drift_checked.add(owner_repo)
+        names = ", ".join(names_by_repo[owner_repo])
         released_nodes = _released_node_set(owner_repo, name, latest)
         if released_nodes is None:
-            print(f"  ! {name}: could not verify node set at {latest}; check capabilities manually")
-            drifts.append((name, set()))
-        elif released_nodes - manifest_nodes:
-            # One-directional: a class the release declares but the catalog manifest omits is a
+            print(
+                f"  ! {names}: could not verify node set at {latest}; check capabilities manually"
+            )
+            drifts.append((names, set()))
+        elif added := released_nodes - listed_by_repo[owner_repo]:
+            # One-directional: a class the release declares but the catalog manifests omit is a
             # likely new node. The reverse (manifest has more) is expected, since a plugin's own
             # example manifest is often a curated subset, so it is not treated as drift.
-            added = released_nodes - manifest_nodes
-            print(f"  ! {name}: manifest is missing node(s) this release declares: {sorted(added)}")
-            drifts.append((name, added))
+            print(
+                f"  ! {names}: manifest is missing node(s) this release declares: {sorted(added)}"
+            )
+            drifts.append((names, added))
     return bumps, drifts
 
 
