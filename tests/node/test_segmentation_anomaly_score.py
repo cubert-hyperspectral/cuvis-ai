@@ -190,6 +190,34 @@ def test_export_reproduces_forward(k: int) -> None:
         assert torch.allclose(got, want, atol=1e-6)
 
 
+@pytest.mark.parametrize("k", [1, 3])
+def test_export_with_targets_reproduces_forward(k: int) -> None:
+    """With targets connected the trace holds the void mask too; the id check reads values out
+    of the tensor, so it stays out of the trace."""
+    names = ("scores", "anomaly_score", "targets_bool", "valid")
+
+    class _Probe(torch.nn.Module):
+        def __init__(self, node: SegmentationAnomalyScore) -> None:
+            super().__init__()
+            self.node = node
+
+        def forward(self, logits: torch.Tensor, targets: torch.Tensor) -> tuple[torch.Tensor, ...]:
+            out = self.node.forward(logits, targets)
+            return tuple(out[name] for name in names)
+
+    probe = _Probe(SegmentationAnomalyScore(top_frac=0.05, ignore_index=255)).eval()
+    torch.manual_seed(0)
+    ids = torch.tensor([0, 1, 2, 255], dtype=torch.int32)
+    first = (torch.randn(B, H, W, k), ids[torch.randint(0, 4, (B, H, W))])
+    second = (torch.randn(B, H, W, k), ids[torch.randint(0, 4, (B, H, W))])
+    program = torch.export.export(probe, first)
+    got, want = program.module()(*second), probe(*second)
+    assert want[3].logical_not().any()  # the second example holds void pixels
+    for name, g, w in zip(names, got, want, strict=True):
+        assert g.dtype == w.dtype, name
+        assert torch.allclose(g.float(), w.float(), atol=1e-6), name
+
+
 def test_reload_keeps_the_hparams(tmp_path) -> None:
     from cuvis_ai_core.pipeline.factory import PipelineBuilder
 
