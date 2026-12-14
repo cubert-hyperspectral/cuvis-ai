@@ -950,17 +950,28 @@ class TestAnomalyDetectionMetricsValid:
         out = node.forward(decisions=decisions, targets=targets, valid=valid, context=self._ctx())
         assert self._values(out) == pytest.approx(expected)
 
-    def test_without_valid_an_empty_batch_still_updates_average_precision(self):
+    @pytest.mark.parametrize("deterministic", [False, True])
+    def test_without_valid_an_empty_batch_still_updates_average_precision(
+        self, monkeypatch, deterministic
+    ):
         """Without ``valid`` nothing is skipped: every process of a distributed run makes the
-        same average_precision ``compute()``, a collective, as on a batch with pixels."""
+        same average_precision ``compute()``, a collective, as on a batch with pixels. An empty
+        batch is one update, also on the chunked path, so torchmetrics drops its cached value
+        and the ``compute()`` syncs again."""
+        monkeypatch.setattr(torch, "are_deterministic_algorithms_enabled", lambda: deterministic)
         node = AnomalyDetectionMetrics()
+        node.forward(
+            targets=torch.ones(1, 4, 4, 1, dtype=torch.bool),
+            logits=torch.zeros(1, 4, 4, 1),
+            context=self._ctx(),
+        )
         out = node.forward(
             targets=torch.zeros(0, 4, 4, 1, dtype=torch.bool),
             logits=torch.zeros(0, 4, 4, 1),
-            context=self._ctx(),
+            context=self._ctx(batch_idx=1),
         )
         assert [m.name for m in out["metrics"]] == ["average_precision"]
-        assert node.average_precision_metric.update_count == 1
+        assert node.average_precision_metric.update_count == 2
 
     def test_deterministic_mode_feeds_average_precision_in_chunks(self, monkeypatch):
         """In deterministic mode torchmetrics counts a batch of at most 50,000 pixels with a

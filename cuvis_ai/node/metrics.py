@@ -114,15 +114,17 @@ def _update_average_precision(
     """Add one batch to ``metric``, in chunks where torchmetrics would count it with a table.
 
     The per-threshold counts of the chunks add up to those of one update, so the value is the
-    same (module comment on ``_MAX_AP_TABLE``).
+    same (module comment on ``_MAX_AP_TABLE``). An empty batch is one update too: it drops the
+    value torchmetrics cached, so the next ``compute()`` syncs as on every other process.
     """
     thresholds = metric.thresholds
     table_path = torch.are_deterministic_algorithms_enabled() or probs.is_mps
-    if thresholds is None or not table_path or probs.numel() > VECTORIZED_CUTOFF:
+    n = probs.numel()
+    if thresholds is None or not table_path or n == 0 or n > VECTORIZED_CUTOFF:
         metric.update(probs, targets)
         return
     step = max(1, _MAX_AP_TABLE // (4 * thresholds.numel() ** 2))
-    for start in range(0, probs.numel(), step):
+    for start in range(0, n, step):
         metric.update(probs[start : start + step], targets[start : start + step])
 
 
