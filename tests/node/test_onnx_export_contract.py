@@ -240,8 +240,8 @@ def test_segmentation_losses_export_the_fold_and_the_void_label(
     """DiceLoss and CrossEntropyLoss on one or two logits export with their id rule.
 
     The registry sweep feeds five classes, so it never exports the fold of category ids or a
-    void pixel. These exports do: ids 0 to 7 with a void row, two masks through one graph, and
-    ONNX Runtime against eager for both.
+    void pixel. These exports do: ids 0 to 7 with a void row, two masks and one of void pixels
+    only through one graph, and ONNX Runtime against eager for each.
     """
     pytest.importorskip("onnxscript")
     ort = pytest.importorskip("onnxruntime")
@@ -252,6 +252,7 @@ def test_segmentation_losses_export_the_fold_and_the_void_label(
     masks = [torch.randint(0, 8, (1, 8, 8), dtype=torch.int32) for _ in range(2)]
     for mask in masks:
         mask[0, 0] = 255
+    masks.append(torch.full((1, 8, 8), 255, dtype=torch.int32))
     node = getattr(losses, class_name)(ignore_index=255).eval()
     probe = _Probe(node, {"logits": logits, "targets": masks[0]}).eval()
     with tempfile.TemporaryDirectory() as tmp:

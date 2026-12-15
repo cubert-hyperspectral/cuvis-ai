@@ -143,8 +143,8 @@ def test_renamed_classes_keep_their_hparams():
     [
         # the unet Dice clamped an id out of range and took only id 1 on a single logit
         ("cuvis_ai_unet.node.losses.DiceLoss", "clamped"),
-        ("cuvis_ai_unet.node.losses.CrossEntropyLoss", None),
-        # the built-in metric and loss refuse a single-logit head, which the unet nodes accepted
+        # the built-in losses and metric refuse a single-logit head, which the unet nodes accepted
+        ("cuvis_ai_unet.node.losses.CrossEntropyLoss", "single-logit"),
         ("cuvis_ai_unet.node.losses.OHEMCrossEntropyLoss", "single-logit"),
         ("cuvis_ai_unet.node.seg_metrics.SegMetrics", "single-logit"),
         # the built-in score can average one pixel fewer at a top_frac other than 0.001

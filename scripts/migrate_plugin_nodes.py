@@ -10,8 +10,8 @@ its fitted ``.pt`` so that every such node runs on the built-in class, with the 
   and unet's ``DiceLoss``, ``CrossEntropyLoss``, ``OHEMCrossEntropyLoss``, ``SegMetrics``
   and ``SegmentationAnomalyScore``). ``SegmentationAnomalyScore`` can average one pixel
   fewer than the unet node at a ``top_frac`` other than the default 0.001, the built-in
-  ``SegMetrics`` and ``OHEMCrossEntropyLoss`` refuse a single-logit head, where the unet
-  nodes logged zeros, and the built-in ``DiceLoss`` reads the mask ids as the other
+  ``SegMetrics``, ``CrossEntropyLoss`` and ``OHEMCrossEntropyLoss`` refuse a single-logit head,
+  where the unet nodes logged zeros, and the built-in ``DiceLoss`` reads the mask ids as the other
   segmentation losses do (see ``RENAMED_NOTES``).
 - ``ScoreRangeNormalizer`` (patchcore) becomes ``PercentileNormalizer`` in ``statistical``
   mode with the pooled fit: ``low`` / ``high`` (percent) become ``quantile_low`` /
@@ -110,6 +110,7 @@ RENAMED_NOTES = {
         "the unet node took id 1 only; on one or two logits ignore_index=1 makes every object "
         "id void, where the unet node voided id 1 only"
     ),
+    "cuvis_ai_unet.node.losses.CrossEntropyLoss": _SINGLE_LOGIT_NOTE,
     "cuvis_ai_unet.node.losses.OHEMCrossEntropyLoss": _SINGLE_LOGIT_NOTE,
     "cuvis_ai_unet.node.seg_metrics.SegMetrics": _SINGLE_LOGIT_NOTE,
     "cuvis_ai_unet.node.scoring.SegmentationAnomalyScore": (

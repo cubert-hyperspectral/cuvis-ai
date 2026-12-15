@@ -646,6 +646,31 @@ class TestCrossEntropyLoss:
         with pytest.raises(ValueError, match="single logit"):
             CrossEntropyLoss().forward(logits=logits, targets=targets)
 
+    def test_class_weights_and_void_pixels_match_functional(self):
+        """The mean over the pixels that are not void, weighted by class, as F.cross_entropy."""
+        logits, targets = _seg_batch(num_classes=3)
+        marked = targets.clone()
+        marked[:, :2] = 255
+        cw = [0.2, 1.0, 5.0]
+        node = CrossEntropyLoss(class_weights=cw, ignore_index=255)
+        out = node.forward(logits=logits, targets=marked)["loss"]
+        expected = F.cross_entropy(
+            logits.permute(0, 3, 1, 2), marked.long(), weight=torch.tensor(cw), ignore_index=255
+        )
+        assert torch.allclose(out, expected, atol=1e-6)
+
+    @pytest.mark.parametrize("class_weights", [None, [0.1, 10.0]])
+    def test_a_batch_of_void_pixels_only_gives_a_zero_that_keeps_the_graph(self, class_weights):
+        """Every pixel void: the loss is 0, not the 0 / 0 of F.cross_entropy's mean."""
+        logits = torch.randn(1, 4, 4, 2, requires_grad=True)
+        targets = torch.full((1, 4, 4), 255, dtype=torch.int32)
+        node = CrossEntropyLoss(class_weights=class_weights, ignore_index=255)
+        loss = node.forward(logits=logits, targets=targets)["loss"]
+        assert loss.item() == 0.0
+        loss.backward()
+        assert logits.grad is not None
+        assert logits.grad.abs().sum() == 0
+
 
 SEG_LOSSES = [DiceLoss, CrossEntropyLoss, OHEMCrossEntropyLoss]
 

@@ -996,10 +996,9 @@ def void_mask(
 ) -> Tensor:
     """The void pixels of an integer target mask, after a check of every other id.
 
-    The void label rule the segmentation nodes share. ``num_classes=None`` is a node that
+    The void label rule the segmentation losses share. ``num_classes=None`` is a node that
     folds every id above 1 into 1 (``DiceLoss`` on one or two logits, ``CrossEntropyLoss`` and
-    ``OHEMCrossEntropyLoss`` on two-class logits, ``SegMetrics`` without ``num_classes``,
-    ``SegmentationAnomalyScore``): the fold comes first and the void
+    ``OHEMCrossEntropyLoss`` on two-class logits): the fold comes first and the void
     test second, so ``ignore_index=1`` makes every object id void, and every id from 0 up
     passes. With K classes the ids are compared as they are and have to lie in 0 to K-1. The
     void label itself may lie anywhere. ``ignore_index=None`` is a node without a void label:
@@ -1261,9 +1260,7 @@ class CrossEntropyLoss(LossNode):
             )
         logits_bchw, targets_bhw = _to_bchw_targets(logits, targets)
         folds = logits_bchw.shape[1] == 2
-        # The void pixels stay out through F.cross_entropy's own ignore_index; the call checks
-        # every other id.
-        void_mask(
+        void = void_mask(
             self.name,
             targets_bhw,
             self.ignore_index,
@@ -1273,9 +1270,21 @@ class CrossEntropyLoss(LossNode):
             targets_bhw = _fold_targets(targets_bhw, self.ignore_index)
         buf = getattr(self, "_class_weights", None)
         weights = buf.to(logits_bchw.dtype) if buf is not None else None
-        loss = F.cross_entropy(
-            logits_bchw, targets_bhw, weight=weights, ignore_index=self.ignore_index
+        per_pixel = F.cross_entropy(
+            logits_bchw,
+            targets_bhw,
+            weight=weights,
+            ignore_index=self.ignore_index,
+            reduction="none",
         )
+        # F.cross_entropy's mean: over the pixels that are not void, each counted with its class
+        # weight. A batch of void pixels only would divide 0 by 0, so its loss is 0 instead.
+        valid = (~void).to(per_pixel.dtype)
+        if weights is None:
+            total = valid.sum()
+        else:
+            total = (weights[targets_bhw.masked_fill(void, 0)] * valid).sum()
+        loss = per_pixel.sum() / torch.where(total > 0, total, torch.ones_like(total))
         return {"loss": self.weight * loss}
 
 
