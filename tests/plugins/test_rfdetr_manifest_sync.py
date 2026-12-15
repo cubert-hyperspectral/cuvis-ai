@@ -33,6 +33,7 @@ EXPECTED_PROVIDES = {
         "cuvis_ai_rfdetr.node.scalar_minmax_bandslice.ScalarMinMaxBandSlice",
         "cuvis_ai_rfdetr.node.carl_segmenter.CarlSegmenter",
         "cuvis_ai_rfdetr.node.sam_shell_gate.SamShellGate",
+        "cuvis_ai_rfdetr.node.rfdetr_score_map.RFDETRScoreMap",
     ],
     RFDETR_TRAIN_MANIFEST_PATH: [
         "cuvis_ai_rfdetr.node.rfdetr_trainable.RFDETRTrainable",
