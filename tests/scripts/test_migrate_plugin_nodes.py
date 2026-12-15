@@ -139,14 +139,19 @@ def test_renamed_classes_keep_their_hparams():
 
 
 @pytest.mark.parametrize(
-    "plugin_class",
+    ("plugin_class", "note"),
     [
-        "cuvis_ai_unet.node.losses.OHEMCrossEntropyLoss",
-        "cuvis_ai_unet.node.seg_metrics.SegMetrics",
-        "cuvis_ai_unet.node.scoring.SegmentationAnomalyScore",
+        # the unet Dice clamped an id out of range and took only id 1 on a single logit
+        ("cuvis_ai_unet.node.losses.DiceLoss", "clamped"),
+        ("cuvis_ai_unet.node.losses.CrossEntropyLoss", None),
+        # the built-in metric and loss refuse a single-logit head, which the unet nodes accepted
+        ("cuvis_ai_unet.node.losses.OHEMCrossEntropyLoss", "single-logit"),
+        ("cuvis_ai_unet.node.seg_metrics.SegMetrics", "single-logit"),
+        # the built-in score can average one pixel fewer at a top_frac other than 0.001
+        ("cuvis_ai_unet.node.scoring.SegmentationAnomalyScore", "recheck frame thresholds"),
     ],
 )
-def test_unet_segmentation_nodes_become_the_builtins(plugin_class):
+def test_unet_segmentation_nodes_become_the_builtins(plugin_class, note):
     hparams = {"top_frac": 0.01} if plugin_class.endswith("Score") else {}
     doc = {
         "plugins": ["unet"],
@@ -162,12 +167,8 @@ def test_unet_segmentation_nodes_become_the_builtins(plugin_class):
     assert node["hparams"] == hparams
     module, name = builtin.rsplit(".", 1)
     assert hasattr(importlib.import_module(module), name)
-    # The built-in metric and loss refuse a single-logit head, which the unet nodes accepted.
-    refuses_single_logit = not plugin_class.endswith("Score")
-    assert any("single-logit" in n for n in report.notes) is refuses_single_logit
-    # The built-in score can average one pixel fewer at a top_frac other than 0.001.
-    is_score = plugin_class.endswith("Score")
-    assert any("recheck frame thresholds" in n for n in report.notes) is is_score
+    assert len(report.notes) == (note is not None)
+    assert note is None or note in report.notes[0]
 
 
 def test_score_range_becomes_the_pooled_statistical_normalizer():
