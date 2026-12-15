@@ -41,6 +41,7 @@ import torch.nn.functional as F
 from cuvis_ai_schemas.enums import NodeCategory, NodeTag
 from cuvis_ai_schemas.pipeline import PortSpec
 
+from cuvis_ai.node.losses import require_ignore_index
 from cuvis_ai_core.node import Node
 
 
@@ -66,7 +67,8 @@ class PatchSampler(Node):
     class_balanced : bool
         In ``mode="train"``, draw an equal share per present class. Default ``True``.
     ignore_index : int
-        Target value marking pixels to skip (never sampled). Default ``-100``.
+        Target value marking pixels to skip (never sampled). Default ``-100``. A boolean or a
+        fraction is refused when the node is built.
     mode : str
         ``"train"`` (random per-frame sample) or ``"eval"`` (every labeled pixel). Default ``"train"``.
     max_per_frame : int or None
@@ -118,7 +120,7 @@ class PatchSampler(Node):
         self.patch_size = int(patch_size)
         self.samples_per_frame = int(samples_per_frame)
         self.class_balanced = bool(class_balanced)
-        self.ignore_index = int(ignore_index)
+        self.ignore_index = require_ignore_index(ignore_index)
         self.mode = mode
         self.max_per_frame = None if max_per_frame is None else int(max_per_frame)
         super().__init__(

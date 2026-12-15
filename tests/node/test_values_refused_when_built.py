@@ -37,16 +37,19 @@ from cuvis_ai.node.compositing import LegendStrip, TitleOverlay
 from cuvis_ai.node.dimensionality_reduction import PCA
 from cuvis_ai.node.losses import (
     AnomalyBCEWithLogits,
+    CrossEntropyLoss,
     DiceLoss,
     DistinctnessLoss,
     ForegroundContrastLoss,
     MSEReconstructionLoss,
+    OHEMCrossEntropyLoss,
     SelectorEntropyRegularizer,
 )
 from cuvis_ai.node.mask_ops import MaskComposite
 from cuvis_ai.node.metrics import AnomalyDetectionMetrics, SelectorEntropyMetric
 from cuvis_ai.node.normalization import MinMaxNormalizer, PercentileNormalizer, PerPixelUnitNorm
 from cuvis_ai.node.occlusion import PoissonCubeOcclusionNode, PoissonOcclusionNode
+from cuvis_ai.node.patch_inference import PatchSampler
 from cuvis_ai.node.pipeline_visualization import PipelineComparisonVisualizer
 from cuvis_ai.node.preprocessors import BBoxRoiCropNode
 from cuvis_ai.node.pretreatments.continuum_removal import ContinuumRemoval
@@ -267,6 +270,19 @@ REFUSED = [
     (SpectraPlot, {"palette": ["abc"]}, "palette"),
     # a polynomial without a term: the filter returned a cube of zeros
     (SavitzkyGolay, {"polyorder": -1}, "polyorder"),
+    # a boolean or a fraction: True made class 1 void (int() in the two cross-entropy losses, a
+    # comparison in DiceLoss), int(2.5) made id 2 void
+    (OHEMCrossEntropyLoss, {"ignore_index": True}, "ignore_index"),
+    (OHEMCrossEntropyLoss, {"ignore_index": 2.5}, "ignore_index"),
+    (CrossEntropyLoss, {"ignore_index": True}, "ignore_index"),
+    (CrossEntropyLoss, {"ignore_index": 2.5}, "ignore_index"),
+    (DiceLoss, {"ignore_index": True}, "ignore_index"),
+    (DiceLoss, {"ignore_index": 2.5}, "ignore_index"),
+    (PatchSampler, {"ignore_index": True}, "ignore_index"),
+    (PatchSampler, {"ignore_index": 2.5}, "ignore_index"),
+    # only DiceLoss has a mask without void pixels; int(None) raised a TypeError here
+    (OHEMCrossEntropyLoss, {"ignore_index": None}, "ignore_index"),
+    (CrossEntropyLoss, {"ignore_index": None}, "ignore_index"),
 ]
 
 
@@ -313,6 +329,17 @@ STILL_BUILDS = [
     (LegendStrip, {"entries": ENTRIES, "text_color": [240, 240, 240, 255]}),
     (SpectraPlot, {"palette": [[255, 0, 0, 128]]}),
     (SavitzkyGolay, {"polyorder": 0}),
+    # a void label written as a whole float or as text, as a YAML form may give it
+    (OHEMCrossEntropyLoss, {"ignore_index": 255.0}),
+    (OHEMCrossEntropyLoss, {"ignore_index": "255"}),
+    (CrossEntropyLoss, {"ignore_index": 255.0}),
+    (CrossEntropyLoss, {"ignore_index": "255"}),
+    (DiceLoss, {"ignore_index": 255.0}),
+    (DiceLoss, {"ignore_index": "255"}),
+    (PatchSampler, {"ignore_index": 255.0}),
+    (PatchSampler, {"ignore_index": "255"}),
+    # DiceLoss without a void label
+    (DiceLoss, {"ignore_index": None}),
     (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": [0.0, 0.0, 1.0]}),
     # the other ways matplotlib takes a colour: a hex code, a grey level
     (SpectrumPlotNode, {**PLOT, "tracked_color": "#ff8800", "bg_color": "0.2"}),

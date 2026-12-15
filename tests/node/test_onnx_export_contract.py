@@ -230,6 +230,55 @@ def test_distinctness_loss_exports_its_pairwise_mean() -> None:
     assert float(got) > 0.3  # the mixed rows share one pair at cosine 1
 
 
+@pytest.mark.parametrize(
+    ("class_name", "num_classes", "ignore_index"),
+    [
+        ("DiceLoss", 1, 255),
+        ("DiceLoss", 2, 255),
+        ("CrossEntropyLoss", 2, 255),
+        # no void label: the 255 rows are ids like any other and fold into the object
+        ("DiceLoss", 1, None),
+        ("DiceLoss", 2, None),
+    ],
+)
+def test_segmentation_losses_export_the_fold_and_the_void_label(
+    class_name: str, num_classes: int, ignore_index: int | None
+) -> None:
+    """DiceLoss and CrossEntropyLoss on one or two logits export with their id rule.
+
+    The registry sweep feeds five classes, so it never exports the fold of category ids or a
+    void pixel. These exports do: ids 0 to 7 with a void row, two masks and one of void pixels
+    only through one graph, and ONNX Runtime against eager for each; DiceLoss also without a
+    void label.
+    """
+    pytest.importorskip("onnxscript")
+    ort = pytest.importorskip("onnxruntime")
+    from cuvis_ai.node import losses
+
+    torch.manual_seed(0)
+    logits = torch.randn(1, 8, 8, num_classes)
+    masks = [torch.randint(0, 8, (1, 8, 8), dtype=torch.int32) for _ in range(2)]
+    for mask in masks:
+        mask[0, 0] = 255
+    masks.append(torch.full((1, 8, 8), 255, dtype=torch.int32))
+    node = getattr(losses, class_name)(ignore_index=ignore_index).eval()
+    probe = _Probe(node, {"logits": logits, "targets": masks[0]}).eval()
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / f"{class_name}.onnx"
+        torch.onnx.export(
+            probe, (logits, masks[0]), str(path), dynamo=True, opset_version=18, external_data=False
+        )
+        session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+        names = [inp.name for inp in session.get_inputs()]
+        for mask in masks:
+            (got,) = session.run(
+                None, dict(zip(names, (logits.numpy(), mask.numpy()), strict=True))
+            )
+            with torch.no_grad():
+                (want,) = probe(logits, mask)
+            np.testing.assert_allclose(got, want.numpy(), atol=1e-5, rtol=1e-4)
+
+
 #: Set to a file path to have the sweep append one JSON line per node to it.
 REPORT_ENV = "CUVIS_ONNX_CONTRACT_REPORT"
 

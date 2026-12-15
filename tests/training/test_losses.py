@@ -8,6 +8,7 @@ import torch.nn.functional as F
 from cuvis_ai_schemas.enums import NodeTag
 
 from cuvis_ai.node.losses import (
+    VOID_LABEL_DEFAULT,
     AnomalyBCEWithLogits,
     CrossEntropyLoss,
     DiceLoss,
@@ -513,12 +514,80 @@ class TestDiceLoss:
         assert ignored["loss"].item() < 1e-3
 
     def test_out_of_range_target_raises(self):
-        """A multiclass target outside [0, K) that is not ignore_index raises."""
+        """A multiclass target outside [0, K) that is not ignore_index raises, naming the ids."""
         logits, targets = _seg_batch(num_classes=3)
         bad = targets.clone()
         bad[0, 0, 0] = 3
-        with pytest.raises(RuntimeError):
+        with pytest.raises(ValueError, match=r"target ids span 0 to 3, outside 0 to 2"):
             DiceLoss().forward(logits=logits, targets=bad)
+
+    def test_single_logit_head_counts_every_object_id_as_the_object(self):
+        """On one logit every id other than 0 and ignore_index is the object, not id 1 alone."""
+        g = torch.Generator().manual_seed(4)
+        logits = torch.randn(2, 8, 8, 1, generator=g)
+        categories = torch.randint(0, 8, (2, 8, 8), generator=g, dtype=torch.int32)
+        binary = (categories > 0).to(torch.int32)
+        node = DiceLoss()
+        assert torch.allclose(
+            node.forward(logits=logits, targets=categories)["loss"],
+            node.forward(logits=logits, targets=binary)["loss"],
+        )
+
+    def test_none_means_no_void_label_and_is_kept(self):
+        """ignore_index=None, the old default, still builds and stays None in the hparams."""
+        node = DiceLoss(ignore_index=None)
+        assert node.ignore_index is None
+        assert node.hparams["ignore_index"] is None
+
+    @pytest.mark.parametrize("num_classes", [1, 2])
+    def test_without_a_void_label_category_ids_fold_and_train(self, num_classes):
+        """With no void label the ids above 1 still fold into the object, forward and backward."""
+        g = torch.Generator().manual_seed(5)
+        logits = torch.randn(2, 8, 8, num_classes, generator=g, requires_grad=True)
+        categories = torch.randint(0, 8, (2, 8, 8), generator=g, dtype=torch.int32)
+        node = DiceLoss(ignore_index=None)
+        loss = node.forward(logits=logits, targets=categories)["loss"]
+        binary = (categories > 0).to(torch.int32)
+        assert torch.allclose(loss, node.forward(logits=logits, targets=binary)["loss"])
+        loss.backward()
+        assert logits.grad is not None
+        assert torch.isfinite(logits.grad).all()
+
+    def test_without_a_void_label_on_three_classes_every_id_is_checked(self):
+        """On K > 2 None marks no pixel void: in-range ids train, an id of K raises plainly."""
+        logits, targets = _seg_batch(num_classes=3)
+        node = DiceLoss(ignore_index=None)
+        loss = node.forward(logits=logits, targets=targets)["loss"]
+        assert torch.allclose(loss, DiceLoss().forward(logits=logits, targets=targets)["loss"])
+        bad = targets.clone()
+        bad[0, 0, 0] = 3
+        with pytest.raises(
+            ValueError, match=r"target ids span 0 to 3, outside 0 to 2 \(3 classes\)$"
+        ):
+            node.forward(logits=logits, targets=bad)
+
+    def test_without_a_void_label_a_stray_minus_100_raises(self):
+        """With no void label, -100 is an id like any other, and a negative id is no class."""
+        targets = torch.zeros(1, 4, 4, dtype=torch.int32)
+        targets[0, 0, 0] = -100
+        with pytest.raises(ValueError, match="no id may be negative"):
+            DiceLoss(ignore_index=None).forward(logits=torch.randn(1, 4, 4, 2), targets=targets)
+
+    def test_ignore_index_1_on_two_class_logits_voids_every_object_id(self):
+        """The fold comes before the void test, so with the void label 1 ids 2 and 7 turn void."""
+        torch.manual_seed(6)
+        logits = torch.randn(1, 4, 4, 2)
+        targets = torch.zeros(1, 4, 4, dtype=torch.int32)
+        targets[0, 0, :2] = 2
+        targets[0, 1, :2] = 7
+        other = logits.clone()
+        other[0, :2, :2] = torch.randn(2, 2, 2) * 10.0
+        node = DiceLoss(ignore_index=1)
+        assert torch.allclose(
+            node.forward(logits=logits, targets=targets)["loss"],
+            node.forward(logits=other, targets=targets)["loss"],
+            atol=1e-6,
+        )
 
 
 class TestCrossEntropyLoss:
@@ -589,6 +658,218 @@ class TestCrossEntropyLoss:
         logits = torch.randn(2, 8, 8, 1, generator=g)
         with pytest.raises(ValueError, match="single logit"):
             CrossEntropyLoss().forward(logits=logits, targets=targets)
+
+    def test_class_weights_and_void_pixels_match_functional(self):
+        """The mean over the pixels that are not void, weighted by class, as F.cross_entropy."""
+        logits, targets = _seg_batch(num_classes=3)
+        marked = targets.clone()
+        marked[:, :2] = 255
+        cw = [0.2, 1.0, 5.0]
+        node = CrossEntropyLoss(class_weights=cw, ignore_index=255)
+        out = node.forward(logits=logits, targets=marked)["loss"]
+        expected = F.cross_entropy(
+            logits.permute(0, 3, 1, 2), marked.long(), weight=torch.tensor(cw), ignore_index=255
+        )
+        assert torch.allclose(out, expected, atol=1e-6)
+
+    def test_class_weights_on_two_class_logits_weigh_the_folded_ids(self):
+        """Category ids fold into 1 before their class weight is looked up, as F.cross_entropy
+        weighs the folded mask."""
+        torch.manual_seed(3)
+        logits = torch.randn(2, 8, 8, 2)
+        targets = torch.randint(0, 8, (2, 8, 8), dtype=torch.int32)
+        targets[:, 0] = 255
+        cw = [0.3, 4.0]
+        node = CrossEntropyLoss(class_weights=cw, ignore_index=255)
+        folded = torch.where(targets == 255, targets, targets.clamp(max=1)).long()
+        expected = F.cross_entropy(
+            logits.permute(0, 3, 1, 2), folded, weight=torch.tensor(cw), ignore_index=255
+        )
+        assert torch.allclose(node.forward(logits=logits, targets=targets)["loss"], expected)
+
+    def test_half_precision_sums_do_not_overflow(self):
+        """More than 65504 pixels: the weighted sums run in float32, so float16 logits (true half
+        precision) give the float32 loss, not inf / inf."""
+        torch.manual_seed(4)
+        logits = torch.randn(1, 256, 512, 2)
+        targets = torch.randint(0, 2, (1, 256, 512), dtype=torch.int32)
+        node = CrossEntropyLoss()
+        half = node.forward(logits=logits.half(), targets=targets)["loss"]
+        full = node.forward(logits=logits, targets=targets)["loss"]
+        assert half.dtype == torch.float16
+        assert torch.isfinite(half)
+        assert torch.allclose(half.float(), full, atol=1e-2)
+
+    @pytest.mark.parametrize("class_weights", [None, [0.3, 4.0]])
+    def test_double_precision_keeps_its_precision(self, class_weights):
+        """float64 logits (64-true) are summed in float64, not rounded through float32."""
+        torch.manual_seed(5)
+        logits = torch.randn(2, 8, 8, 2, dtype=torch.float64)
+        targets = torch.randint(0, 2, (2, 8, 8), dtype=torch.int32)
+        out = CrossEntropyLoss(class_weights=class_weights).forward(logits=logits, targets=targets)
+        # the node keeps its class weights in a float32 buffer and converts them to the logits' dtype
+        weight = None if class_weights is None else torch.tensor(class_weights).double()
+        expected = F.cross_entropy(logits.permute(0, 3, 1, 2), targets.long(), weight=weight)
+        assert out["loss"].dtype == torch.float64
+        assert torch.allclose(out["loss"], expected, atol=1e-12, rtol=0.0)
+
+    @pytest.mark.parametrize("class_weights", [None, [0.1, 10.0]])
+    def test_a_batch_of_void_pixels_only_gives_a_zero_that_keeps_the_graph(self, class_weights):
+        """Every pixel void: the loss is 0, not the 0 / 0 of F.cross_entropy's mean."""
+        logits = torch.randn(1, 4, 4, 2, requires_grad=True)
+        targets = torch.full((1, 4, 4), 255, dtype=torch.int32)
+        node = CrossEntropyLoss(class_weights=class_weights, ignore_index=255)
+        loss = node.forward(logits=logits, targets=targets)["loss"]
+        assert loss.item() == 0.0
+        loss.backward()
+        assert logits.grad is not None
+        assert logits.grad.abs().sum() == 0
+
+    def test_a_non_finite_weight_of_the_void_class_stays_out_of_the_mean(self):
+        """Void pixels carry no class weight: an inf weight on the void label's class does not
+        reach the divisor, as in F.cross_entropy."""
+        logits = torch.zeros(1, 1, 3, 3)
+        targets = torch.tensor([[[0, 1, 1]]], dtype=torch.int32)
+        cw = [float("inf"), 2.0, 1.0]
+        node = CrossEntropyLoss(class_weights=cw, ignore_index=0)
+        expected = F.cross_entropy(
+            logits.permute(0, 3, 1, 2), targets.long(), weight=torch.tensor(cw), ignore_index=0
+        )
+        assert torch.allclose(node.forward(logits=logits, targets=targets)["loss"], expected)
+
+    @pytest.mark.parametrize("class_weights", [[-1.0, -1.0], [-3.0, 1.0]])
+    def test_negative_class_weights_divide_as_functional(self, class_weights):
+        """A negative weighted pixel count still divides, so the loss keeps F.cross_entropy's
+        sign."""
+        torch.manual_seed(7)
+        logits = torch.randn(1, 4, 4, 2)
+        targets = torch.zeros(1, 4, 4, dtype=torch.int32)
+        targets[0, 0, 0] = 1
+        node = CrossEntropyLoss(class_weights=class_weights)
+        expected = F.cross_entropy(
+            logits.permute(0, 3, 1, 2), targets.long(), weight=torch.tensor(class_weights)
+        )
+        out = node.forward(logits=logits, targets=targets)["loss"]
+        assert torch.allclose(out, expected, atol=1e-6)
+
+    def test_a_class_weight_of_0_drops_its_pixels_as_functional(self):
+        """A class weighted 0 next to classes with weight: its pixels leave the sum and the
+        divisor, as in F.cross_entropy."""
+        logits, targets = _seg_batch(num_classes=3)
+        cw = [0.0, 1.0, 2.0]
+        node = CrossEntropyLoss(class_weights=cw)
+        expected = F.cross_entropy(
+            logits.permute(0, 3, 1, 2), targets.long(), weight=torch.tensor(cw)
+        )
+        assert torch.allclose(node.forward(logits=logits, targets=targets)["loss"], expected)
+
+    def test_every_present_class_weighted_0_gives_a_zero_that_keeps_the_graph(self):
+        """Only classes weighted 0 in the mask: nothing is left to weigh, so the loss is 0 with
+        a zero gradient, not the 0 / 0 of F.cross_entropy's mean."""
+        torch.manual_seed(8)
+        logits = torch.randn(1, 4, 4, 3, requires_grad=True)
+        targets = torch.randint(0, 2, (1, 4, 4), dtype=torch.int32)
+        node = CrossEntropyLoss(class_weights=[0.0, 0.0, 1.0])
+        loss = node.forward(logits=logits, targets=targets)["loss"]
+        assert loss.item() == 0.0
+        loss.backward()
+        assert logits.grad is not None
+        assert logits.grad.abs().sum() == 0
+
+    @pytest.mark.parametrize("bad", [float("inf"), float("nan")], ids=["inf", "nan"])
+    def test_a_non_finite_weight_of_a_present_class_is_not_finite_as_functional(self, bad):
+        """An inf or NaN weight on a class the mask holds gives a loss that is not finite, as
+        F.cross_entropy's does; the node does not hide it."""
+        logits, targets = _seg_batch(num_classes=3)
+        assert (targets == 1).any()
+        cw = [1.0, bad, 1.0]
+        out = CrossEntropyLoss(class_weights=cw).forward(logits=logits, targets=targets)["loss"]
+        expected = F.cross_entropy(
+            logits.permute(0, 3, 1, 2), targets.long(), weight=torch.tensor(cw)
+        )
+        assert not torch.isfinite(out)
+        torch.testing.assert_close(out, expected, equal_nan=True)
+
+    def test_signed_weights_that_cancel_give_a_zero_that_keeps_the_graph(self):
+        """Class weights whose weighted pixel count adds up to exactly 0: the loss is 0 with a
+        finite zero gradient, where F.cross_entropy divides by 0."""
+        torch.manual_seed(9)
+        logits = torch.randn(1, 2, 2, 3, requires_grad=True)
+        targets = torch.tensor([[[0, 1], [0, 1]]], dtype=torch.int32)
+        node = CrossEntropyLoss(class_weights=[1.0, -1.0, 1.0])
+        loss = node.forward(logits=logits, targets=targets)["loss"]
+        assert loss.item() == 0.0
+        loss.backward()
+        assert logits.grad is not None
+        assert torch.isfinite(logits.grad).all()
+        assert logits.grad.abs().sum() == 0
+
+
+SEG_LOSSES = [DiceLoss, CrossEntropyLoss, OHEMCrossEntropyLoss]
+
+
+def _keep_every_pixel(node_class: type, **kwargs) -> Node:
+    """A segmentation loss over every pixel that is not void: OHEM then mines nothing away."""
+    if node_class is OHEMCrossEntropyLoss:
+        kwargs = {"ratio": 1e9, "min_kept": 0, **kwargs}
+    return node_class(**kwargs)
+
+
+@pytest.mark.parametrize("node_class", SEG_LOSSES, ids=lambda c: c.__name__)
+class TestSegmentationLossesReadTheIdsOneWay:
+    """DiceLoss, CrossEntropyLoss and OHEMCrossEntropyLoss share one id and void label rule."""
+
+    def test_two_class_logits_fold_category_ids_like_a_binary_mask(self, node_class):
+        """COCO category ids 0 to 7 train a two-class net as background against any object."""
+        torch.manual_seed(0)
+        logits = torch.randn(2, 8, 8, 2)
+        categories = torch.randint(0, 8, (2, 8, 8), dtype=torch.int32)
+        binary = (categories > 0).to(torch.int32)
+        node = _keep_every_pixel(node_class)
+        assert torch.allclose(
+            node.forward(logits=logits, targets=categories)["loss"],
+            node.forward(logits=logits, targets=binary)["loss"],
+        )
+
+    def test_the_logits_of_void_pixels_do_not_count(self, node_class):
+        """Void pixels stay out of the loss: their logits can be anything."""
+        torch.manual_seed(1)
+        logits = torch.randn(2, 8, 8, 2)
+        targets = torch.randint(0, 8, (2, 8, 8), dtype=torch.int32)
+        targets[:, :3] = 255
+        other = logits.clone()
+        other[:, :3] = torch.randn(2, 3, 8, 2) * 10.0
+        node = _keep_every_pixel(node_class, ignore_index=255)
+        assert torch.allclose(
+            node.forward(logits=logits, targets=targets)["loss"],
+            node.forward(logits=other, targets=targets)["loss"],
+            atol=1e-6,
+        )
+
+    def test_an_id_that_is_no_class_raises_one_message(self, node_class):
+        """On K > 2 an id of K or more raises; on two classes a negative id does, the same way."""
+        node = _keep_every_pixel(node_class)
+        targets = torch.zeros(1, 4, 4, dtype=torch.int32)
+        targets[0, 0, 0] = 4
+        with pytest.raises(ValueError, match=r"target ids span 0 to 4, outside 0 to 3 \(4 classes"):
+            node.forward(logits=torch.randn(1, 4, 4, 4), targets=targets)
+        targets[0, 0, 0] = -1
+        with pytest.raises(
+            ValueError,
+            match=r"target ids span -1 to 0, but only the void label ignore_index=-100 may be",
+        ):
+            node.forward(logits=torch.randn(1, 4, 4, 2), targets=targets)
+
+    def test_the_default_void_label_is_minus_100(self, node_class):
+        """PyTorch's -100 is the default void label: such pixels pass the id check."""
+        node = node_class()
+        assert node.ignore_index == VOID_LABEL_DEFAULT == -100
+        assert node.hparams["ignore_index"] == -100
+        targets = torch.zeros(1, 4, 4, dtype=torch.int32)
+        targets[0, 0] = -100
+        targets[0, 1, 0] = 3
+        loss = node.forward(logits=torch.randn(1, 4, 4, 2), targets=targets)["loss"]
+        assert torch.isfinite(loss)
 
 
 def _per_pixel_ce(logits: torch.Tensor, targets: torch.Tensor, **kwargs) -> torch.Tensor:
