@@ -14,8 +14,11 @@ object ``pooled_metrics()`` returns and Lightning computes it once at the end of
 computes the same objects once at the end of its pass. The logged value is then the value pooled
 over the whole pass. With several val loaders each loader is a pass of its own: Lightning counts
 ``batch_idx`` from 0 in every loader and logs each loader's values under its own
-``dataloader_idx`` key when that loader ends. Every other name is logged per batch: Lightning
-averages the batch values weighted by the batch size, ``evaluate_split`` takes their plain mean.
+``dataloader_idx`` key when that loader ends. This needs a trainer whose ``validation_step``
+takes ``dataloader_idx``; cuvis-ai-core's ``GradientTrainer`` does not take it yet, and Lightning
+refuses several val loaders there before any node runs. Every other name is logged per batch:
+Lightning averages the batch values weighted by the batch size, ``evaluate_split`` takes their
+plain mean.
 Every metric of this node is pooled, so its logged values do not depend on the batch size. They
 equal ``compute()`` read after an ``evaluate_split`` pass, or a ``Predictor`` pass with
 ``stage=ExecutionStage.TEST`` (or ``VAL``): at its default inference stage the node does not run.
@@ -228,9 +231,11 @@ class SegMetrics(Node):
         the foreground metrics and the false-alarm rates only. When set, ``logits`` must have K
         channels and every target id other than ``ignore_index`` must lie in 0 to K-1, or
         ``forward`` raises ``ValueError``. A two-class head trained on a mask of category ids
-        (``OHEMCrossEntropyLoss`` folds the ids above 1 into 1) keeps ``None``: with 2 the ids
-        above 1 raise, with ``None`` every id ``>= 1`` counts as foreground and a negative id
-        other than ``ignore_index`` raises (default: None)
+        (the losses fold the ids above 1 into 1 on two-class logits) keeps ``None``: with 2 the
+        ids above 1 raise, with ``None`` every id ``>= 1`` counts as foreground and a negative
+        id other than ``ignore_index`` raises. On more than two logits ``None`` reads the ids as
+        class indices, as the losses do, so they have to lie in 0 to K-1 for K channels
+        (default: None)
     class_names : list of str or None, optional
         One name per class id, background first (K names), used in the metric names
         ``iou_<name>``. A list or a tuple: a set or a dict has no order and raises. Needs
@@ -245,12 +250,12 @@ class SegMetrics(Node):
         compare runs with the same setting (default: "samplewise")
     ignore_index : int, optional
         Target id of void pixels, which stay out of every value and count, as in
-        ``OHEMCrossEntropyLoss``: give both nodes the same id. Like OHEM on two-class logits,
-        the node folds the ids above 1 into 1 before the void test when ``num_classes`` is
-        ``None``, so ``ignore_index=1`` makes every object id void; with K set the ids are
-        compared as they are. A void pixel enters ``fg_iou`` and ``fg_dice`` as background in
-        both the prediction and the target, which leaves their counts untouched (default: -100,
-        PyTorch's default)
+        ``OHEMCrossEntropyLoss``: give both nodes the same id. Like the losses on two-class
+        logits, the node folds the ids above 1 into 1 before the void test when ``num_classes``
+        is ``None`` and the logits have two channels, so ``ignore_index=1`` makes every object
+        id void; with K set, or on more channels, the ids are compared as they are. A void pixel
+        enters ``fg_iou`` and ``fg_dice`` as background in both the prediction and the target,
+        which leaves their counts untouched (default: -100, PyTorch's default)
 
     Metrics
     -------
@@ -492,8 +497,9 @@ class SegMetrics(Node):
             In a run with more than one process.
         ValueError
             When the logits have one channel, or a target id other than ``ignore_index`` is no
-            class: a negative id, or with ``num_classes`` set an id of K or more. With
-            ``num_classes`` set, also when the logits do not have K channels.
+            class: a negative id, or an id of K or more with ``num_classes`` set or on logits of
+            K > 2 channels. With ``num_classes`` set, also when the logits do not have K
+            channels.
         """
         self._check_one_process()
         if logits.shape[-1] == 1:
@@ -512,7 +518,12 @@ class SegMetrics(Node):
                 f"{self.name}: num_classes={self.num_classes}, but the logits have "
                 f"{logits.shape[-1]} channels"
             )
-        valid = ~void_mask(self.name, targets, self.ignore_index, num_classes=self.num_classes)
+        classes = self.num_classes
+        if classes is None and logits.shape[-1] > 2:
+            # As in the losses: two logits fold the ids above 1 into 1, and a wider head's ids
+            # are class indices.
+            classes = logits.shape[-1]
+        valid = ~void_mask(self.name, targets, self.ignore_index, num_classes=classes)
         if not bool(valid.any()):
             return {"metrics": []}
         pred_cls = logits.argmax(dim=-1)  # [B, H, W]

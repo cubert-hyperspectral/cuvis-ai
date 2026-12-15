@@ -167,9 +167,10 @@ class AnomalyDetectionMetrics(Node):
     metrics and ``average_precision`` take the valid pixels of the ``pixel_stride`` sample;
     a batch whose sample holds none (all void, or every valid pixel between the samples)
     leaves them as they are. With ``valid`` the node runs in one process only: in a run with
-    more than one process ``forward`` raises ``RuntimeError``, since a process whose sample
-    holds no valid pixel would skip the ``average_precision`` ``compute()`` that every
-    process has to call together.
+    more than one process ``forward`` raises ``RuntimeError``. The metrics a process updates,
+    logs and computes would depend on its own valid pixels: a process whose sample holds none
+    would skip the ``average_precision`` ``compute()`` that every process has to call
+    together.
 
     In deterministic mode and on Apple MPS torchmetrics counts an ``average_precision`` batch
     of at most 50,000 pixels with a table of 4 * T * T entries per pixel (T thresholds)
@@ -378,10 +379,12 @@ class AnomalyDetectionMetrics(Node):
         if dist.is_available() and dist.is_initialized() and dist.get_world_size() > 1:
             raise RuntimeError(
                 f"{self.name}: AnomalyDetectionMetrics takes valid in one process only, but this "
-                f"run has {dist.get_world_size()} processes (torch.distributed). A process whose "
-                "sample holds no valid pixel skips the average_precision compute(), which every "
-                "process has to call together, so the others would wait for it forever. Validate "
-                "and test with devices=1, or leave valid unconnected on several devices."
+                f"run has {dist.get_world_size()} processes (torch.distributed). With valid, the "
+                "metrics a process updates, logs and computes depend on its own valid pixels, so "
+                "the processes would not make the same collective calls: one whose sample holds "
+                "no valid pixel skips the average_precision compute(), and the others would wait "
+                "for it forever. Validate and test with devices=1, or leave valid unconnected on "
+                "several devices."
             )
 
     def _update_frames(

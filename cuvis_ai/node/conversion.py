@@ -265,15 +265,17 @@ class SegmentationAnomalyScore(Node):
         (default: 0.001, the top 0.1 %). At least one pixel is always kept.
     ignore_index : int, optional
         Target id of void pixels, as in ``OHEMCrossEntropyLoss`` and ``SegMetrics``: give the
-        nodes that see one mask the same id. The ids above 1 fold into 1 before the void test,
-        as in OHEM on two-class logits, so ``ignore_index=1`` makes every object id void
+        nodes that see one mask the same id. On one or two logits the ids above 1 fold into 1
+        before the void test, as in the losses, so ``ignore_index=1`` makes every object id
+        void; on K > 2 logits the ids are class indices and are compared as they are
         (default: -100, PyTorch's default)
 
     Raises
     ------
     ValueError
         If ``top_frac`` is not in ``(0, 1]``, or ``ignore_index`` is no integer. ``forward``
-        raises it for a negative target id other than ``ignore_index``.
+        raises it for a target id other than ``ignore_index`` that is no class: a negative id,
+        or on K > 2 logits an id of K or more.
 
     Examples
     --------
@@ -373,7 +375,8 @@ class SegmentationAnomalyScore(Node):
         Raises
         ------
         ValueError
-            For a negative target id other than ``ignore_index``.
+            For a target id other than ``ignore_index`` that is no class: a negative id, or on
+            K > 2 logits an id of K or more.
         """
         if logits.shape[-1] == 1:
             # A sigmoid binary head: the softmax over one channel is always 1 and the
@@ -389,7 +392,11 @@ class SegmentationAnomalyScore(Node):
             "anomaly_score": topk_mean(scores, self.top_frac),
         }
         if targets is not None:
-            valid = ~void_mask(self.name, targets, self.ignore_index, num_classes=None)
+            # As in the losses: one or two logits fold the ids above 1 into 1, and a wider
+            # head's ids are class indices.
+            k = logits.shape[-1]
+            classes = None if k <= 2 else k
+            valid = ~void_mask(self.name, targets, self.ignore_index, num_classes=classes)
             out["targets_bool"] = ((targets >= 1) & valid).unsqueeze(-1).contiguous()
             out["valid"] = valid.unsqueeze(-1).contiguous()
         return out

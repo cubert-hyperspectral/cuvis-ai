@@ -668,15 +668,20 @@ def test_without_a_context_a_batch_of_void_pixels_adds_nothing() -> None:
 
 
 def test_the_void_label_passes_the_id_check_and_a_stray_negative_id_does_not() -> None:
-    """With num_classes set 255 lies outside the classes; without it a -1 no longer counts as
-    background."""
+    """255 lies outside the classes and passes as the void label; a -1 no longer counts as
+    background. Without num_classes the five logits set the classes, as in the losses; on two
+    logits the ids fold, and only the void label may be negative."""
     logits, targets = _batch("A")
     targets[0, 0, 0] = VOID
     _void_node().forward(logits, targets, context=_ctx())
     SegMetrics(name="SegMetrics", ignore_index=VOID).forward(logits, targets, context=_ctx())
     targets[0, 0, 1] = -1
-    with pytest.raises(ValueError, match="only the void label ignore_index=255 may be negative"):
+    with pytest.raises(ValueError, match="only the void label ignore_index=255 may lie outside"):
         SegMetrics(name="SegMetrics", ignore_index=VOID).forward(logits, targets, context=_ctx())
+    with pytest.raises(ValueError, match="only the void label ignore_index=255 may be negative"):
+        SegMetrics(name="SegMetrics", ignore_index=VOID).forward(
+            logits[..., :2], targets, context=_ctx()
+        )
 
 
 def test_class_counts_go_to_torchmetrics_in_bounded_chunks(monkeypatch) -> None:

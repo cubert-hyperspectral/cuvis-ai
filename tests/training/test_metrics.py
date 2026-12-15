@@ -945,6 +945,10 @@ class TestAnomalyDetectionMetricsValid:
         # a batch of void pixels only is refused too, before it could be skipped
         with pytest.raises(RuntimeError, match="valid in one process only"):
             node.forward(**inputs, valid=torch.zeros_like(valid), context=self._ctx())
+        # without logits there is no average precision, and the node still refuses: which
+        # metrics a process updates and logs would depend on its own valid pixels
+        with pytest.raises(RuntimeError, match="depend on its own valid pixels"):
+            node.forward(decisions=decisions, targets=targets, valid=valid, context=self._ctx())
         assert node.pooled_metrics() == {}
         # without valid nothing is skipped, so several processes may run the node (no logits:
         # with no real process group the AP compute() could not sync)

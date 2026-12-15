@@ -1757,7 +1757,7 @@ capabilities:
   doc_summary: Turn segmentation logits into an anomaly score map and a score per frame.
   hparams:
     top_frac: {type: float, default: 0.001, max: 1.0, description: 'Fraction of the highest-scoring pixels averaged into ``anomaly_score``, in ``(0, 1]`` (default: 0.001, the top 0.1 %). At least one pixel is always kept.'}
-    ignore_index: {type: int, default: -100, description: "Target id of void pixels, as in ``OHEMCrossEntropyLoss`` and ``SegMetrics``: give the nodes that see one mask the same id. The ids above 1 fold into 1 before the void test, as in OHEM on two-class logits, so ``ignore_index=1`` makes every object id void (default: -100, PyTorch's default)"}
+    ignore_index: {type: int, default: -100, description: "Target id of void pixels, as in ``OHEMCrossEntropyLoss`` and ``SegMetrics``: give the nodes that see one mask the same id. On one or two logits the ids above 1 fold into 1 before the void test, as in the losses, so ``ignore_index=1`` makes every object id void; on K > 2 logits the ids are class indices and are compared as they are (default: -100, PyTorch's default)"}
 - class_name: cuvis_ai.node.data.CU3SDataNode
   category: source
   tags: [hyperspectral, metadata, onnx]
@@ -4923,14 +4923,14 @@ capabilities:
       description: list[Metric]
   doc_summary: Foreground, class-wise and false-alarm segmentation metrics over per-pixel class logits.
   hparams:
-    num_classes: {type: int, nullable: true, min: 2.0, description: 'Number of classes K including background 0 (the torchmetrics name). ``None`` reports the foreground metrics and the false-alarm rates only. When set, ``logits`` must have K channels and every target id other than ``ignore_index`` must lie in 0 to K-1, or ``forward`` raises ``ValueError``. A two-class head trained on a mask of category ids (``OHEMCrossEntropyLoss`` folds the ids above 1 into 1) keeps ``None``: with 2 the ids above 1 raise, with ``None`` every id ``>= 1`` counts as foreground and a negative id other than ``ignore_index`` raises (default: None)'}
+    num_classes: {type: int, nullable: true, min: 2.0, description: 'Number of classes K including background 0 (the torchmetrics name). ``None`` reports the foreground metrics and the false-alarm rates only. When set, ``logits`` must have K channels and every target id other than ``ignore_index`` must lie in 0 to K-1, or ``forward`` raises ``ValueError``. A two-class head trained on a mask of category ids (the losses fold the ids above 1 into 1 on two-class logits) keeps ``None``: with 2 the ids above 1 raise, with ``None`` every id ``>= 1`` counts as foreground and a negative id other than ``ignore_index`` raises. On more than two logits ``None`` reads the ids as class indices, as the losses do, so they have to lie in 0 to K-1 for K channels (default: None)'}
     class_names: {type: str, list: true, nullable: true, description: 'One name per class id, background first (K names), used in the metric names ``iou_<name>``. A list or a tuple: a set or a dict has no order and raises. Needs ``num_classes``; without names the classes are ``class_<k>`` (default: None)'}
     aggregation_level:
       type: enum
       default: samplewise
       choices: [samplewise, global]
       description: 'How ``fg_iou`` and ``fg_dice`` pool the object frames of a pass; the argument and values of ``torchmetrics.segmentation.DiceScore``. ``"samplewise"``: IoU and Dice of each object frame, then their mean, so a small object counts as much as a large one. ``"global"``: the foreground pixels of all object frames summed first, IoU = TP / (TP + FP + FN) and Dice = 2TP / (2TP + FP + FN), the rule of ``iou_<name>``; large objects weigh more. The setting is saved in the pipeline yaml, not in the metric name, so compare runs with the same setting (default: "samplewise")'
-    ignore_index: {type: int, default: -100, description: "Target id of void pixels, which stay out of every value and count, as in ``OHEMCrossEntropyLoss``: give both nodes the same id. Like OHEM on two-class logits, the node folds the ids above 1 into 1 before the void test when ``num_classes`` is ``None``, so ``ignore_index=1`` makes every object id void; with K set the ids are compared as they are. A void pixel enters ``fg_iou`` and ``fg_dice`` as background in both the prediction and the target, which leaves their counts untouched (default: -100, PyTorch's default)"}
+    ignore_index: {type: int, default: -100, description: "Target id of void pixels, which stay out of every value and count, as in ``OHEMCrossEntropyLoss``: give both nodes the same id. Like the losses on two-class logits, the node folds the ids above 1 into 1 before the void test when ``num_classes`` is ``None`` and the logits have two channels, so ``ignore_index=1`` makes every object id void; with K set, or on more channels, the ids are compared as they are. A void pixel enters ``fg_iou`` and ``fg_dice`` as background in both the prediction and the target, which leaves their counts untouched (default: -100, PyTorch's default)"}
 - class_name: cuvis_ai.node.blob_detector.BlobDetector
   category: transform
   tags: [hyperspectral, mask, segmentation]

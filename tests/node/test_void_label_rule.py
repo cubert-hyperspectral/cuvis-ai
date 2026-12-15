@@ -114,3 +114,55 @@ def test_the_loss_the_metrics_and_the_score_agree_on_the_void_pixels(ignore_inde
 
     cross_entropy = CrossEntropyLoss(ignore_index=ignore_index)
     assert torch.allclose(cross_entropy.forward(logits, MASK)["loss"], per_pixel[valid].mean())
+
+
+# The ids 0, 1, 2 and 3 on 1, 2, 4 and 8 pixels, for a four-class head.
+WIDE_COUNTS = {0: 1, 1: 2, 2: 4, 3: 8}
+WIDE_MASK = torch.tensor(
+    [[[i for i, n in WIDE_COUNTS.items() for _ in range(n)]]], dtype=torch.int32
+)
+WIDE_VALID_IDS = {0: [1, 2, 3], 1: [0, 2, 3], 3: [0, 1, 2]}
+
+
+@pytest.mark.parametrize("ignore_index", [0, 1, 3])
+def test_on_a_four_class_head_the_ids_are_compared_as_they_are(ignore_index: int) -> None:
+    """On more than two logits the ids are class indices: the losses compare them as they are, and
+    so do SegMetrics, with or without num_classes, and SegmentationAnomalyScore, so
+    ``ignore_index=1`` makes only id 1 void."""
+    valid = torch.isin(WIDE_MASK, torch.tensor(WIDE_VALID_IDS[ignore_index]))
+    logits = torch.randn(1, 1, WIDE_MASK.shape[-1], 4, generator=torch.Generator().manual_seed(0))
+
+    score = SegmentationAnomalyScore(ignore_index=ignore_index).forward(
+        logits=logits, targets=WIDE_MASK
+    )
+    assert torch.equal(score["valid"][..., 0], valid)
+    assert torch.equal(score["targets_bool"][..., 0], (WIDE_MASK >= 1) & valid)
+
+    for num_classes in (None, 4):
+        seg = SegMetrics(name="seg", num_classes=num_classes, ignore_index=ignore_index)
+        seg.forward(logits, WIDE_MASK, context=Context(stage=ExecutionStage.VAL, batch_idx=0))
+        acc = seg.pooled_metrics()["pixel_acc"]
+        assert int(acc.tp + acc.fp + acc.tn + acc.fn) == int(valid.sum()), num_classes
+
+    per_pixel = F.cross_entropy(logits.permute(0, 3, 1, 2), WIDE_MASK.long(), reduction="none")
+    ohem = OHEMCrossEntropyLoss(ratio=1e9, min_kept=0, ignore_index=ignore_index)
+    assert torch.allclose(ohem.forward(logits, WIDE_MASK)["loss"], per_pixel[valid].mean())
+    cross_entropy = CrossEntropyLoss(ignore_index=ignore_index)
+    assert torch.allclose(cross_entropy.forward(logits, WIDE_MASK)["loss"], per_pixel[valid].mean())
+
+
+def test_on_a_four_class_head_an_id_of_four_or_more_raises_and_on_two_it_folds() -> None:
+    """The metric nodes check the ids against the channels as the losses do; on two logits (the
+    score also on one) id 4 folds into 1 and counts as foreground."""
+    logits = torch.randn(1, 1, 3, 4, generator=torch.Generator().manual_seed(0))
+    targets = torch.tensor([[[0, 3, 4]]], dtype=torch.int32)
+    context = Context(stage=ExecutionStage.VAL, batch_idx=0)
+    with pytest.raises(ValueError, match=r"span 0 to 4, outside 0 to 3 \(4 classes\)"):
+        SegmentationAnomalyScore().forward(logits=logits, targets=targets)
+    with pytest.raises(ValueError, match=r"span 0 to 4, outside 0 to 3 \(4 classes\)"):
+        SegMetrics(name="seg").forward(logits, targets, context=context)
+
+    for channels in (1, 2):
+        out = SegmentationAnomalyScore().forward(logits=logits[..., :channels], targets=targets)
+        assert out["targets_bool"][..., 0].tolist() == [[[False, True, True]]]
+    SegMetrics(name="seg").forward(logits[..., :2], targets, context=context)
