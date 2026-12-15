@@ -7,7 +7,7 @@
 - `SegMetrics` counts its class-wise values from one K x K pixel count per batch, where it took one pass over the object pixels per class and one more for `miou_objects`. The values do not change.
 - `SegMetrics` refuses `class_names` that hold anything but strings with a `ValueError`; a list of dicts raised a `TypeError`.
 - `AnomalyDetectionMetrics` starts every metric over at the first batch of a new stage or epoch, and `pooled_metrics()` lists a metric only once it has seen a batch since then. An epoch without `decisions` (an uncalibrated decider upstream) listed the pixel and frame metrics of an earlier epoch, which Lightning had already reset.
-- `AnomalyDetectionMetrics` feeds `average_precision` to torchmetrics in chunks in deterministic mode and on Apple MPS when a batch has 50,000 pixels or fewer. There torchmetrics counts such a batch with a comparison table instead of `torch.bincount`, about 51 GB for 40,000 pixels at 200 thresholds, as after a `pixel_stride` or a `valid` mask with few labeled pixels. The values do not change.
+- `AnomalyDetectionMetrics` feeds `average_precision` to torchmetrics in chunks in deterministic mode and on Apple MPS when a batch has 50,000 pixels or fewer. There torchmetrics counts such a batch with a comparison table instead of `torch.bincount`, about 51 GB for 40,000 pixels at 200 thresholds, as after a `pixel_stride` or a `valid` mask with few labeled pixels. The values do not change. One pixel is the smallest chunk, so above 2048 thresholds a single pixel's table still exceeds the bound (about 3.6 GB at 10,000 thresholds); keep `ap_thresholds` at 2048 or below there.
 - GLOSSARY.md and the monitoring page write the product names as CUVIS.AI and CUVIS.NEXT.
 
 ## 0.24.1 - 2026-12-16

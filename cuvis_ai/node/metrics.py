@@ -170,6 +170,13 @@ class AnomalyDetectionMetrics(Node):
     more than one process ``forward`` raises ``RuntimeError``, since a process whose sample
     holds no valid pixel would skip the ``average_precision`` ``compute()`` that every
     process has to call together.
+
+    In deterministic mode and on Apple MPS torchmetrics counts an ``average_precision`` batch
+    of at most 50,000 pixels with a table of 4 * T * T entries per pixel (T thresholds)
+    instead of ``torch.bincount``, so the node hands such a batch over in chunks of at most
+    2**24 entries. One pixel is the smallest chunk: above 2048 thresholds a single pixel's
+    table is larger than that (about 3.6 GB at 10,000 thresholds), so keep ``ap_thresholds``
+    at 2048 or below there. A sparse ``valid`` mask makes such small batches common.
     """
 
     _category = NodeCategory.METRIC

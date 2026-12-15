@@ -640,6 +640,21 @@ def test_a_batch_of_void_pixels_only_adds_nothing() -> None:
     assert torch.equal(node.confusion_matrix(), counts)
 
 
+def test_a_pass_that_opens_with_a_batch_of_void_pixels_keeps_nothing_of_the_pass_before() -> None:
+    """The batch_idx 0 reset runs before the all-void batch is skipped, so a pass whose first
+    batch counts nothing reads as empty, not as the pass before."""
+    node = _void_node()
+    node.forward(*_batch("A", "B"), context=_ctx())
+    logits, targets = _batch("C", "D")
+
+    out = node.forward(logits, torch.full_like(targets, VOID), context=_ctx())
+
+    assert out == {"metrics": []}
+    assert all(math.isnan(value) for value in node.compute().values())
+    assert node.confusion_matrix().sum() == 0
+    assert node.pooled_metrics() == {}
+
+
 def test_the_void_label_passes_the_id_check_and_a_stray_negative_id_does_not() -> None:
     """With num_classes set 255 lies outside the classes; without it a -1 no longer counts as
     background."""
