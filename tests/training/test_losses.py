@@ -725,6 +725,33 @@ class TestCrossEntropyLoss:
         assert logits.grad is not None
         assert logits.grad.abs().sum() == 0
 
+    def test_a_non_finite_weight_of_the_void_class_stays_out_of_the_mean(self):
+        """Void pixels carry no class weight: an inf weight on the void label's class does not
+        reach the divisor, as in F.cross_entropy."""
+        logits = torch.zeros(1, 1, 3, 3)
+        targets = torch.tensor([[[0, 1, 1]]], dtype=torch.int32)
+        cw = [float("inf"), 2.0, 1.0]
+        node = CrossEntropyLoss(class_weights=cw, ignore_index=0)
+        expected = F.cross_entropy(
+            logits.permute(0, 3, 1, 2), targets.long(), weight=torch.tensor(cw), ignore_index=0
+        )
+        assert torch.allclose(node.forward(logits=logits, targets=targets)["loss"], expected)
+
+    @pytest.mark.parametrize("class_weights", [[-1.0, -1.0], [-3.0, 1.0]])
+    def test_negative_class_weights_divide_as_functional(self, class_weights):
+        """A negative weighted pixel count still divides, so the loss keeps F.cross_entropy's
+        sign and its gradients point the same way."""
+        torch.manual_seed(7)
+        logits = torch.randn(1, 4, 4, 2)
+        targets = torch.zeros(1, 4, 4, dtype=torch.int32)
+        targets[0, 0, 0] = 1
+        node = CrossEntropyLoss(class_weights=class_weights)
+        expected = F.cross_entropy(
+            logits.permute(0, 3, 1, 2), targets.long(), weight=torch.tensor(class_weights)
+        )
+        out = node.forward(logits=logits, targets=targets)["loss"]
+        assert torch.allclose(out, expected, atol=1e-6)
+
 
 SEG_LOSSES = [DiceLoss, CrossEntropyLoss, OHEMCrossEntropyLoss]
 

@@ -5284,7 +5284,7 @@ capabilities:
     patch_size: {type: int, default: 7, min: 1.0, description: Side of the square window; must be a positive odd integer. Default ``7``.}
     samples_per_frame: {type: int, default: 256, description: Center pixels drawn per frame in ``mode="train"``. Default ``256``.}
     class_balanced: {type: bool, default: true, description: 'In ``mode="train"``, draw an equal share per present class. Default ``True``.'}
-    ignore_index: {type: int, default: -100, description: Target value marking pixels to skip (never sampled). Default ``-100``.}
+    ignore_index: {type: int, default: -100, description: Target value marking pixels to skip (never sampled). Default ``-100``. A boolean or a fraction is refused when the node is built.}
     mode:
       type: enum
       default: train
