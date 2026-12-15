@@ -98,6 +98,11 @@ _Avoid_: param spec, parameter schema
 When a node runs: in training, validation, testing, inference, or in all of them.
 _Avoid_: phase, mode, stage (alone)
 
+**Module mode**:
+Whether a PyTorch module runs in training or in evaluation mode; it decides what BatchNorm and dropout do on a
+forward.
+_Avoid_: training flag, eval state
+
 **Built-in node**:
 A node that ships with cuvis-ai or cuvis-ai-core, not with a separately installed plugin.
 _Avoid_: core node
@@ -162,6 +167,16 @@ A node whose output gradient training minimizes.
 **Metric node**:
 A node that reports a quantity about a pipeline's output, often against the labels; nothing is trained on
 it.
+
+**Evaluation pass**:
+One run of a pipeline over a split in evaluation mode and without gradients; its metric nodes start cleared and
+report that split's metrics.
+_Avoid_: validation run, eval loop
+
+**Post-fit steps**:
+What a training runs after the fit: the restore of the best checkpoint (after gradient training), the threshold
+calibration and the evaluation passes of the validation and test splits.
+_Avoid_: post-processing, calibration phase
 
 **Monitored metric**:
 The logged quantity a callback such as early stopping, the model checkpoint or a plateau scheduler watches;
@@ -297,6 +312,11 @@ The gRPC server a launcher starts.
 **Server session**:
 A client's workspace on the server.
 _Avoid_: session (in this sense)
+
+**Train stream**:
+One `Train` call on a server session, from its first progress response to its last, the post-fit steps included.
+A server session runs one Train stream at a time.
+_Avoid_: training run (for the stream), train call
 
 **Runtime**:
 The per-session process the server starts to run a pipeline.
