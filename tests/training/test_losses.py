@@ -740,7 +740,7 @@ class TestCrossEntropyLoss:
     @pytest.mark.parametrize("class_weights", [[-1.0, -1.0], [-3.0, 1.0]])
     def test_negative_class_weights_divide_as_functional(self, class_weights):
         """A negative weighted pixel count still divides, so the loss keeps F.cross_entropy's
-        sign and its gradients point the same way."""
+        sign."""
         torch.manual_seed(7)
         logits = torch.randn(1, 4, 4, 2)
         targets = torch.zeros(1, 4, 4, dtype=torch.int32)
@@ -751,6 +751,58 @@ class TestCrossEntropyLoss:
         )
         out = node.forward(logits=logits, targets=targets)["loss"]
         assert torch.allclose(out, expected, atol=1e-6)
+
+    def test_a_class_weight_of_0_drops_its_pixels_as_functional(self):
+        """A class weighted 0 next to classes with weight: its pixels leave the sum and the
+        divisor, as in F.cross_entropy."""
+        logits, targets = _seg_batch(num_classes=3)
+        cw = [0.0, 1.0, 2.0]
+        node = CrossEntropyLoss(class_weights=cw)
+        expected = F.cross_entropy(
+            logits.permute(0, 3, 1, 2), targets.long(), weight=torch.tensor(cw)
+        )
+        assert torch.allclose(node.forward(logits=logits, targets=targets)["loss"], expected)
+
+    def test_every_present_class_weighted_0_gives_a_zero_that_keeps_the_graph(self):
+        """Only classes weighted 0 in the mask: nothing is left to weigh, so the loss is 0 with
+        a zero gradient, not the 0 / 0 of F.cross_entropy's mean."""
+        torch.manual_seed(8)
+        logits = torch.randn(1, 4, 4, 3, requires_grad=True)
+        targets = torch.randint(0, 2, (1, 4, 4), dtype=torch.int32)
+        node = CrossEntropyLoss(class_weights=[0.0, 0.0, 1.0])
+        loss = node.forward(logits=logits, targets=targets)["loss"]
+        assert loss.item() == 0.0
+        loss.backward()
+        assert logits.grad is not None
+        assert logits.grad.abs().sum() == 0
+
+    @pytest.mark.parametrize("bad", [float("inf"), float("nan")], ids=["inf", "nan"])
+    def test_a_non_finite_weight_of_a_present_class_is_not_finite_as_functional(self, bad):
+        """An inf or NaN weight on a class the mask holds gives a loss that is not finite, as
+        F.cross_entropy's does; the node does not hide it."""
+        logits, targets = _seg_batch(num_classes=3)
+        assert (targets == 1).any()
+        cw = [1.0, bad, 1.0]
+        out = CrossEntropyLoss(class_weights=cw).forward(logits=logits, targets=targets)["loss"]
+        expected = F.cross_entropy(
+            logits.permute(0, 3, 1, 2), targets.long(), weight=torch.tensor(cw)
+        )
+        assert not torch.isfinite(out)
+        torch.testing.assert_close(out, expected, equal_nan=True)
+
+    def test_signed_weights_that_cancel_give_a_zero_that_keeps_the_graph(self):
+        """Class weights whose weighted pixel count adds up to exactly 0: the loss is 0 with a
+        finite zero gradient, where F.cross_entropy divides by 0."""
+        torch.manual_seed(9)
+        logits = torch.randn(1, 2, 2, 3, requires_grad=True)
+        targets = torch.tensor([[[0, 1], [0, 1]]], dtype=torch.int32)
+        node = CrossEntropyLoss(class_weights=[1.0, -1.0, 1.0])
+        loss = node.forward(logits=logits, targets=targets)["loss"]
+        assert loss.item() == 0.0
+        loss.backward()
+        assert logits.grad is not None
+        assert torch.isfinite(logits.grad).all()
+        assert logits.grad.abs().sum() == 0
 
 
 SEG_LOSSES = [DiceLoss, CrossEntropyLoss, OHEMCrossEntropyLoss]
