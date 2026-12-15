@@ -2357,7 +2357,7 @@ capabilities:
   hparams:
     weight: {type: float, default: 1.0, description: 'Scalar multiplier applied to the loss (default: 1.0)'}
     class_weights: {type: float, list: true, nullable: true, description: 'Per-class rescaling passed to ``F.cross_entropy``; helps with strong class imbalance such as small foreground objects (default: None)'}
-    ignore_index: {type: int, default: -100, description: "Target value excluded from the loss (default: -100, PyTorch's default)"}
+    ignore_index: {type: int, default: -100, description: "Target value of void pixels, which stay out of the loss (default: -100, PyTorch's default). On two-class logits the fold comes first, so ``ignore_index=1`` makes every object id void."}
 - class_name: cuvis_ai.node.losses.DeepSVDDSoftBoundaryLoss
   category: loss
   tags: [anomaly, differentiable, onnx, torch, training]
@@ -2407,7 +2407,7 @@ capabilities:
   doc_summary: Soft Dice loss over dense segmentation logits.
   hparams:
     weight: {type: float, default: 1.0, description: 'Scalar multiplier applied to the loss, for combining several losses (default: 1.0)'}
-    ignore_index: {type: int, nullable: true, description: 'Target value excluded from both prediction and target, or ``None`` to use every pixel (default: None)'}
+    ignore_index: {type: int, default: -100, nullable: true, description: "Target value of void pixels, excluded from both prediction and target, or ``None`` for a mask without void pixels (default: -100, PyTorch's default). On one or two logits the fold comes first, so ``ignore_index=1`` makes every object id void."}
     include_background: {type: bool, default: true, description: 'Whether class 0 contributes to the per-class Dice mean; multiclass only (default: True). Disabling it is the standard choice for heavily imbalanced segmentation, where the background Dice term is saturated and dilutes the foreground signal.'}
     eps: {type: float, default: 1.0e-06, min: 0.0, description: 'Smoothing constant for the Dice ratio (default: 1e-6)'}
 - class_name: cuvis_ai.node.losses.DistinctnessLoss

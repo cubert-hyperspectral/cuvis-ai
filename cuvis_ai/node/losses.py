@@ -912,20 +912,20 @@ def _to_bchw_targets(logits: Tensor, targets: Tensor) -> tuple[Tensor, Tensor]:
 def _soft_dice_loss(
     logits_bchw: Tensor,
     targets_bhw: Tensor,
+    valid: Tensor,
     *,
-    ignore_index: int | None = None,
     include_background: bool = True,
     eps: float = 1e-6,
 ) -> Tensor:
     """Soft Dice loss for binary (``K == 1``) or multiclass (``K > 1``) logits.
 
-    ``logits_bchw`` is ``[B, K, H, W]`` and ``targets_bhw`` is an integer
-    ``[B, H, W]`` label map. ``K == 1`` uses a sigmoid/binary formulation;
-    ``K > 1`` uses softmax over one-hot targets. Dice is accumulated per class
-    over the whole batch (batch Dice), not averaged per sample. Pixels equal to
-    ``ignore_index`` are excluded from both the prediction and the target; any
-    other multiclass target outside ``[0, K)`` raises. When
-    ``include_background`` is False, class 0 is dropped from the per-class mean
+    ``logits_bchw`` is ``[B, K, H, W]``, ``targets_bhw`` an integer ``[B, H, W]`` label
+    map whose ids other than the void pixels are classes of the logits (0 and 1 on one
+    logit), and ``valid`` the bool ``[B, H, W]`` mask of the pixels that count: the others
+    are excluded from both the prediction and the target. ``K == 1`` uses a
+    sigmoid/binary formulation; ``K > 1`` uses softmax over one-hot targets. Dice is
+    accumulated per class over the whole batch (batch Dice), not averaged per sample.
+    When ``include_background`` is False, class 0 is dropped from the per-class mean
     (multiclass only). Returns ``1 - mean(dice)``.
     """
     num_classes = logits_bchw.shape[1]
@@ -935,17 +935,14 @@ def _soft_dice_loss(
         cls = slice(0, 1)
     else:
         probs = torch.softmax(logits_bchw, dim=1)
-        safe = targets_bhw
-        if ignore_index is not None:
-            safe = targets_bhw.masked_fill(targets_bhw == ignore_index, 0)
-        onehot = F.one_hot(safe, num_classes)
+        # A void pixel may hold any id: it enters the one-hot as class 0, then drops out.
+        onehot = F.one_hot(targets_bhw.masked_fill(~valid, 0), num_classes)
         onehot = onehot.permute(0, 3, 1, 2).to(probs.dtype)
         cls = slice(0 if include_background else 1, num_classes)
 
-    if ignore_index is not None:
-        valid = (targets_bhw != ignore_index).unsqueeze(1).to(probs.dtype)
-        probs = probs * valid
-        onehot = onehot * valid
+    keep = valid.unsqueeze(1).to(probs.dtype)
+    probs = probs * keep
+    onehot = onehot * keep
 
     p = probs[:, cls]
     g = onehot[:, cls]
@@ -983,9 +980,15 @@ def require_ignore_index(value: Any) -> int:
     return require_int("ignore_index", value, _INT64_MIN)
 
 
-def _fold_targets(targets: Tensor, ignore_index: int) -> Tensor:
-    """Fold every target id above 1 into 1; keep ``ignore_index``."""
-    return torch.where(targets == ignore_index, targets, targets.clamp(max=1))
+def _fold_targets(targets: Tensor, ignore_index: int | None) -> Tensor:
+    """Fold every target id above 1 into 1; keep ``ignore_index``.
+
+    ``ignore_index=None`` is a node without a void label: every id above 1 folds.
+    """
+    folded = targets.clamp(max=1)
+    if ignore_index is None:
+        return folded
+    return torch.where(targets == ignore_index, targets, folded)
 
 
 def void_mask(
@@ -994,8 +997,9 @@ def void_mask(
     """The void pixels of an integer target mask, after a check of every other id.
 
     The void label rule the segmentation nodes share. ``num_classes=None`` is a node that
-    folds every id above 1 into 1 (``OHEMCrossEntropyLoss`` on two-class logits, ``SegMetrics``
-    without ``num_classes``, ``SegmentationAnomalyScore``): the fold comes first and the void
+    folds every id above 1 into 1 (``DiceLoss`` on one or two logits, ``CrossEntropyLoss`` and
+    ``OHEMCrossEntropyLoss`` on two-class logits, ``SegMetrics`` without ``num_classes``,
+    ``SegmentationAnomalyScore``): the fold comes first and the void
     test second, so ``ignore_index=1`` makes every object id void, and every id from 0 up
     passes. With K classes the ids are compared as they are and have to lie in 0 to K-1. The
     void label itself may lie anywhere. ``ignore_index=None`` is a node without a void label:
@@ -1049,8 +1053,13 @@ class DiceLoss(LossNode):
     as softmax multiclass over one-hot targets) plus an integer class-index
     mask, and emits a scalar loss ``1 - mean(dice)``. Dice is accumulated per
     class over the whole batch (nnU-Net-style batch Dice) rather than averaged
-    per sample. Multiclass targets outside ``[0, K)`` that are not
-    ``ignore_index`` raise.
+    per sample.
+
+    The ids are read as in ``OHEMCrossEntropyLoss`` (``void_mask``): on one or two
+    logits every target id above 1 folds into 1, so a COCO category-id mask trains as
+    background against any object; on more classes the ids are class indices, and an
+    id that is no class and not ``ignore_index`` raises ``ValueError``, as does a
+    negative id on one or two logits.
 
     Parameters
     ----------
@@ -1058,8 +1067,10 @@ class DiceLoss(LossNode):
         Scalar multiplier applied to the loss, for combining several losses
         (default: 1.0)
     ignore_index : int or None, optional
-        Target value excluded from both prediction and target, or ``None`` to
-        use every pixel (default: None)
+        Target value of void pixels, excluded from both prediction and target, or
+        ``None`` for a mask without void pixels (default: -100, PyTorch's default). On
+        one or two logits the fold comes first, so ``ignore_index=1`` makes every
+        object id void.
     include_background : bool, optional
         Whether class 0 contributes to the per-class Dice mean; multiclass
         only (default: True). Disabling it is the standard choice for heavily
@@ -1094,19 +1105,19 @@ class DiceLoss(LossNode):
     def __init__(
         self,
         weight: float = 1.0,
-        ignore_index: int | None = None,
+        ignore_index: int | None = VOID_LABEL_DEFAULT,
         include_background: bool = True,
         eps: float = 1e-6,
         **kwargs,
     ) -> None:
         eps = require_eps(eps)
         self.weight = float(weight)
-        self.ignore_index = ignore_index
+        self.ignore_index = None if ignore_index is None else require_ignore_index(ignore_index)
         self.include_background = bool(include_background)
         self.eps = float(eps)
         super().__init__(
             weight=self.weight,
-            ignore_index=ignore_index,
+            ignore_index=self.ignore_index,
             include_background=self.include_background,
             eps=self.eps,
             **kwargs,
@@ -1127,12 +1138,28 @@ class DiceLoss(LossNode):
         -------
         dict[str, Tensor]
             Dictionary with "loss" key containing the scalar Dice loss
+
+        Raises
+        ------
+        ValueError
+            When a target id other than ``ignore_index`` is no class of the logits: a
+            negative id, or on K > 2 classes an id of K or more.
         """
         logits_bchw, targets_bhw = _to_bchw_targets(logits, targets)
+        num_classes = logits_bchw.shape[1]
+        folds = num_classes <= 2
+        void = void_mask(
+            self.name,
+            targets_bhw,
+            self.ignore_index,
+            num_classes=None if folds else num_classes,
+        )
+        if folds:
+            targets_bhw = _fold_targets(targets_bhw, self.ignore_index)
         loss = _soft_dice_loss(
             logits_bchw,
             targets_bhw,
-            ignore_index=self.ignore_index,
+            ~void,
             include_background=self.include_background,
             eps=self.eps,
         )
@@ -1146,6 +1173,10 @@ class CrossEntropyLoss(LossNode):
     emits a scalar loss. The class count is the logits' last axis; no
     ``num_classes`` hyperparameter is needed.
 
+    The ids are read as in ``OHEMCrossEntropyLoss`` (``void_mask``): on two-class
+    logits every target id above 1 folds into 1, so a COCO category-id mask trains as
+    background against any object; on more classes the ids are class indices.
+
     Parameters
     ----------
     weight : float, optional
@@ -1154,7 +1185,9 @@ class CrossEntropyLoss(LossNode):
         Per-class rescaling passed to ``F.cross_entropy``; helps with strong
         class imbalance such as small foreground objects (default: None)
     ignore_index : int, optional
-        Target value excluded from the loss (default: -100, PyTorch's default)
+        Target value of void pixels, which stay out of the loss (default: -100,
+        PyTorch's default). On two-class logits the fold comes first, so
+        ``ignore_index=1`` makes every object id void.
 
     Raises
     ------
@@ -1162,6 +1195,8 @@ class CrossEntropyLoss(LossNode):
         If the logits carry a single class channel (``K == 1``). Softmax over
         one logit is constant 1, so the loss would be identically zero; use
         ``DiceLoss`` or ``AnomalyBCEWithLogits`` for single-logit binary heads.
+        Also when a target id other than ``ignore_index`` is no class of the
+        logits: a negative id, or on K > 2 classes an id of K or more.
 
     Examples
     --------
@@ -1192,7 +1227,7 @@ class CrossEntropyLoss(LossNode):
     ) -> None:
         self.weight = float(weight)
         self.class_weights = class_weights
-        self.ignore_index = int(ignore_index)
+        self.ignore_index = require_ignore_index(ignore_index)
         super().__init__(
             weight=self.weight,
             class_weights=class_weights,
@@ -1225,6 +1260,17 @@ class CrossEntropyLoss(LossNode):
                 "AnomalyBCEWithLogits for single-logit binary heads."
             )
         logits_bchw, targets_bhw = _to_bchw_targets(logits, targets)
+        folds = logits_bchw.shape[1] == 2
+        # The void pixels stay out through F.cross_entropy's own ignore_index; the call checks
+        # every other id.
+        void_mask(
+            self.name,
+            targets_bhw,
+            self.ignore_index,
+            num_classes=None if folds else logits_bchw.shape[1],
+        )
+        if folds:
+            targets_bhw = _fold_targets(targets_bhw, self.ignore_index)
         buf = getattr(self, "_class_weights", None)
         weights = buf.to(logits_bchw.dtype) if buf is not None else None
         loss = F.cross_entropy(
