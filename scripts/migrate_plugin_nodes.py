@@ -30,8 +30,8 @@ in the report. The ``plugins:`` list gains ``cuvis_ai_builtin`` when needed, and
 ``rfdetr_train`` when the pipeline uses an rfdetr training node (``RFDETRTrainable``,
 ``RFDETRCriterionLoss``, ``RFDETRMapMetric``), which left the ``rfdetr`` manifest for the one
 that installs the plugin's train extra. With ``--plugins-dir`` it is added only when that folder
-has ``rfdetr_train.yaml`` and its ``rfdetr.yaml`` no longer lists the training nodes; otherwise
-the report says why it was not. A plugin is dropped only with ``--plugins-dir``, when none of
+has ``rfdetr_train.yaml`` and none of the pipeline's plugins lists a training node there (an older
+``rfdetr.yaml``, a local manifest); otherwise the report says why it was not. A plugin is dropped only with ``--plugins-dir``, when none of
 the classes its manifest lists remains.
 
 A trainrun is not migrated: it references its pipeline by path (core writes it beside the
@@ -357,11 +357,12 @@ def migrate_doc(
         plugins.insert(0, BUILTIN_PLUGIN)
     training = {node["class_name"] for node in doc.get("nodes", [])} & RFDETR_TRAIN_CLASSES
     if training and RFDETR_TRAIN_PLUGIN not in plugins:
-        # A plugins folder that still lists the training nodes in rfdetr.yaml (or has no
-        # rfdetr_train.yaml) cannot resolve rfdetr_train: leave the pipeline as it loads there.
+        # Leave the pipeline as it loads where the folder has no rfdetr_train.yaml, or where a
+        # listed plugin provides the training nodes already (an older rfdetr.yaml, a local
+        # manifest): a second source of the package would make the composer refuse it.
         if plugins_dir is None or (
             (plugins_dir / f"{RFDETR_TRAIN_PLUGIN}.yaml").is_file()
-            and not training & _manifest_classes(plugins_dir / "rfdetr.yaml")
+            and not any(training & _manifest_classes(plugins_dir / f"{p}.yaml") for p in plugins)
         ):
             at = plugins.index("rfdetr") + 1 if "rfdetr" in plugins else len(plugins)
             plugins.insert(at, RFDETR_TRAIN_PLUGIN)
@@ -372,7 +373,7 @@ def migrate_doc(
         else:
             report.notes.append(
                 f"plugin {RFDETR_TRAIN_PLUGIN} not added: {plugins_dir} has no "
-                f"{RFDETR_TRAIN_PLUGIN}.yaml or its rfdetr.yaml still lists the training nodes"
+                f"{RFDETR_TRAIN_PLUGIN}.yaml or a listed plugin already has the training nodes"
             )
     doc["plugins"] = plugins
     return doc, state
@@ -465,7 +466,8 @@ def migrate_file(yaml_path: Path, out_dir: Path, plugins_dir: Path | None = None
     "--plugins-dir",
     type=click.Path(exists=True, file_okay=False, path_type=Path),
     default=None,
-    help="Plugin manifests; with it, plugins none of whose classes remain are dropped.",
+    help="Plugin manifests the pipeline loads from; with it, plugins none of whose classes "
+    "remain are dropped, and rfdetr_train is added only where that folder can resolve it.",
 )
 def main(pipelines: tuple[Path, ...], out_dir: Path, plugins_dir: Path | None) -> None:
     """Command-line entry point (``migrate-plugin-nodes``)."""
