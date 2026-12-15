@@ -1,4 +1,4 @@
-"""Validate the rfdetr plugin manifest."""
+"""Validate the rfdetr plugin manifest and its training variant rfdetr_train."""
 
 from __future__ import annotations
 
@@ -12,43 +12,70 @@ pytestmark = pytest.mark.unit
 
 # The pinned tag is intentionally not frozen here: pins are refreshed (manually or by
 # the plugin-pin-bump workflow) whenever a plugin releases, so this asserts the tag is
-# present and well-formed rather than a specific value. The node set below is the real
-# guard against a plugin's exposed surface drifting out of sync with this manifest.
+# present and well-formed rather than a specific value. The node sets below are the real
+# guard against a plugin's exposed surface drifting out of sync with these manifests.
 SEMVER_TAG = re.compile(r"v\d+\.\d+\.\d+")
 
 RFDETR_MANIFEST_PATH = Path("cuvis_ai/configs/plugins/rfdetr.yaml")
-PLUGIN_NAME = "rfdetr"
+RFDETR_TRAIN_MANIFEST_PATH = Path("cuvis_ai/configs/plugins/rfdetr_train.yaml")
 EXPECTED_REPO = "https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr.git"
+EXPECTED_PACKAGE = "cuvis-ai-rfdetr"
 # The plugin's surface in the order of its own plugins.yaml. Since 0.6.0 the plugin no
 # longer ships ScoreFusion, ScoreIntersection and FixedPCAProjection (cuvis-ai built-ins);
-# migrate-plugin-nodes rewrites a pipeline that still names them.
-EXPECTED_PROVIDES = [
-    "cuvis_ai_rfdetr.node.rfdetr_detector.RFDETRDetector",
-    "cuvis_ai_rfdetr.node.rfdetr_segmenter.RFDETRSegmenter",
-    "cuvis_ai_rfdetr.node.rfdetr_trainable.RFDETRTrainable",
-    "cuvis_ai_rfdetr.node.rfdetr_loss.RFDETRCriterionLoss",
-    "cuvis_ai_rfdetr.node.rfdetr_map_metric.RFDETRMapMetric",
-    "cuvis_ai_rfdetr.node.percentile_composite.PercentileComposite",
-    "cuvis_ai_rfdetr.node.scalar_minmax_bandslice.ScalarMinMaxBandSlice",
-    "cuvis_ai_rfdetr.node.carl_segmenter.CarlSegmenter",
-    "cuvis_ai_rfdetr.node.sam_shell_gate.SamShellGate",
-]
+# migrate-plugin-nodes rewrites a pipeline that still names them. The three training nodes
+# build the model with rfdetr's training stack, so they live in rfdetr_train, the manifest
+# that requests the plugin's train extra.
+EXPECTED_PROVIDES = {
+    RFDETR_MANIFEST_PATH: [
+        "cuvis_ai_rfdetr.node.rfdetr_detector.RFDETRDetector",
+        "cuvis_ai_rfdetr.node.rfdetr_segmenter.RFDETRSegmenter",
+        "cuvis_ai_rfdetr.node.percentile_composite.PercentileComposite",
+        "cuvis_ai_rfdetr.node.scalar_minmax_bandslice.ScalarMinMaxBandSlice",
+        "cuvis_ai_rfdetr.node.carl_segmenter.CarlSegmenter",
+        "cuvis_ai_rfdetr.node.sam_shell_gate.SamShellGate",
+        "cuvis_ai_rfdetr.node.rfdetr_score_map.RFDETRScoreMap",
+    ],
+    RFDETR_TRAIN_MANIFEST_PATH: [
+        "cuvis_ai_rfdetr.node.rfdetr_trainable.RFDETRTrainable",
+        "cuvis_ai_rfdetr.node.rfdetr_loss.RFDETRCriterionLoss",
+        "cuvis_ai_rfdetr.node.rfdetr_map_metric.RFDETRMapMetric",
+    ],
+}
+EXPECTED = {
+    RFDETR_MANIFEST_PATH: ("rfdetr", []),
+    RFDETR_TRAIN_MANIFEST_PATH: ("rfdetr_train", ["train", "augment"]),
+}
+MANIFESTS = sorted(EXPECTED, key=str)
 
 
-def test_rfdetr_manifest_exists() -> None:
-    assert RFDETR_MANIFEST_PATH.exists(), f"Missing rfdetr manifest: {RFDETR_MANIFEST_PATH}"
+@pytest.mark.parametrize("path", MANIFESTS, ids=lambda p: p.stem)
+def test_rfdetr_manifest_exists(path: Path) -> None:
+    assert path.exists(), f"Missing manifest: {path}"
 
 
-def test_rfdetr_manifest_contains_only_rfdetr_plugin() -> None:
-    manifest = load_plugin_manifest(RFDETR_MANIFEST_PATH)
-    assert manifest.name == PLUGIN_NAME
+@pytest.mark.parametrize("path", MANIFESTS, ids=lambda p: p.stem)
+def test_rfdetr_manifest_names_its_plugin_and_extras(path: Path) -> None:
+    manifest = load_plugin_manifest(path)
+    name, extras = EXPECTED[path]
+    assert manifest.name == name
+    assert manifest.package_name == EXPECTED_PACKAGE
+    assert list(manifest.extras) == extras
 
 
-def test_rfdetr_manifest_matches_expected_release() -> None:
-    manifest = load_plugin_manifest(RFDETR_MANIFEST_PATH)
+@pytest.mark.parametrize("path", MANIFESTS, ids=lambda p: p.stem)
+def test_rfdetr_manifest_matches_expected_release(path: Path) -> None:
+    manifest = load_plugin_manifest(path)
 
     assert getattr(manifest, "repo", None) == EXPECTED_REPO
     tag = getattr(manifest, "tag", None)
     assert tag is not None and SEMVER_TAG.fullmatch(tag), f"unexpected tag: {tag!r}"
-    assert [node.class_name for node in manifest.capabilities] == EXPECTED_PROVIDES
+    assert [node.class_name for node in manifest.capabilities] == EXPECTED_PROVIDES[path]
     assert all(node.doc_summary for node in manifest.capabilities), "capabilities not generated"
+
+
+def test_rfdetr_manifests_pin_one_release() -> None:
+    """Both manifests install one package, so the composer needs one source for it."""
+    plain = load_plugin_manifest(RFDETR_MANIFEST_PATH)
+    train = load_plugin_manifest(RFDETR_TRAIN_MANIFEST_PATH)
+    for field in ("repo", "tag", "path"):  # path: a local override must go into both
+        assert getattr(train, field, None) == getattr(plain, field, None), field

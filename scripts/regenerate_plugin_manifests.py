@@ -73,11 +73,13 @@ class Pin:
     package: str
     repo: str
     tag: str
+    extras: tuple[str, ...] = ()
 
     @property
     def requirement(self) -> str:
-        """The pip requirement that installs the plugin at its tag."""
-        return f"{self.package} @ git+{self.repo}@{self.tag}"
+        """The pip requirement that installs the plugin at its tag, with the manifest's extras."""
+        extras = f"[{','.join(self.extras)}]" if self.extras else ""
+        return f"{self.package}{extras} @ git+{self.repo}@{self.tag}"
 
 
 def read_pin(manifest_path: Path) -> Pin | None:
@@ -87,7 +89,9 @@ def read_pin(manifest_path: Path) -> Pin | None:
     this repository's own manifests. A git manifest may leave ``package_name`` out: the
     package is then called like the plugin. A release that is named by half, a ``repo``
     without a ``tag`` or the reverse, is a mistake in the manifest and raises ``ValueError``:
-    left out, it would drop from the check without a word.
+    left out, it would drop from the check without a word. The manifest's ``extras`` go into
+    the requirement; anything but a list of names raises ``ValueError`` (a bare ``train``
+    would otherwise become the extras ``t``, ``r``, ``a``, ``i``, ``n``).
     """
     document = yaml.safe_load(manifest_path.read_text(encoding="utf-8")) or {}
     if document.get("path"):
@@ -104,7 +108,13 @@ def read_pin(manifest_path: Path) -> Pin | None:
     capabilities = document.get("capabilities") or []
     if not any(entry.get("kind", "node") == "node" for entry in capabilities):
         return None
-    return Pin(name=manifest_path.stem, package=package, repo=repo, tag=tag)
+    extras = document.get("extras") or []
+    if not isinstance(extras, list) or not all(isinstance(e, str) for e in extras):
+        raise ValueError(
+            f"{manifest_path.name}: extras must be a list of names, such as [train]; got {extras!r}"
+        )
+    extras = tuple(extras)
+    return Pin(name=manifest_path.stem, package=package, repo=repo, tag=tag, extras=extras)
 
 
 def external_node_manifests(plugins_dir: Path | None = None) -> list[Pin]:

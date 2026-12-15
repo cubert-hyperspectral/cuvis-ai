@@ -256,6 +256,106 @@ def test_plugins_without_remaining_classes_are_dropped(tmp_path):
     assert any("steervit dropped" in n for n in report.notes)
 
 
+_TRAINABLE = "cuvis_ai_rfdetr.node.rfdetr_trainable.RFDETRTrainable"
+_LOSS = "cuvis_ai_rfdetr.node.rfdetr_loss.RFDETRCriterionLoss"
+_COMPOSITE = "cuvis_ai_rfdetr.node.percentile_composite.PercentileComposite"
+
+
+@pytest.mark.parametrize(
+    ("classes", "plugins", "expected"),
+    [
+        # training only: rfdetr provides none of the nodes any more and is pruned
+        ([_TRAINABLE, _LOSS], ["rfdetr"], ["rfdetr_train"]),
+        # training plus another rfdetr node: both manifests stay, the variant after rfdetr
+        ([_COMPOSITE, _TRAINABLE], ["rfdetr"], ["rfdetr", "rfdetr_train"]),
+        # already listed: nothing to add
+        ([_TRAINABLE], ["rfdetr_train"], ["rfdetr_train"]),
+    ],
+    ids=["training-only", "training-and-inference", "already-listed"],
+)
+def test_rfdetr_training_nodes_get_the_rfdetr_train_plugin(tmp_path, classes, plugins, expected):
+    nodes = [{"name": f"n{i}", "class_name": c, "hparams": {}} for i, c in enumerate(classes)]
+    src = tmp_path / "p.yaml"
+    src.write_text(yaml.safe_dump({"plugins": plugins, "nodes": nodes, "connections": []}))
+    report = migrate_file(src, tmp_path / "out", Path("cuvis_ai/configs/plugins"))
+    doc = yaml.safe_load((tmp_path / "out" / "p.yaml").read_text())
+    assert doc["plugins"] == expected
+    added = any("rfdetr_train added" in n for n in report.notes)
+    assert added == ("rfdetr_train" not in plugins)
+
+
+def _app_style_plugins(tmp_path: Path, with_train_manifest: bool) -> Path:
+    """A plugins folder whose rfdetr.yaml still lists the training nodes (and asks for train)."""
+    plugins = tmp_path / "app_plugins"
+    plugins.mkdir()
+    caps = [{"class_name": c} for c in (_COMPOSITE, _TRAINABLE, _LOSS)]
+    (plugins / "rfdetr.yaml").write_text(
+        yaml.safe_dump({"name": "rfdetr", "extras": ["train"], "capabilities": caps})
+    )
+    if with_train_manifest:
+        (plugins / "rfdetr_train.yaml").write_text(
+            yaml.safe_dump({"name": "rfdetr_train", "capabilities": caps[1:]})
+        )
+    return plugins
+
+
+@pytest.mark.parametrize("with_train_manifest", [False, True], ids=["no-variant", "both-list"])
+def test_rfdetr_train_is_not_added_where_rfdetr_still_lists_the_training_nodes(
+    tmp_path, with_train_manifest
+):
+    plugins = _app_style_plugins(tmp_path, with_train_manifest)
+    nodes = [{"name": "rf", "class_name": _TRAINABLE, "hparams": {}}]
+    src = tmp_path / "p.yaml"
+    src.write_text(yaml.safe_dump({"plugins": ["rfdetr"], "nodes": nodes, "connections": []}))
+    report = migrate_file(src, tmp_path / "out", plugins)
+    doc = yaml.safe_load((tmp_path / "out" / "p.yaml").read_text())
+    assert doc["plugins"] == ["rfdetr"]
+    assert any("rfdetr_train not added" in n for n in report.notes)
+
+
+def test_rfdetr_train_is_not_added_next_to_another_provider(tmp_path):
+    """A local manifest that provides the training nodes: two sources of one package would
+    make the composer refuse the migrated pipeline."""
+    plugins = tmp_path / "plugins"
+    plugins.mkdir()
+    for name in ("rfdetr_train", "local_training"):
+        (plugins / f"{name}.yaml").write_text(
+            yaml.safe_dump({"name": name, "capabilities": [{"class_name": _TRAINABLE}]})
+        )
+    nodes = [{"name": "rf", "class_name": _TRAINABLE, "hparams": {}}]
+    src = tmp_path / "p.yaml"
+    src.write_text(
+        yaml.safe_dump({"plugins": ["local_training"], "nodes": nodes, "connections": []})
+    )
+    report = migrate_file(src, tmp_path / "out", plugins)
+    doc = yaml.safe_load((tmp_path / "out" / "p.yaml").read_text())
+    assert doc["plugins"] == ["local_training"]
+    assert any("rfdetr_train not added" in n for n in report.notes)
+
+
+def test_rfdetr_train_is_added_without_a_plugins_dir():
+    doc = {"plugins": ["rfdetr"], "nodes": [{"name": "rf", "class_name": _TRAINABLE}]}
+    report = Report(yaml_path=Path("p.yaml"))
+    migrated, _ = migrate_doc(doc, None, report)
+    assert migrated["plugins"] == ["rfdetr", "rfdetr_train"]
+
+
+def test_a_trainrun_is_reported_not_migrated(tmp_path):
+    """Core writes a trainrun with its pipeline as a path to a sibling file, never inlined."""
+    from cuvis_ai_schemas.training.data import DataConfig
+    from cuvis_ai_schemas.training.run import TrainRunConfig
+
+    run = TrainRunConfig(name="run", pipeline="run_pipeline.yaml", data=DataConfig())
+    src = tmp_path / "run.yaml"
+    src.write_text(yaml.safe_dump(run.to_dict(), sort_keys=False))
+    with pytest.raises(MigrationError, match="run_pipeline.yaml"):
+        migrate_file(src, tmp_path / "out")
+    result = CliRunner().invoke(main, [str(src), "--out-dir", str(tmp_path / "out")])
+    assert result.exit_code == 1
+    assert "NOT migrated" in result.output and "trainrun" in result.output
+    assert not (tmp_path / "out" / "run.yaml").exists()
+
+
 # ----- state ----------------------------------------------------------------------------------
 
 

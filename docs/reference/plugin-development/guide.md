@@ -159,6 +159,14 @@ capabilities:
 - A pipeline that needs the backend lists **both** manifests, `plugins: [rfdetr, rfdetr_seg_trt]`. Warm-child reuse in the gRPC server compares manifest names: a child composed for both serves a plain `[rfdetr]` pipeline, a child composed for the variant alone does not.
 - An extra the package does not declare fails the compose right after `uv lock` (uv itself only warns) with the extras the lock resolved; a git variant without `package_name` fails uv's metadata check (`Package metadata name ... does not match given name`).
 
+Where a node goes depends on whether it can be built without the extra. `RFDETRSegmenter` runs on
+torch without TensorRT, so it stays in the plain manifest and the variant lists it again. The
+RF-DETR training nodes cannot be built without the `train` extra, so they live only in the
+variant, `rfdetr_train.yaml`: a pipeline that lists only `rfdetr` then fails at load and names the
+missing classes, instead of composing an environment without the extra and failing when the node
+is built. One provider per node also keeps `suggest-plugins-fix` unambiguous. A training-only
+pipeline lists `rfdetr_train` alone; one that also uses another RF-DETR node lists both.
+
 To see what a pipeline will install before any compose:
 
 ```bash
