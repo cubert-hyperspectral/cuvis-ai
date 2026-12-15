@@ -969,6 +969,77 @@ _SEG_TARGETS_SPEC = PortSpec(
 )
 _SEG_LOSS_OUT_SPEC = PortSpec(dtype=torch.float32, shape=(), description="Scalar loss value")
 
+#: The ``ignore_index`` default of the segmentation nodes: PyTorch's own, which no real mask holds.
+VOID_LABEL_DEFAULT = -100
+_INT64_MIN = -(2**63)
+
+
+def require_ignore_index(value: Any) -> int:
+    """Return ``value`` as the int ``ignore_index`` of a segmentation node, or raise ``ValueError``.
+
+    A whole number written as text or as a float is converted; a boolean, a fraction and
+    anything that is no number are refused (``int()`` turned ``True`` into the void label 1).
+    """
+    return require_int("ignore_index", value, _INT64_MIN)
+
+
+def _fold_targets(targets: Tensor, ignore_index: int) -> Tensor:
+    """Fold every target id above 1 into 1; keep ``ignore_index``."""
+    return torch.where(targets == ignore_index, targets, targets.clamp(max=1))
+
+
+def void_mask(
+    name: str, targets: Tensor, ignore_index: int | None, *, num_classes: int | None
+) -> Tensor:
+    """The void pixels of an integer target mask, after a check of every other id.
+
+    The void label rule the segmentation nodes share. ``num_classes=None`` is a node that
+    folds every id above 1 into 1 (``OHEMCrossEntropyLoss`` on two-class logits, ``SegMetrics``
+    without ``num_classes``, ``SegmentationAnomalyScore``): the fold comes first and the void
+    test second, so ``ignore_index=1`` makes every object id void, and every id from 0 up
+    passes. With K classes the ids are compared as they are and have to lie in 0 to K-1. The
+    void label itself may lie anywhere. ``ignore_index=None`` is a node without a void label:
+    no pixel is void, and every id goes through the check. Returns a bool tensor of the shape
+    of ``targets``. While torch traces (``torch.export``, ``torch.compile``) the id check is
+    left out: it reads values out of the tensor, which a trace cannot hold.
+
+    Raises
+    ------
+    ValueError
+        For a target id other than ``ignore_index`` that is no class, naming ``name`` and the
+        span of the ids. torch would otherwise stop with its own IndexError, or on CUDA with a
+        device-side assert that ends the process's CUDA context.
+    """
+    # int64: torch wraps a Python int outside an int32 mask's range when it compares, so
+    # 2**32 would equal 0.
+    ids = targets.long()
+    if ignore_index is None:
+        void = torch.zeros_like(ids, dtype=torch.bool)
+    elif num_classes is None:
+        void = _fold_targets(ids, ignore_index) == ignore_index
+    else:
+        void = ids == ignore_index
+    if torch.compiler.is_compiling():
+        return void
+    labeled = ids[~void]
+    if labeled.numel() == 0:
+        return void
+    lowest, highest = (int(v) for v in torch.aminmax(labeled))
+    void_label = f"the void label ignore_index={ignore_index}"
+    if num_classes is None and lowest < 0:
+        allowed = "no id" if ignore_index is None else f"only {void_label}"
+        raise ValueError(
+            f"{name}: target ids span {lowest} to {highest}, but {allowed} may be negative "
+            "(ids above 1 fold into 1)"
+        )
+    if num_classes is not None and (lowest < 0 or highest >= num_classes):
+        outside = "" if ignore_index is None else f", and only {void_label} may lie outside"
+        raise ValueError(
+            f"{name}: target ids span {lowest} to {highest}, outside 0 to {num_classes - 1} "
+            f"({num_classes} classes){outside}"
+        )
+    return void
+
 
 class DiceLoss(LossNode):
     """Soft Dice loss over dense segmentation logits.
@@ -1116,7 +1187,7 @@ class CrossEntropyLoss(LossNode):
         self,
         weight: float = 1.0,
         class_weights: list[float] | None = None,
-        ignore_index: int = -100,
+        ignore_index: int = VOID_LABEL_DEFAULT,
         **kwargs,
     ) -> None:
         self.weight = float(weight)
@@ -1160,13 +1231,6 @@ class CrossEntropyLoss(LossNode):
             logits_bchw, targets_bhw, weight=weights, ignore_index=self.ignore_index
         )
         return {"loss": self.weight * loss}
-
-
-def _fold_targets(targets: Tensor, num_classes: int, ignore_index: int) -> Tensor:
-    """For two-class logits, fold every target id above 1 into 1; keep ``ignore_index``."""
-    if num_classes != 2:
-        return targets
-    return torch.where(targets == ignore_index, targets, targets.clamp(max=1))
 
 
 class OHEMCrossEntropyLoss(LossNode):
@@ -1223,13 +1287,13 @@ class OHEMCrossEntropyLoss(LossNode):
         weight: float = 1.0,
         ratio: float = 3.0,
         min_kept: int = 4096,
-        ignore_index: int = -100,
+        ignore_index: int = VOID_LABEL_DEFAULT,
         **kwargs,
     ) -> None:
         self.weight = float(weight)
         self.ratio = require_finite("ratio", ratio)
         self.min_kept = require_int("min_kept", min_kept, 0)
-        self.ignore_index = int(ignore_index)
+        self.ignore_index = require_ignore_index(ignore_index)
         super().__init__(
             weight=self.weight,
             ratio=self.ratio,
@@ -1267,14 +1331,21 @@ class OHEMCrossEntropyLoss(LossNode):
                 "AnomalyBCEWithLogits for single-logit binary heads."
             )
         logits_bchw, targets_bhw = _to_bchw_targets(logits, targets)
-        self._check_target_ids(targets_bhw, logits_bchw.shape[1])
-        targets_bhw = _fold_targets(targets_bhw, logits_bchw.shape[1], self.ignore_index)
+        folds = logits_bchw.shape[1] == 2
+        void = void_mask(
+            self.name,
+            targets_bhw,
+            self.ignore_index,
+            num_classes=None if folds else logits_bchw.shape[1],
+        )
+        if folds:
+            targets_bhw = _fold_targets(targets_bhw, self.ignore_index)
         per_pixel = F.cross_entropy(
             logits_bchw, targets_bhw, reduction="none", ignore_index=self.ignore_index
         )
         # Void pixels stay out of both sets: their per-pixel loss is 0 and would dilute the
         # kept set whenever k is clamped to the pool size (small crops).
-        valid = targets_bhw != self.ignore_index
+        valid = ~void
         fg = (targets_bhw > 0) & valid
         fg_losses = per_pixel[fg]
         bg_losses = per_pixel[(~fg) & valid]
@@ -1289,27 +1360,6 @@ class OHEMCrossEntropyLoss(LossNode):
         else:  # every pixel is void: their losses are 0, so the sum is a zero with a graph
             loss = per_pixel.sum()
         return {"loss": self.weight * loss}
-
-    def _check_target_ids(self, targets: Tensor, num_classes: int) -> None:
-        """Raise ``ValueError`` for a target id other than ``ignore_index`` that is no class.
-
-        Two-class logits take every id from 0 up (the ids above 1 fold into 1); K > 2 classes
-        take 0 to K-1. torch would otherwise stop with its own IndexError, or on CUDA with a
-        device-side assert that ends the process's CUDA context.
-        """
-        labeled = targets[targets != self.ignore_index]
-        if labeled.numel() == 0:
-            return
-        lowest, highest = (int(v) for v in torch.aminmax(labeled))
-        if lowest >= 0 and (num_classes == 2 or highest < num_classes):
-            return
-        allowed = (
-            "0 and up (ids above 1 fold into 1)" if num_classes == 2 else f"0 to {num_classes - 1}"
-        )
-        raise ValueError(
-            f"{self.name}: target ids span {lowest} to {highest}, but {num_classes}-class logits "
-            f"take ids {allowed} and the void label ignore_index={self.ignore_index}"
-        )
 
 
 __all__ = [
