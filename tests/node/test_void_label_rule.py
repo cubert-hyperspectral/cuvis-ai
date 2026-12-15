@@ -9,7 +9,12 @@ from cuvis_ai_schemas.enums import ExecutionStage
 from cuvis_ai_schemas.execution import Context
 
 from cuvis_ai.node.conversion import SegmentationAnomalyScore
-from cuvis_ai.node.losses import VOID_LABEL_DEFAULT, OHEMCrossEntropyLoss, void_mask
+from cuvis_ai.node.losses import (
+    VOID_LABEL_DEFAULT,
+    CrossEntropyLoss,
+    OHEMCrossEntropyLoss,
+    void_mask,
+)
 from cuvis_ai.node.segmentation_metrics import SegMetrics
 
 IDS = torch.tensor([[[0, 1, 2], [255, 7, 0]]], dtype=torch.int32)
@@ -79,8 +84,8 @@ def test_without_a_void_label_no_pixel_is_void_and_every_id_is_checked(
         void_mask("node", torch.tensor([[[0, -100, 4]]]), None, num_classes=num_classes)
 
 
-# One mask for the three nodes that take ignore_index: the ids 0, 1, 2 and 255 on 1, 2, 4 and 8
-# pixels, so the number of valid pixels names the valid ids.
+# One mask for the losses and the metric nodes: the ids 0, 1, 2 and 255 on 1, 2, 4 and 8 pixels,
+# so the number of valid pixels names the valid ids.
 COUNTS = {0: 1, 1: 2, 2: 4, 255: 8}
 MASK = torch.tensor([[[i for i, n in COUNTS.items() for _ in range(n)]]], dtype=torch.int32)
 VALID_IDS = {255: [0, 1, 2], 1: [0], 0: [1, 2, 255]}
@@ -88,8 +93,9 @@ VALID_IDS = {255: [0, 1, 2], 1: [0], 0: [1, 2, 255]}
 
 @pytest.mark.parametrize("ignore_index", [0, 1, 255])
 def test_the_loss_the_metrics_and_the_score_agree_on_the_void_pixels(ignore_index: int) -> None:
-    """OHEM on two-class logits, SegMetrics without num_classes and SegmentationAnomalyScore
-    fold the ids above 1 into 1 before the void test, so they train and score one pixel set."""
+    """OHEM and CrossEntropyLoss on two-class logits, SegMetrics without num_classes and
+    SegmentationAnomalyScore fold the ids above 1 into 1 before the void test, so they train and
+    score one pixel set."""
     valid = torch.isin(MASK, torch.tensor(VALID_IDS[ignore_index]))
     logits = torch.randn(1, 1, MASK.shape[-1], 2, generator=torch.Generator().manual_seed(0))
 
@@ -105,3 +111,6 @@ def test_the_loss_the_metrics_and_the_score_agree_on_the_void_pixels(ignore_inde
     ohem = OHEMCrossEntropyLoss(ratio=1e9, min_kept=0, ignore_index=ignore_index)
     per_pixel = F.cross_entropy(logits.permute(0, 3, 1, 2), (MASK > 0).long(), reduction="none")
     assert torch.allclose(ohem.forward(logits, MASK)["loss"], per_pixel[valid].mean())
+
+    cross_entropy = CrossEntropyLoss(ignore_index=ignore_index)
+    assert torch.allclose(cross_entropy.forward(logits, MASK)["loss"], per_pixel[valid].mean())

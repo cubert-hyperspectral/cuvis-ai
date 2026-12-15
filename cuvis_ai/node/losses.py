@@ -996,10 +996,10 @@ def void_mask(
 ) -> Tensor:
     """The void pixels of an integer target mask, after a check of every other id.
 
-    The void label rule the segmentation losses share. ``num_classes=None`` is a node that
+    The void label rule the segmentation nodes share. ``num_classes=None`` is a node that
     folds every id above 1 into 1 (``DiceLoss`` on one or two logits, ``CrossEntropyLoss`` and
-    ``OHEMCrossEntropyLoss`` on two-class logits): the fold comes first and the void
-    test second, so ``ignore_index=1`` makes every object id void, and every id from 0 up
+    ``OHEMCrossEntropyLoss`` on two-class logits, ``SegMetrics`` without ``num_classes``,
+    ``SegmentationAnomalyScore``): the fold comes first and the void test second, so ``ignore_index=1`` makes every object id void, and every id from 0 up
     passes. With K classes the ids are compared as they are and have to lie in 0 to K-1. The
     void label itself may lie anywhere. ``ignore_index=None`` is a node without a void label:
     no pixel is void, and every id goes through the check. Returns a bool tensor of the shape
