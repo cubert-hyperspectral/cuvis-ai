@@ -231,17 +231,25 @@ def test_distinctness_loss_exports_its_pairwise_mean() -> None:
 
 
 @pytest.mark.parametrize(
-    ("class_name", "num_classes"),
-    [("DiceLoss", 1), ("DiceLoss", 2), ("CrossEntropyLoss", 2)],
+    ("class_name", "num_classes", "ignore_index"),
+    [
+        ("DiceLoss", 1, 255),
+        ("DiceLoss", 2, 255),
+        ("CrossEntropyLoss", 2, 255),
+        # no void label: the 255 rows are ids like any other and fold into the object
+        ("DiceLoss", 1, None),
+        ("DiceLoss", 2, None),
+    ],
 )
 def test_segmentation_losses_export_the_fold_and_the_void_label(
-    class_name: str, num_classes: int
+    class_name: str, num_classes: int, ignore_index: int | None
 ) -> None:
     """DiceLoss and CrossEntropyLoss on one or two logits export with their id rule.
 
     The registry sweep feeds five classes, so it never exports the fold of category ids or a
     void pixel. These exports do: ids 0 to 7 with a void row, two masks and one of void pixels
-    only through one graph, and ONNX Runtime against eager for each.
+    only through one graph, and ONNX Runtime against eager for each; DiceLoss also without a
+    void label.
     """
     pytest.importorskip("onnxscript")
     ort = pytest.importorskip("onnxruntime")
@@ -253,7 +261,7 @@ def test_segmentation_losses_export_the_fold_and_the_void_label(
     for mask in masks:
         mask[0, 0] = 255
     masks.append(torch.full((1, 8, 8), 255, dtype=torch.int32))
-    node = getattr(losses, class_name)(ignore_index=255).eval()
+    node = getattr(losses, class_name)(ignore_index=ignore_index).eval()
     probe = _Probe(node, {"logits": logits, "targets": masks[0]}).eval()
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / f"{class_name}.onnx"
