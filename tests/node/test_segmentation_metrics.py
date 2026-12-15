@@ -655,6 +655,18 @@ def test_a_pass_that_opens_with_a_batch_of_void_pixels_keeps_nothing_of_the_pass
     assert node.pooled_metrics() == {}
 
 
+def test_without_a_context_a_batch_of_void_pixels_adds_nothing() -> None:
+    """Calls without a context pool until reset(); a batch of void pixels only leaves the pool."""
+    node = _void_node()
+    node.forward(*_batch("A", "B"))
+    expected, counts = node.compute(), node.confusion_matrix()
+    logits, targets = _batch("C", "D")
+
+    assert node.forward(logits, torch.full_like(targets, VOID)) == {"metrics": []}
+    assert node.compute() == _approx(expected)
+    assert torch.equal(node.confusion_matrix(), counts)
+
+
 def test_the_void_label_passes_the_id_check_and_a_stray_negative_id_does_not() -> None:
     """With num_classes set 255 lies outside the classes; without it a -1 no longer counts as
     background."""

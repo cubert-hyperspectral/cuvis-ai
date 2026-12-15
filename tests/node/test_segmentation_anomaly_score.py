@@ -38,6 +38,22 @@ def test_contract_and_stages() -> None:
     assert SegmentationAnomalyScore().execution_stages == expected
 
 
+@pytest.mark.parametrize(
+    ("output", "metrics_input"),
+    [("scores", "logits"), ("targets_bool", "targets"), ("valid", "valid")],
+)
+def test_the_outputs_connect_to_anomaly_detection_metrics(output: str, metrics_input: str) -> None:
+    """The ports the docs tell a segmentation pipeline to wire into AnomalyDetectionMetrics."""
+    from cuvis_ai.node.metrics import AnomalyDetectionMetrics
+
+    score, metrics = SegmentationAnomalyScore(), AnomalyDetectionMetrics()
+    spec = SegmentationAnomalyScore.OUTPUT_SPECS[output]
+    ok, message = spec.is_compatible_with(
+        AnomalyDetectionMetrics.INPUT_SPECS[metrics_input], score, metrics
+    )
+    assert ok, message
+
+
 def test_port_contract_without_targets() -> None:
     node = SegmentationAnomalyScore()
     out = node.forward(logits=torch.randn(B, H, W, K))

@@ -342,11 +342,10 @@ class AnomalyDetectionMetrics(Node):
         has_pixels = valid is None or targets_flat.numel() > 0
         if decisions is not None and has_pixels:
             preds_flat = _sampled_pixels(decisions, self.pixel_stride, pixel_valid)
+            # The counts torchmetrics sees: with valid, its pixels in the sample and in the frame.
+            full = decisions.numel() if valid is None else int(valid.sum())
             warn_below_vectorized_cutoff(
-                self.name,
-                subsample_hw(decisions.squeeze(-1), self.pixel_stride).numel(),  # a view
-                decisions.squeeze(-1).numel(),
-                self._stride_warn_state,
+                self.name, preds_flat.numel(), full, self._stride_warn_state
             )
 
             values["precision"] = self.precision_metric(preds_flat, targets_flat).item()

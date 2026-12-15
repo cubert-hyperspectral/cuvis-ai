@@ -942,10 +942,15 @@ class TestAnomalyDetectionMetricsValid:
         monkeypatch.setattr(dist, "get_world_size", lambda group=None: 2)
         with pytest.raises(RuntimeError, match="valid in one process only, but this run has 2"):
             node.forward(**inputs, valid=valid, context=self._ctx())
+        # a batch of void pixels only is refused too, before it could be skipped
+        with pytest.raises(RuntimeError, match="valid in one process only"):
+            node.forward(**inputs, valid=torch.zeros_like(valid), context=self._ctx())
         assert node.pooled_metrics() == {}
+        # without valid nothing is skipped, so several processes may run the node (no logits:
+        # with no real process group the AP compute() could not sync)
+        AnomalyDetectionMetrics().forward(decisions=decisions, targets=targets, context=self._ctx())
 
-        # A process group of one process, as with a DDP strategy on one device, is fine. No
-        # logits: with no real process group the AP compute() could not sync.
+        # A process group of one process, as with a DDP strategy on one device, is fine.
         monkeypatch.setattr(dist, "get_world_size", lambda group=None: 1)
         out = node.forward(decisions=decisions, targets=targets, valid=valid, context=self._ctx())
         assert self._values(out) == pytest.approx(expected)
@@ -1001,6 +1006,39 @@ class TestAnomalyDetectionMetricsValid:
         step = 2**24 // (thresholds * 4 * thresholds)
         assert sum(sizes) == n_valid and len(sizes) > 1 and max(sizes) <= step
         assert self._values(out) == pytest.approx(self._values(reference))
+
+    def test_with_valid_two_batches_pool_like_one(self):
+        decisions, targets, logits, valid = self._batch()
+        inputs = {"decisions": decisions, "targets": targets, "logits": logits, "valid": valid}
+        whole = AnomalyDetectionMetrics().forward(**inputs, context=self._ctx())
+
+        node = AnomalyDetectionMetrics()
+        node.forward(**{n: t[:1] for n, t in inputs.items()}, context=self._ctx())
+        out = node.forward(**{n: t[1:] for n, t in inputs.items()}, context=self._ctx(1))
+
+        assert self._values(out) == pytest.approx(self._values(whole))
+
+    def test_the_cutoff_warning_counts_the_valid_pixels(self, monkeypatch):
+        """With valid the warning compares the valid pixels of the sample with those of the
+        full frame, the counts torchmetrics sees, not every pixel of the grid."""
+        import cuvis_ai.node.metrics as metrics_module
+
+        counts: list[tuple[int, int]] = []
+        monkeypatch.setattr(
+            metrics_module,
+            "warn_below_vectorized_cutoff",
+            lambda name, n_sub, n_full, state: counts.append((n_sub, n_full)),
+        )
+        decisions = torch.zeros(1, 4, 4, 1, dtype=torch.bool)
+        targets = torch.zeros(1, 4, 4, 1, dtype=torch.bool)
+        valid = torch.zeros(1, 4, 4, 1, dtype=torch.bool)
+        valid[0, :2] = True  # 8 valid pixels; rows 0 and 2 are sampled, so 2 of them
+        for mask in (valid, None):
+            AnomalyDetectionMetrics(pixel_stride=2).forward(
+                decisions=decisions, targets=targets, valid=mask, context=self._ctx()
+            )
+
+        assert counts == [(2, 8), (4, 16)]
 
     def test_valid_is_an_optional_bool_input(self):
         spec = AnomalyDetectionMetrics.INPUT_SPECS["valid"]

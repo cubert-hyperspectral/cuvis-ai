@@ -283,7 +283,8 @@ A region of pixels, as a model returns it or as a mask prompt draws it.
 
 **Void label**:
 The target id, a node's `ignore_index`, of the pixels a mask leaves undecided, such as an unsure border.
-Void pixels stay out of every loss, count and metric.
+Void pixels stay out of every loss, count and metric; a score made from the logits alone, such as the
+`scores` of `SegmentationAnomalyScore`, still covers them.
 _Avoid_: ignore label, don't-care label
 
 **Prompt**:
