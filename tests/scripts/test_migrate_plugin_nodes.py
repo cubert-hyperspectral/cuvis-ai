@@ -167,8 +167,8 @@ def test_unet_segmentation_nodes_become_the_builtins(plugin_class, note):
     assert node["hparams"] == hparams
     module, name = builtin.rsplit(".", 1)
     assert hasattr(importlib.import_module(module), name)
-    assert len(report.notes) == (note is not None)
-    assert note is None or note in report.notes[0]
+    assert len(report.notes) == 1
+    assert note in report.notes[0]
 
 
 def test_score_range_becomes_the_pooled_statistical_normalizer():

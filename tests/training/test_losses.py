@@ -553,6 +553,19 @@ class TestDiceLoss:
         assert logits.grad is not None
         assert torch.isfinite(logits.grad).all()
 
+    def test_without_a_void_label_on_three_classes_every_id_is_checked(self):
+        """On K > 2 None marks no pixel void: in-range ids train, an id of K raises plainly."""
+        logits, targets = _seg_batch(num_classes=3)
+        node = DiceLoss(ignore_index=None)
+        loss = node.forward(logits=logits, targets=targets)["loss"]
+        assert torch.allclose(loss, DiceLoss().forward(logits=logits, targets=targets)["loss"])
+        bad = targets.clone()
+        bad[0, 0, 0] = 3
+        with pytest.raises(
+            ValueError, match=r"target ids span 0 to 3, outside 0 to 2 \(3 classes\)$"
+        ):
+            node.forward(logits=logits, targets=bad)
+
     def test_without_a_void_label_a_stray_minus_100_raises(self):
         """With no void label, -100 is an id like any other, and a negative id is no class."""
         targets = torch.zeros(1, 4, 4, dtype=torch.int32)
@@ -658,6 +671,34 @@ class TestCrossEntropyLoss:
             logits.permute(0, 3, 1, 2), marked.long(), weight=torch.tensor(cw), ignore_index=255
         )
         assert torch.allclose(out, expected, atol=1e-6)
+
+    def test_class_weights_on_two_class_logits_weigh_the_folded_ids(self):
+        """Category ids fold into 1 before their class weight is looked up, as F.cross_entropy
+        weighs the folded mask."""
+        torch.manual_seed(3)
+        logits = torch.randn(2, 8, 8, 2)
+        targets = torch.randint(0, 8, (2, 8, 8), dtype=torch.int32)
+        targets[:, 0] = 255
+        cw = [0.3, 4.0]
+        node = CrossEntropyLoss(class_weights=cw, ignore_index=255)
+        folded = torch.where(targets == 255, targets, targets.clamp(max=1)).long()
+        expected = F.cross_entropy(
+            logits.permute(0, 3, 1, 2), folded, weight=torch.tensor(cw), ignore_index=255
+        )
+        assert torch.allclose(node.forward(logits=logits, targets=targets)["loss"], expected)
+
+    def test_half_precision_sums_do_not_overflow(self):
+        """More than 65504 pixels: the weighted sums run in float32, so float16 logits (true half
+        precision) give the float32 loss, not inf / inf."""
+        torch.manual_seed(4)
+        logits = torch.randn(1, 256, 512, 2)
+        targets = torch.randint(0, 2, (1, 256, 512), dtype=torch.int32)
+        node = CrossEntropyLoss()
+        half = node.forward(logits=logits.half(), targets=targets)["loss"]
+        full = node.forward(logits=logits, targets=targets)["loss"]
+        assert half.dtype == torch.float16
+        assert torch.isfinite(half)
+        assert torch.allclose(half.float(), full, atol=1e-2)
 
     @pytest.mark.parametrize("class_weights", [None, [0.1, 10.0]])
     def test_a_batch_of_void_pixels_only_gives_a_zero_that_keeps_the_graph(self, class_weights):
