@@ -700,6 +700,19 @@ class TestCrossEntropyLoss:
         assert torch.isfinite(half)
         assert torch.allclose(half.float(), full, atol=1e-2)
 
+    @pytest.mark.parametrize("class_weights", [None, [0.3, 4.0]])
+    def test_double_precision_keeps_its_precision(self, class_weights):
+        """float64 logits (64-true) are summed in float64, not rounded through float32."""
+        torch.manual_seed(5)
+        logits = torch.randn(2, 8, 8, 2, dtype=torch.float64)
+        targets = torch.randint(0, 2, (2, 8, 8), dtype=torch.int32)
+        out = CrossEntropyLoss(class_weights=class_weights).forward(logits=logits, targets=targets)
+        # the node keeps its class weights in a float32 buffer and converts them to the logits' dtype
+        weight = None if class_weights is None else torch.tensor(class_weights).double()
+        expected = F.cross_entropy(logits.permute(0, 3, 1, 2), targets.long(), weight=weight)
+        assert out["loss"].dtype == torch.float64
+        assert torch.allclose(out["loss"], expected, atol=1e-12, rtol=0.0)
+
     @pytest.mark.parametrize("class_weights", [None, [0.1, 10.0]])
     def test_a_batch_of_void_pixels_only_gives_a_zero_that_keeps_the_graph(self, class_weights):
         """Every pixel void: the loss is 0, not the 0 / 0 of F.cross_entropy's mean."""

@@ -1279,15 +1279,16 @@ class CrossEntropyLoss(LossNode):
         )
         # F.cross_entropy's mean: over the pixels that are not void, each counted with its class
         # weight. With nothing left to weigh (every pixel void, or every valid pixel's class
-        # weight 0) it would divide 0 by 0, so the loss is 0 instead. The sums run in float32:
-        # in float16 a frame of more than 65504 pixels overflows them.
-        valid = (~void).to(torch.float32)
+        # weight 0) it would divide 0 by 0, so the loss is 0 instead. The sums run in at least
+        # float32: in float16 a frame of more than 65504 pixels overflows them.
+        acc = torch.promote_types(per_pixel.dtype, torch.float32)
+        valid = (~void).to(acc)
         if weights is None:
             total = valid.sum()
         else:
-            total = (weights.float()[targets_bhw.masked_fill(void, 0)] * valid).sum()
+            total = (weights.to(acc)[targets_bhw.masked_fill(void, 0)] * valid).sum()
         divisor = torch.where(total > 0, total, torch.ones_like(total))
-        loss = (per_pixel.float().sum() / divisor).to(per_pixel.dtype)
+        loss = (per_pixel.to(acc).sum() / divisor).to(per_pixel.dtype)
         return {"loss": self.weight * loss}
 
 
