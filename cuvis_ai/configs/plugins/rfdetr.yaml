@@ -1,6 +1,6 @@
 # RF-DETR plugin manifest
 #
-# RF-DETR (Roboflow, Apache-2.0 tier) object detection and segmentation for Cuvis.AI and the
+# RF-DETR (Roboflow, Apache-2.0 tier) object detection and segmentation for CUVIS.AI and the
 # band and gate nodes the walnut segmentation pipelines use with it. The training nodes
 # (trainable model, loss, mAP metric) need the plugin's train extra and are listed in
 # rfdetr_train.yaml.
