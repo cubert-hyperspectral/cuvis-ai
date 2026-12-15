@@ -7,7 +7,7 @@
 name: sam3
 # SAM3-based video object tracking plugin.
 repo: "https://github.com/cubert-hyperspectral/cuvis-ai-sam3.git"
-tag: "v0.6.1"  # SAM31TextPropagation; weight_name picks sam3 (default) or sam3.1; installs on Python 3.12 and 3.13 (Colab)
+tag: "v0.7.0"  # SAM31TextPropagation takes its score limit per call; weight_name picks sam3 (default) or sam3.1; installs on Python 3.12 and 3.13 (Colab)
 package_name: "cuvis-ai-sam3"
 capabilities:
 - class_name: cuvis_ai_sam3.node.SAM3TextPropagation
@@ -29,7 +29,7 @@ capabilities:
       dtype: ''
       shape: []
       optional: true
-      description: Optional text prompt applied on the current frame.
+      description: Optional text prompt; one that differs from the running prompt starts over on the current frame.
   output_specs:
     mask:
       dtype: int32
@@ -84,7 +84,12 @@ capabilities:
       dtype: ''
       shape: []
       optional: true
-      description: Optional text prompt applied on the current frame.
+      description: Optional text prompt; one that differs from the running prompt starts over on the current frame.
+    new_det_thresh:
+      dtype: float32
+      shape: [1]
+      optional: true
+      description: Lowest detection score that opens a new track and shows a running one, for this call [1]; replaces the `new_det_thresh` hparam.
   output_specs:
     mask:
       dtype: int32
@@ -111,12 +116,17 @@ capabilities:
       shape: [-1]
       optional: false
       description: UTF-8 JSON bytes of the cumulative category-id-to-text mapping, for example {"1":"person","2":"car"}.
+    new_det_thresh_range:
+      dtype: float32
+      shape: [1, 2]
+      optional: false
+      description: 'Span in which `new_det_thresh` has an effect [1, 2]: from `score_threshold_detection` to 1.'
   doc_summary: Track the objects a text prompt names across RGB frames with SAM 3.1 Object Multiplex.
   hparams:
     checkpoint_path: {type: str, nullable: true, description: Local ``sam3.1_multiplex.pt``. ``None`` takes the registered weights ``weight_name`` names.}
     weight_name: {type: str, default: sam3.1, description: 'Registry name of the checkpoint. Set it in the pipeline: a host application provisions the row it names, and for a node that leaves it out the default row of the group, which is the SAM 3 checkpoint. ``checkpoint_path`` wins over it.'}
     score_threshold_detection: {type: float, default: 0.4, description: Lowest detection score that counts as a detection of the prompt.}
-    new_det_thresh: {type: float, default: 0.65, description: Lowest detection score that opens a new track.}
+    new_det_thresh: {type: float, default: 0.65, description: 'Lowest detection score that opens a new track and shows a running one. The input of the same name replaces it for one call. A running track counts with the best score the detector has given it so far; one below the limit is left out of the outputs but goes on, so a lower limit brings it back under its old id. Pixels it shares with another object stay background meanwhile: the model has assigned them before the limit is read. Below ``score_threshold_detection`` the limit changes nothing, since such detections are dropped earlier.'}
     det_nms_thresh: {type: float, default: 0.1, description: 'Overlap above which the weaker of two detections is dropped, measured as the intersection over the smaller of the two masks (not IoU): a mask nested in another overlaps it fully.'}
     overlap_suppress_thresh: {type: float, default: 0.7, description: Overlap above which the more recently occluded of two tracks is hidden.}
     max_num_objects: {type: int, default: 64, description: Most objects tracked in one stream. A bucket of sixteen costs the same whether it is full or not; each further bucket in use adds time and memory.}
