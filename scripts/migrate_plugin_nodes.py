@@ -103,7 +103,7 @@ RENAMED: dict[str, str] = {
 #: Plugin classes in ``RENAMED`` whose built-in differs from the plugin class on some input.
 _SINGLE_LOGIT_LOSS_NOTE = (
     "the built-in refuses a single-logit head [B, H, W, 1]; there the unet node raised "
-    "IndexError on the first batch that held an object"
+    "IndexError (on CUDA a device-side assert) on the first batch that held an object"
 )
 RENAMED_NOTES = {
     "cuvis_ai_unet.node.losses.DiceLoss": (
@@ -117,7 +117,9 @@ RENAMED_NOTES = {
     "cuvis_ai_unet.node.losses.OHEMCrossEntropyLoss": _SINGLE_LOGIT_LOSS_NOTE,
     "cuvis_ai_unet.node.seg_metrics.SegMetrics": (
         "the built-in refuses a single-logit head [B, H, W, 1]; there the unet node scored "
-        "every pixel as background (fg_iou and fg_dice 0)"
+        "every pixel as background (fg_iou and fg_dice 0); up to unet 0.5.0 the node logged "
+        "fg_iou, fg_dice and pixel_acc per batch, where the built-in pools them over the pass, "
+        "so curves logged before are not comparable"
     ),
     "cuvis_ai_unet.node.scoring.SegmentationAnomalyScore": (
         "at a top_frac other than 0.001 the built-in can average one pixel fewer than the "

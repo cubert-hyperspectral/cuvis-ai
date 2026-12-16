@@ -131,8 +131,9 @@ _Avoid_: node catalog
 
 **Plugin copy**:
 A node a plugin ships that does what a built-in node of the same name does, with the same hyperparameters
-and ports. A pipeline moves from a plugin copy to the built-in by its class path alone. A plugin node takes a
-built-in node's class name only as a plugin copy, until the plugin release that drops it.
+and ports. A pipeline moves from a plugin copy to the built-in by changing its class path and its `plugins:`
+list; its hyperparameters and connections stay. A plugin node takes a built-in node's class name only as a
+plugin copy, until the plugin release that drops it.
 _Avoid_: duplicate, legacy node, shim
 
 **Pinned tag**:
@@ -276,8 +277,9 @@ The name and colour of a class, such as person. COCO calls it a category.
 _Avoid_: label (alone), label class
 
 **Class id**:
-The integer that stands for a class label in a mask. Class id 0 is the background, in every segmentation
-node.
+The integer that stands for a class label in a mask. Class id 0 is the background in the segmentation losses,
+`SegMetrics` and `SegmentationAnomalyScore`; the class-map nodes mark pixels without a class with their
+`background_value`, -1 by default.
 _Avoid_: category id (COCO's word), label id, class index (alone)
 
 **Instance**:

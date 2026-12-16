@@ -146,12 +146,13 @@ def test_renamed_classes_keep_their_hparams():
         ("cuvis_ai_unet.node.losses.DiceLoss", ("clamped", "negative id")),
         # the built-in losses refuse a single-logit head; the unet losses raised on the first
         # batch that held an object
-        ("cuvis_ai_unet.node.losses.CrossEntropyLoss", ("single-logit", "IndexError")),
-        ("cuvis_ai_unet.node.losses.OHEMCrossEntropyLoss", ("single-logit", "IndexError")),
-        # the built-in metric refuses a single-logit head; the unet one scored all background
+        ("cuvis_ai_unet.node.losses.CrossEntropyLoss", ("single-logit", "IndexError", "CUDA")),
+        ("cuvis_ai_unet.node.losses.OHEMCrossEntropyLoss", ("single-logit", "IndexError", "CUDA")),
+        # the built-in metric refuses a single-logit head; the unet one scored all background,
+        # and up to unet 0.5.0 it logged its foreground metrics per batch
         (
             "cuvis_ai_unet.node.seg_metrics.SegMetrics",
-            ("single-logit", "every pixel as background"),
+            ("single-logit", "every pixel as background", "per batch"),
         ),
         # the built-in score can average one pixel fewer at a top_frac other than 0.001
         ("cuvis_ai_unet.node.scoring.SegmentationAnomalyScore", ("recheck frame thresholds",)),

@@ -1,9 +1,9 @@
 """No plugin manifest lists a node class under the class name of a built-in node.
 
 A plugin node takes a built-in node's class name only as a plugin copy, and only until the plugin
-release that drops it (see "Plugin copy" in GLOSSARY.md). Two names would let a pipeline reach a
-different class than the one its short name means, and the registry resolves a short name to
-whichever plugin registered it.
+release that drops it (see "Plugin copy" in GLOSSARY.md). Two classes under one name make a
+registry lookup by short name return the one loaded last, so a script or notebook can get the
+wrong class.
 """
 
 from __future__ import annotations
@@ -15,11 +15,14 @@ from cuvis_ai_schemas.plugin import load_plugin_manifest
 
 pytestmark = pytest.mark.unit
 
-CATALOG = Path("cuvis_ai/configs/plugins")
+PLUGINS_DIR = Path("cuvis_ai/configs/plugins")
 BUILTIN_MANIFESTS = ("cuvis_ai_builtin.yaml", "cuvis_ai_onnx.yaml")
 
-# Named exemptions: plugin classes that share a built-in's name but are not plugin copies. They
-# stay listed until their plugin renames or drops them.
+# Named exemptions, each until its plugin drops or renames the class:
+# - a plugin copy whose pinned tag still ships it, while the plugin release without it is pending;
+#   such a copy also needs the same exemption from REMOVED in test_no_removed_plugin_classes.py;
+# - a plugin class that shares a built-in's name before it is settled whether it is a plugin copy
+#   or gets a name of its own: cuvis-ai-inspecscrap's two below.
 EXEMPT = frozenset(
     {
         "cuvis_ai_inspecscrap.node.class_map_accumulator.ClassMapAccumulator",
@@ -50,18 +53,18 @@ def test_shadowing_finds_a_plugin_class_named_like_a_builtin() -> None:
 
 @pytest.mark.parametrize(
     "path",
-    sorted(p for p in CATALOG.glob("*.yaml") if p.name not in BUILTIN_MANIFESTS),
+    sorted(p for p in PLUGINS_DIR.glob("*.yaml") if p.name not in BUILTIN_MANIFESTS),
     ids=lambda p: p.stem,
 )
 def test_manifest_lists_no_class_under_a_builtin_name(path: Path) -> None:
-    builtin = set().union(*(_classes(CATALOG / name) for name in BUILTIN_MANIFESTS))
+    builtin = set().union(*(_classes(PLUGINS_DIR / name) for name in BUILTIN_MANIFESTS))
     assert not set(_shadowing(builtin, _classes(path))) - EXEMPT
 
 
 def test_every_exemption_still_shadows_a_builtin() -> None:
     # Fails once a plugin renames or drops an exempt class: then take it out of EXEMPT.
-    builtin = set().union(*(_classes(CATALOG / name) for name in BUILTIN_MANIFESTS))
+    builtin = set().union(*(_classes(PLUGINS_DIR / name) for name in BUILTIN_MANIFESTS))
     listed = set().union(
-        *(_classes(p) for p in CATALOG.glob("*.yaml") if p.name not in BUILTIN_MANIFESTS)
+        *(_classes(p) for p in PLUGINS_DIR.glob("*.yaml") if p.name not in BUILTIN_MANIFESTS)
     )
     assert set(_shadowing(builtin, listed)) >= EXEMPT
