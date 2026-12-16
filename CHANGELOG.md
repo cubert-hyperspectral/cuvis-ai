@@ -6,6 +6,7 @@
 - `migrate-plugin-nodes` notes on unet's nodes say what the unet nodes did: on a single-logit head the unet `CrossEntropyLoss` and `OHEMCrossEntropyLoss` raised `IndexError` on the first batch that held an object and the unet `SegMetrics` scored every pixel as background, where the notes said they logged zeros. The `DiceLoss` note adds that on one or two logits the built-in raises on a negative id other than `ignore_index`, where the unet node counted it as background.
 - `tests/plugins/test_unet_manifest_sync.py` pins the unet manifest's node list, and `tests/plugins/test_no_plugin_class_shadows_a_builtin.py` checks that no plugin manifest that ships with cuvis-ai lists a class under a built-in node's class name. cuvis-ai-inspecscrap's `ClassMapAccumulator` and `PatchSampler` are named exemptions until that plugin renames or drops them.
 - `GLOSSARY.md` adds Plugin copy, with the rule that a plugin node takes a built-in node's class name only as a plugin copy, Pinned tag, Runtime environment and Class id; Plugins directory now also covers a command-line run's folder and the one that ships with cuvis-ai. `CONTRIBUTING.md` states the plugin rule.
+- `GLOSSARY.md` and `CONTRIBUTING.md` write the product names as CUVIS.AI and CUVIS.NEXT.
 
 ## 0.24.1 - 2026-12-16
 
