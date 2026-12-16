@@ -1,6 +1,6 @@
-# Cuvis.AI glossary
+# CUVIS.AI glossary
 
-The words of the Cuvis.AI framework: cuvis-ai, cuvis-ai-core and cuvis-ai-schemas use them in prose, docs and
+The words of the CUVIS.AI framework: cuvis-ai, cuvis-ai-core and cuvis-ai-schemas use them in prose, docs and
 new names. Existing code names stay as they are.
 
 ## Language
@@ -112,7 +112,7 @@ A ready-to-run pipeline config or trainrun that ships with cuvis-ai or a plugin.
 _Avoid_: bundled pipeline, template, default pipeline
 
 **View preset**:
-A preset that CuvisNEXT runs on the frame a view shows; it reads no session and writes no file.
+A preset that CUVIS.NEXT runs on the frame a view shows; it reads no session and writes no file.
 
 ### Plugins
 
@@ -281,6 +281,12 @@ _Avoid_: labels (as the umbrella)
 **Mask**:
 A region of pixels, as a model returns it or as a mask prompt draws it.
 
+**Void label**:
+The target id, a node's `ignore_index`, of the pixels a mask leaves undecided, such as an unsure border.
+Void pixels stay out of every loss, count and metric; a score made from the logits alone, such as the
+`scores` of `SegmentationAnomalyScore`, still covers them.
+_Avoid_: ignore label, don't-care label
+
 **Prompt**:
 What the user gives the model to say which object is meant: a point, a box, a mask, an exemplar or a text.
 
@@ -323,11 +329,11 @@ The per-session process the server starts to run a pipeline.
 _Avoid_: child, child runtime
 
 **Launcher**:
-The program that starts the server and owns its settings (CuvisNEXT, a container entrypoint).
+The program that starts the server and owns its settings (CUVIS.NEXT, a container entrypoint).
 _Avoid_: host app
 
 **Client**:
-Whoever calls the server's RPCs. CuvisNEXT is both launcher and client; a notebook is only a client.
+Whoever calls the server's RPCs. CUVIS.NEXT is both launcher and client; a notebook is only a client.
 
 **Token**:
 The shared secret the launcher gives the server and its clients.

@@ -2,18 +2,26 @@
 
 ``SegMetrics`` scores a segmentation head at validation and test. Its foreground metrics compare
 ``argmax >= 1`` with ``target >= 1``. Every pass also counts false alarms on the frames without
-objects, and with ``num_classes`` set the node adds class-wise IoU and a confusion matrix.
-``AnomalyDetectionMetrics`` covers binary anomaly decisions; this node covers class logits.
+objects, and with ``num_classes`` set the node adds class-wise IoU and a confusion matrix. Void
+pixels stay out of every count. The node finds them by the void label rule it shares with the
+segmentation losses and ``SegmentationAnomalyScore``: a pixel is void when its target id is
+``ignore_index``, and on two logits without ``num_classes`` the other ids above 1 fold into 1 before
+that test. ``AnomalyDetectionMetrics`` covers binary anomaly decisions; this node covers class
+logits.
 
 A trainer turns per-batch metrics into one value per pass on one of two paths. A name in
 ``POOLED_METRIC_NAMES`` is pooled: cuvis-ai-core's ``GradientTrainer`` logs the live torchmetrics
 object ``pooled_metrics()`` returns and Lightning computes it once at the end of the epoch, and
 ``evaluate_split`` (the evaluation after a fit, and the test of a statistical-only trainrun)
 computes the same objects once at the end of its pass. The logged value is then the value pooled
-over the whole pass. Every other name is logged per batch: Lightning averages the batch values
-weighted by the batch size, ``evaluate_split`` takes their plain mean. Every metric of this node
-is pooled, so its logged values do not depend on the batch size. They equal ``compute()`` read
-after an ``evaluate_split`` pass, or a ``Predictor`` pass with ``stage=ExecutionStage.TEST``
+over the whole pass. With several val loaders each loader is a pass of its own: Lightning counts
+``batch_idx`` from 0 in every loader and logs each loader's values under its own ``dataloader_idx``
+key when that loader ends. This needs a trainer whose ``validation_step`` takes ``dataloader_idx``;
+cuvis-ai-core's ``GradientTrainer`` does not take it, so Lightning refuses several val loaders there
+before the first validation batch. Every other name is logged per batch: Lightning averages the
+batch values weighted by the batch size, ``evaluate_split`` takes their plain mean. Every metric of
+this node is pooled, so its logged values do not depend on the batch size. They equal ``compute()``
+read after an ``evaluate_split`` pass, or a ``Predictor`` pass with ``stage=ExecutionStage.TEST``
 (or ``VAL``): at its default inference stage the node does not run. After
 ``GradientTrainer.validate`` or ``test`` ``compute()`` reads NaN, and after a fit it holds the
 post-fit evaluation of the last split (see its docstring).
@@ -52,12 +60,16 @@ from torchmetrics.classification import (
     BinaryJaccardIndex,
     BinaryStatScores,
     MulticlassConfusionMatrix,
-    MulticlassJaccardIndex,
 )
 from torchmetrics.functional.segmentation import dice_score
 from torchmetrics.segmentation import DiceScore, MeanIoU
 
-from cuvis_ai.node.losses import SEG_LOGITS_SPEC
+from cuvis_ai.node.losses import (
+    SEG_LOGITS_SPEC,
+    VOID_LABEL_DEFAULT,
+    require_ignore_index,
+    void_mask,
+)
 from cuvis_ai_core.node import Node
 
 _FOREGROUND_NAMES = ("fg_iou", "fg_dice", "pixel_acc")
@@ -81,15 +93,29 @@ def _pixel_chunks(
         yield preds[start : start + step], targets[start : start + step]
 
 
-def _object_class_miou(counts: Tensor) -> Tensor:
-    """Mean IoU of the object classes 1 to K-1 from K x K pixel counts, NaN classes left out.
+def _intersection_union(counts: Tensor) -> tuple[Tensor, Tensor]:
+    """Per-class pixel intersection and union of K x K counts.
 
-    Rows are target classes, columns predicted classes. A class whose union is empty has IoU
-    NaN, as torchmetrics reports it with ``zero_division=float("nan")``.
+    Rows are target classes, columns predicted classes: class k's intersection is the diagonal
+    entry, its union the pixels of row k and column k.
     """
-    tp = counts.diag().float()
-    union = counts.sum(dim=0).float() + counts.sum(dim=1).float() - tp
-    return (tp / union)[1:].nanmean()
+    intersection = counts.diag()
+    return intersection, counts.sum(dim=0) + counts.sum(dim=1) - intersection
+
+
+def _iou(intersection: Tensor, union: Tensor) -> Tensor:
+    """Intersection over union in float32, NaN where the union is empty.
+
+    NaN is what torchmetrics reports with ``zero_division=float("nan")``. The int64 counts are
+    cast first: a division of two int64 tensors takes the default dtype, which Lightning's
+    "16-true" sets to float16, and float16 ends at 65504.
+    """
+    return intersection.float() / union.float()
+
+
+def _object_class_miou(class_iou: Tensor) -> Tensor:
+    """Mean of the per-class IoU over the object classes 1 to K-1, NaN classes left out."""
+    return class_iou[1:].nanmean()
 
 
 class _FalsePositiveRate(BinaryStatScores):
@@ -112,39 +138,74 @@ class _FalsePositiveRate(BinaryStatScores):
         return fp.float() / (fp + tn).float()
 
 
-class _ObjectClassMeanIoU(MulticlassJaccardIndex):
+class _ClassIoU(TorchMetric):
+    """IoU of one class over the pass, summed from the K x K pixel counts of each batch.
+
+    The intersection and the union are int64, so they stay exact past 2**24, and no state is
+    float64, which Apple MPS lacks. An empty union gives NaN.
+    """
+
+    is_differentiable = False
+    higher_is_better = True
+    full_state_update = False
+
+    def __init__(self, class_id: int) -> None:
+        super().__init__()
+        self.class_id = class_id
+        self.add_state("intersection", torch.tensor(0, dtype=torch.int64), dist_reduce_fx="sum")
+        self.add_state("union", torch.tensor(0, dtype=torch.int64), dist_reduce_fx="sum")
+
+    def update(self, intersection: Tensor, union: Tensor) -> None:
+        """Add the class's entry of one batch's per-class intersections and unions."""
+        self.intersection += intersection[self.class_id]
+        self.union += union[self.class_id]
+
+    def compute(self) -> Tensor:
+        """Intersection over union of the pass in float32, NaN for an empty union."""
+        return _iou(self.intersection, self.union)
+
+
+class _ObjectClassMeanIoU(TorchMetric):
     """Mean IoU over the object classes 1 to K-1 whose union is not empty.
 
     ``MulticlassJaccardIndex(average="macro")`` averages the background class too, and its
     ``ignore_index=0`` would drop the background pixels, where the false positives of the object
-    classes lie. So this keeps the per-class values, NaN for an empty union, and averages classes
-    1 to K-1 that are not NaN.
+    classes lie. So this sums the per-class intersections and unions of the pass and averages the
+    IoU of classes 1 to K-1 that are not NaN. Its states are int64, like those of ``_ClassIoU``.
     """
 
+    is_differentiable = False
+    higher_is_better = True
+    full_state_update = False
+
     def __init__(self, num_classes: int) -> None:
-        super().__init__(
-            num_classes=num_classes,
-            average="none",
-            zero_division=float("nan"),
-            validate_args=False,
-        )
+        super().__init__()
+        zeros = torch.zeros(num_classes, dtype=torch.int64)
+        self.add_state("intersection", zeros.clone(), dist_reduce_fx="sum")
+        self.add_state("union", zeros.clone(), dist_reduce_fx="sum")
+
+    def update(self, intersection: Tensor, union: Tensor) -> None:
+        """Add one batch's per-class intersections and unions."""
+        self.intersection += intersection
+        self.union += union
 
     def compute(self) -> Tensor:
         """Mean of the per-class IoU of classes 1 to K-1, NaN classes left out."""
-        return _object_class_miou(self.confmat)
+        return _object_class_miou(_iou(self.intersection, self.union))
 
 
 class _ClassMetrics(nn.Module):
-    """The class-wise torchmetrics objects of a ``SegMetrics`` with ``num_classes`` set."""
+    """The class-wise torchmetrics objects of a ``SegMetrics`` with ``num_classes`` set.
+
+    Each batch counts its object pixels once, into ``object_confmat``; the batch's K x K counts
+    then feed the per-class IoU and the mean IoU, so no class takes a pass of its own.
+    """
 
     def __init__(self, num_classes: int) -> None:
         super().__init__()
         # IoU of object class k on the object frames: argmax == k against target == k. NaN for
         # an empty union, where torchmetrics reports 0 by default.
-        self.iou = nn.ModuleList(
-            BinaryJaccardIndex(zero_division=float("nan"), validate_args=False)
-            for _ in range(1, num_classes)
-        )
+        self.iou = nn.ModuleList(_ClassIoU(k) for k in range(1, num_classes))
         self.miou = _ObjectClassMeanIoU(num_classes)
         # The pixel counts behind confusion_matrix(). The trainer never logs them, so Lightning
         # does not reset them at the end of an epoch the way it resets self.miou.
@@ -152,28 +213,29 @@ class _ClassMetrics(nn.Module):
         self.clean_confmat = MulticlassConfusionMatrix(num_classes, validate_args=False)
 
     @property
-    def class_iou(self) -> list[BinaryJaccardIndex]:
+    def class_iou(self) -> list[_ClassIoU]:
         """The per-class IoU objects, class 1 first."""
-        return [cast(BinaryJaccardIndex, metric) for metric in self.iou]
+        return [cast(_ClassIoU, metric) for metric in self.iou]
 
 
 class SegMetrics(Node):
     """Foreground, class-wise and false-alarm segmentation metrics over per-pixel class logits.
 
-    A frame is an object frame when its target holds a pixel ``>= 1`` and a clean frame
-    otherwise. Foreground means class ``>= 1`` (``argmax >= 1`` for the prediction).
+    A frame is an object frame when its target holds a valid pixel ``>= 1``, and a clean frame
+    when it holds valid pixels and none ``>= 1``; a frame whose pixels are all void counts
+    nowhere. Foreground means class ``>= 1`` (``argmax >= 1`` for the prediction).
 
     Parameters
     ----------
     num_classes : int or None, optional
         Number of classes K including background 0 (the torchmetrics name). ``None`` reports
         the foreground metrics and the false-alarm rates only. When set, ``logits`` must have K
-        channels and every target id must lie in 0 to K-1, or ``forward`` raises
-        ``ValueError``. A two-class head trained on a mask of category ids
-        (``OHEMCrossEntropyLoss`` folds the ids above 1 into 1) keeps ``None``: with 2 the ids
-        above 1 raise, with ``None`` every id ``>= 1`` counts as foreground. There is no void
-        label: an id such as 255, OHEM's ``ignore_index``, counts as foreground with ``None``
-        and raises with K set, so keep void pixels out of the targets this node sees
+        channels and every target id other than ``ignore_index`` must lie in 0 to K-1, or
+        ``forward`` raises ``ValueError``. A two-class head trained on a mask of category ids
+        (the losses fold the ids above 1 into 1 on two-class logits) keeps ``None``: with 2 the
+        ids above 1 raise, with ``None`` every id ``>= 1`` counts as foreground and a negative
+        id other than ``ignore_index`` raises. On more than two logits ``None`` reads the ids as
+        class indices, as the losses do, so they have to lie in 0 to K-1 for K channels
         (default: None)
     class_names : list of str or None, optional
         One name per class id, background first (K names), used in the metric names
@@ -187,6 +249,14 @@ class SegMetrics(Node):
         FP + FN) and Dice = 2TP / (2TP + FP + FN), the rule of ``iou_<name>``; large objects
         weigh more. The setting is saved in the pipeline yaml, not in the metric name, so
         compare runs with the same setting (default: "samplewise")
+    ignore_index : int, optional
+        Target id of void pixels, which stay out of every value and count, as in
+        ``OHEMCrossEntropyLoss``: give both nodes the same id. Like the losses on two-class
+        logits, the node folds the ids above 1 into 1 before the void test when ``num_classes``
+        is ``None`` and the logits have two channels, so ``ignore_index=1`` makes every object
+        id void; with K set, or on more channels, the ids are compared as they are. A void pixel
+        enters ``fg_iou`` and ``fg_dice`` as background in both the prediction and the target,
+        which leaves their counts untouched (default: -100, PyTorch's default)
 
     Metrics
     -------
@@ -200,22 +270,23 @@ class SegMetrics(Node):
         the score would move with the number of clean frames. Clean frames count in the
         false-alarm rates instead.
     ``pixel_acc``
-        Foreground-binary pixel accuracy over every pixel of the pass, a ``BinaryAccuracy``.
+        Foreground-binary pixel accuracy over every valid pixel of the pass, a
+        ``BinaryAccuracy``.
         With very little foreground it reads close to 1 for almost any model: a sanity floor,
         so rank models by IoU.
     ``false_alarm_frame_rate``
         Fraction of the clean frames with at least one pixel predicted as foreground: the
         false-positive rate over the clean frames of the pass, one sample per frame.
     ``false_alarm_pixel_rate``
-        Fraction of the clean-frame pixels predicted as foreground: the false-positive rate
-        over their pixels.
+        Fraction of the valid clean-frame pixels predicted as foreground: the false-positive
+        rate over those pixels.
     ``iou_<name>`` (``num_classes`` set)
-        IoU of object class k (1 to K-1) on the object frames, the frame rule of ``fg_iou``: a
-        ``BinaryJaccardIndex`` of ``argmax == k`` against ``target == k`` sums the intersections
-        and the unions of the pass.
+        IoU of object class k (1 to K-1) on the object frames, the frame rule of ``fg_iou``:
+        ``argmax == k`` against ``target == k``, with the intersections and the unions summed over
+        the pass. Every class-wise value comes from one K x K pixel count per batch, the counts
+        of ``confusion_matrix(object_frames_only=True)``.
     ``miou_objects`` (``num_classes`` set)
-        Mean of the ``iou_<name>`` values over the object classes whose union is not empty: a
-        ``MulticlassJaccardIndex`` over the object frames gives the per-class values.
+        Mean of the ``iou_<name>`` values over the object classes whose union is not empty.
 
     A value with nothing to count is NaN: ``fg_iou`` and ``fg_dice`` in ``compute()`` for a pass
     without object frames, the false-alarm rates for a pass without clean frames, ``iou_<name>``
@@ -224,10 +295,11 @@ class SegMetrics(Node):
     when every class is NaN. A NaN class is left out of ``miou_objects``; a class that is only
     predicted has IoU 0 and stays in. ``confusion_matrix()`` returns the K x K pixel counts.
 
-    ``forward`` returns the batch's own values on the ``metrics`` port. A batch reports the
-    false-alarm rates only when it holds clean frames, and ``fg_iou``, ``fg_dice``,
-    ``iou_<name>`` and ``miou_objects`` only where its object frames give them a value, so no
-    batch reports NaN.
+    A pass starts at a batch whose context says ``batch_idx == 0``: one val or test loop over one
+    loader (``forward``). ``forward`` returns the batch's own values on the ``metrics`` port. A
+    batch reports the false-alarm rates only when it holds clean frames, and ``fg_iou``,
+    ``fg_dice``, ``iou_<name>`` and ``miou_objects`` only where its object frames give them a
+    value, so no batch reports NaN.
 
     With ``torch.use_deterministic_algorithms(True)``, and on Apple MPS in any mode, torchmetrics
     counts pixels with a comparison table instead of ``torch.bincount``: pixels times K * K
@@ -283,8 +355,10 @@ class SegMetrics(Node):
         num_classes: int | None = None,
         class_names: list[str] | None = None,
         aggregation_level: str = "samplewise",
+        ignore_index: int = VOID_LABEL_DEFAULT,
         **kwargs: Any,
     ) -> None:
+        ignore_index = require_ignore_index(ignore_index)
         if aggregation_level not in _AGGREGATION_LEVELS:
             raise ValueError(
                 f"aggregation_level must be 'samplewise' or 'global', got {aggregation_level!r}"
@@ -315,19 +389,22 @@ class SegMetrics(Node):
                     f"class_names needs one name per class id 0 to {num_classes - 1}, background "
                     f"first ({num_classes} names), got {len(class_names)}"
                 )
-            if len(set(class_names)) != len(class_names) or not all(
-                isinstance(n, str) and n for n in class_names
-            ):
+            # The type check runs first: set() would raise TypeError on a name that is no string.
+            if not all(isinstance(n, str) and n for n in class_names) or len(
+                set(class_names)
+            ) != len(class_names):
                 raise ValueError(f"class_names must be distinct, non-empty strings: {class_names}")
         super().__init__(
             num_classes=num_classes,
             class_names=class_names,
             aggregation_level=aggregation_level,
+            ignore_index=ignore_index,
             **kwargs,
         )
         self.num_classes = num_classes
         self.class_names = class_names
         self.aggregation_level = aggregation_level
+        self.ignore_index = ignore_index
 
         # Every pooled metric is a registered torchmetrics module: the pipeline moves it with
         # the node, and Lightning finds it when the trainer logs it. torchmetrics states are not
@@ -395,9 +472,10 @@ class SegMetrics(Node):
         Returns the batch's own values on the ``metrics`` port (which names a batch reports is
         in the class docstring) and updates the state that ``compute()``, ``pooled_metrics()``
         and ``confusion_matrix()`` read. The state resets when the context says
-        ``batch_idx == 0``, so every val or test pass starts fresh; calls without a context pool
-        until ``reset()``. A batch without pixels (no frames, or frames of size 0) adds
-        nothing and reports no values.
+        ``batch_idx == 0``, so every val or test pass starts fresh, and so does every loader of
+        a pass over several val loaders, since Lightning counts ``batch_idx`` from 0 in each;
+        calls without a context pool until ``reset()``. A batch without pixels (no frames, or
+        frames of size 0) or without a valid pixel adds nothing and reports no values.
 
         Parameters
         ----------
@@ -419,8 +497,10 @@ class SegMetrics(Node):
         RuntimeError
             In a run with more than one process.
         ValueError
-            When the logits have one channel. With ``num_classes`` set, also when the logits
-            do not have K channels or a target id lies outside 0 to K-1.
+            When the logits have one channel, or a target id other than ``ignore_index`` is no
+            class: a negative id, or an id of K or more with ``num_classes`` set or on logits of
+            K > 2 channels. With ``num_classes`` set, also when the logits do not have K
+            channels.
         """
         self._check_one_process()
         if logits.shape[-1] == 1:
@@ -434,20 +514,35 @@ class SegMetrics(Node):
             self.reset()
         if targets.numel() == 0:
             return {"metrics": []}
-        if self.num_classes is not None:
-            self._check_class_ids(self.num_classes, logits, targets)
+        if self.num_classes is not None and logits.shape[-1] != self.num_classes:
+            raise ValueError(
+                f"{self.name}: num_classes={self.num_classes}, but the logits have "
+                f"{logits.shape[-1]} channels"
+            )
+        classes = self.num_classes
+        if classes is None and logits.shape[-1] > 2:
+            # As in the losses: two logits fold the ids above 1 into 1, and a wider head's ids
+            # are class indices.
+            classes = logits.shape[-1]
+        valid = ~void_mask(self.name, targets, self.ignore_index, num_classes=classes)
+        if not bool(valid.any()):
+            return {"metrics": []}
         pred_cls = logits.argmax(dim=-1)  # [B, H, W]
-        pred_fg = pred_cls >= 1
-        tgt_fg = targets >= 1
+        # A void pixel is background in both masks, so the foreground counts never see it.
+        pred_fg = (pred_cls >= 1) & valid
+        tgt_fg = (targets >= 1) & valid
         object_frame = tgt_fg.flatten(1).any(dim=1)  # [B]
+        clean_frame = valid.flatten(1).any(dim=1) & ~object_frame  # all-void frames: neither
         stage = getattr(context, "stage", ExecutionStage.VAL)
         epoch = getattr(context, "epoch", 0)
 
-        values = self._update_foreground(pred_fg, tgt_fg, object_frame)
-        values.update(self._update_false_alarms(pred_fg[~object_frame]))
+        values = self._update_foreground(pred_fg, tgt_fg, valid, object_frame)
+        values.update(self._update_false_alarms(pred_fg[clean_frame], valid[clean_frame]))
         if self.class_metrics is not None:
             values.update(
-                self._update_class_metrics(self.class_metrics, targets, pred_cls, object_frame)
+                self._update_class_metrics(
+                    self.class_metrics, targets, pred_cls, valid, object_frame, clean_frame
+                )
             )
         return {
             "metrics": [
@@ -469,24 +564,11 @@ class SegMetrics(Node):
                 "the graph for a fit on several devices and evaluate on one device afterwards."
             )
 
-    def _check_class_ids(self, k: int, logits: Tensor, targets: Tensor) -> None:
-        """Raise ``ValueError`` unless the logits have K channels and the ids lie in 0 to K-1."""
-        if logits.shape[-1] != k:
-            raise ValueError(
-                f"{self.name}: num_classes={k}, but the logits have {logits.shape[-1]} channels"
-            )
-        lowest, highest = (int(v) for v in torch.aminmax(targets))
-        if lowest < 0 or highest >= k:
-            raise ValueError(
-                f"{self.name}: target ids span {lowest} to {highest}, outside 0 to {k - 1} "
-                f"(num_classes={k})"
-            )
-
     def _update_foreground(
-        self, pred_fg: Tensor, tgt_fg: Tensor, object_frame: Tensor
+        self, pred_fg: Tensor, tgt_fg: Tensor, valid: Tensor, object_frame: Tensor
     ) -> dict[str, float]:
         """Add the batch to ``fg_iou``, ``fg_dice`` and ``pixel_acc``; return its values."""
-        values = {"pixel_acc": float(self.pixel_acc_metric(pred_fg, tgt_fg))}
+        values = {"pixel_acc": float(self.pixel_acc_metric(pred_fg[valid], tgt_fg[valid]))}
         if not bool(object_frame.any()):
             return values
         pred_obj = pred_fg[object_frame].long()  # class ids 0 / 1, as input_format="index" wants
@@ -509,44 +591,54 @@ class SegMetrics(Node):
         values.update({"fg_iou": float(iou), "fg_dice": float(dice)})
         return values
 
-    def _update_false_alarms(self, clean_pred_fg: Tensor) -> dict[str, float]:
+    def _update_false_alarms(self, clean_pred_fg: Tensor, clean_valid: Tensor) -> dict[str, float]:
         """Add the batch's clean frames to the false-alarm rates; return the batch's rates.
 
-        A clean frame's targets are all background, so every pixel predicted as foreground is a
-        false positive, and so is every frame with such a pixel.
+        A clean frame's valid targets are all background, so every valid pixel predicted as
+        foreground is a false positive, and so is every frame with such a pixel. Void pixels are
+        already background in ``clean_pred_fg``; the pixel rate leaves them out of its count.
         """
         if clean_pred_fg.shape[0] == 0:
             return {}
         alarm_frame = clean_pred_fg.flatten(1).any(dim=1)
         frame_rate = self.false_alarm_frame_metric(alarm_frame, torch.zeros_like(alarm_frame))
-        pixel_rate = self.false_alarm_pixel_metric(clean_pred_fg, torch.zeros_like(clean_pred_fg))
+        pixels = clean_pred_fg[clean_valid]
+        pixel_rate = self.false_alarm_pixel_metric(pixels, torch.zeros_like(pixels))
         return {
             "false_alarm_frame_rate": float(frame_rate),
             "false_alarm_pixel_rate": float(pixel_rate),
         }
 
     def _update_class_metrics(
-        self, cm: _ClassMetrics, targets: Tensor, pred_cls: Tensor, object_frame: Tensor
+        self,
+        cm: _ClassMetrics,
+        targets: Tensor,
+        pred_cls: Tensor,
+        valid: Tensor,
+        object_frame: Tensor,
+        clean_frame: Tensor,
     ) -> dict[str, float]:
-        """Add the batch to the class-wise metrics; return the batch's class IoU values."""
+        """Add the batch's valid pixels to the class-wise metrics; return its class IoU values."""
         k = cm.object_confmat.num_classes
-        clean = ~object_frame
-        if bool(clean.any()):
+        if bool(clean_frame.any()):
+            clean = valid & clean_frame[:, None, None]
             for preds, target in _pixel_chunks(pred_cls[clean], targets[clean], k):
                 cm.clean_confmat.update(preds, target)
         if not bool(object_frame.any()):
             return {}
-        pred_obj, tgt_obj = pred_cls[object_frame], targets[object_frame]
-        # The batch's own counts are the difference, so its miou_objects needs no second pass.
+        # The object pixels are counted once; the batch's own K x K counts are the difference and
+        # feed every class-wise value.
+        objects = valid & object_frame[:, None, None]
         before = cm.object_confmat.confmat.clone()
-        for preds, target in _pixel_chunks(pred_obj, tgt_obj, k):
+        for preds, target in _pixel_chunks(pred_cls[objects], targets[objects], k):
             cm.object_confmat.update(preds, target)
-            cm.miou.update(preds, target)
-        values = {
-            name: float(metric(pred_obj == c, tgt_obj == c))
-            for c, (name, metric) in enumerate(zip(self._iou_names, cm.class_iou, strict=True), 1)
-        }
-        values["miou_objects"] = float(_object_class_miou(cm.object_confmat.confmat - before))
+        intersection, union = _intersection_union(cm.object_confmat.confmat - before)
+        cm.miou.update(intersection, union)
+        for metric in cm.class_iou:
+            metric.update(intersection, union)
+        class_iou = _iou(intersection, union)
+        values = {name: float(class_iou[c]) for c, name in enumerate(self._iou_names, 1)}
+        values["miou_objects"] = float(_object_class_miou(class_iou))
         return values
 
     def _pooled_objects(self) -> dict[str, TorchMetric]:
@@ -590,7 +682,8 @@ class SegMetrics(Node):
         NaN here afterwards. ``GradientTrainer.fit`` ends with cuvis-ai-core's post-fit
         evaluation, an ``evaluate_split`` pass over the val and then the test split of the data
         module. After a fit the values are those of the last split evaluated there (the test
-        split when there is one), and NaN when the data module has neither.
+        split when there is one), and NaN when the data module has neither. After a pass over
+        several val loaders they are those of the last loader: each loader is a pass of its own.
         """
         nan = float("nan")
         return {
@@ -605,7 +698,8 @@ class SegMetrics(Node):
         counts behind ``iou_<name>`` and ``miou_objects``. Returns an int64 CPU tensor, all zeros
         before the first batch. The counts survive ``GradientTrainer.validate`` and ``test``
         (the trainer does not log them, so Lightning does not reset them) and reset when the
-        next pass sends its first batch. A pass without batches, such as an empty split, keeps
+        next pass sends its first batch; with several val loaders each loader is a pass, so the
+        counts are those of the last loader. A pass without batches, such as an empty split, keeps
         the counts of the pass before; ``reset()`` clears them. Needs ``num_classes``.
         """
         cm = self.class_metrics

@@ -9,7 +9,7 @@ Monitor training progress and visualize results using TensorBoard integration, m
 
 ## Overview
 
-Cuvis.AI provides comprehensive monitoring and visualization capabilities:
+CUVIS.AI provides comprehensive monitoring and visualization capabilities:
 
 - **TensorBoard Integration**: Centralized logging with the [Visualization Nodes](../catalogs/nodes/index.md#category=visualizer) (TensorBoardMonitorNode and siblings)
 - **Metrics Tracking**: Performance evaluation with specialized metric nodes
@@ -160,8 +160,18 @@ Comprehensive anomaly detection performance metrics.
 | `decisions` | `bool` | `(B,H,W,1)` | Binary predictions |
 | `targets` | `bool` | `(B,H,W,1)` | Ground truth masks |
 | `logits` | `float32` | `(B,H,W,1)` | Optional anomaly scores for AP |
+| `valid` | `bool` | `(B,H,W,1)` | Optional mask of the pixels that are not void |
 
 **Execution**: VAL, TEST stages only
+
+**Void pixels (`valid`)**: a segmentation pipeline connects the `valid` output of
+`SegmentationAnomalyScore` here, next to its `targets_bool`. Every metric then counts only the
+pixels that are not void. The score node decides that by the void label rule of the segmentation
+losses: a pixel is void when its target id is the node's `ignore_index`, and on one or two logits
+every other id above 1 first folds into 1, so `ignore_index=1` makes every object id void. A frame
+is anomalous when a valid target pixel is, and a frame without a valid pixel stays out of the
+image-level metrics. Without `valid` the void pixels count as background. With `valid` the node
+runs in one process only: in a run with more than one it raises a `RuntimeError`.
 
 **Pixel subsample (`pixel_stride`)**: the five metrics above are pixel metrics, so a
 full-frame validation step flattens every pixel of `decisions`, `targets` and `logits`.
@@ -172,6 +182,10 @@ The default is `1` (every pixel); the shipped Dinomaly training presets use `2`,
 270 000 pixels at 1000x1080. Keep the subsample above 50 000 pixels: below that cutoff
 torchmetrics switches to a vectorized path that allocates an `[N, thresholds]` matrix, so an
 aggressive stride costs *more* memory than a mild one (the node logs a warning if you cross it).
+With `valid` the count is that of the valid pixels in the subsample. In deterministic mode and on
+Apple MPS torchmetrics counts a batch at or below the cutoff with a far larger comparison table;
+there the node feeds `average_precision` in chunks, which leaves the value as it is and caps the
+table as long as `ap_thresholds` is 2048 or below.
 
 **Example:**
 

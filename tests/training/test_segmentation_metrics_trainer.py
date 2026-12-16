@@ -396,3 +396,51 @@ def test_a_second_evaluate_split_pass_replaces_the_confusion_matrix() -> None:
         assert seg.confusion_matrix().sum() == 80  # the five frames once, not added up
     seg.reset()
     assert seg.confusion_matrix().sum() == 0
+
+
+def test_two_val_loaders_each_log_the_pooled_values_of_their_own_pass(tmp_path) -> None:
+    """Lightning counts batch_idx from 0 in each val loader and computes the values logged for a
+    loader when that loader ends, before the next one starts. The batch-0 reset therefore gives
+    every ``dataloader_idx`` key the pooled values of its own loader.
+
+    Lightning asks a step for ``dataloader_idx`` once there are several loaders, which
+    cuvis-ai-core's ``GradientTrainer.validation_step`` does not take, so a test-only subclass
+    adds it.
+    """
+    from cuvis_ai_schemas.training import TrainingConfig
+    from pytorch_lightning import LightningDataModule
+    from torch.utils.data import DataLoader
+
+    from cuvis_ai_core.training.trainers import GradientTrainer
+
+    class _SeveralLoaders(GradientTrainer):
+        def validation_step(self, batch, batch_idx, dataloader_idx: int = 0) -> torch.Tensor:
+            return super().validation_step(batch, batch_idx)
+
+    pipe, seg, first = _metric_pipeline()
+    second = _batches(UNEVEN_BATCHES)
+
+    class _TwoValLoaders(LightningDataModule):
+        def val_dataloader(self) -> list[DataLoader]:
+            return [DataLoader(first, batch_size=None), DataLoader(second, batch_size=None)]
+
+    trainer = _SeveralLoaders(
+        pipeline=pipe,
+        datamodule=_TwoValLoaders(),
+        loss_nodes=[],
+        metric_nodes=[seg],
+        training_config=TrainingConfig(
+            accelerator="cpu", devices=1, default_root_dir=str(tmp_path), enable_progress_bar=False
+        ),
+    )
+    logged_first, logged_second = trainer.validate()
+
+    def _loader(logged: dict[str, float], idx: int, names) -> dict[str, float]:
+        return {name: logged[f"seg/{name}/dataloader_idx_{idx}"] for name in names}
+
+    assert _loader(logged_first, 0, seg.POOLED_METRIC_NAMES) == _approx(POOLED)
+    expected = POOLED_UNEVEN["samplewise"]
+    assert _loader(logged_second, 1, expected) == _approx(expected)
+    # The second loader has no clean frame, so it logs no false-alarm rate.
+    assert not any("false_alarm" in key for key in logged_second)
+    assert seg.confusion_matrix().sum() == 48  # the last loader's three frames
