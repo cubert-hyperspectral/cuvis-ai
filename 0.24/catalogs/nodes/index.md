@@ -5358,23 +5358,25 @@ Track the objects a text prompt names across RGB frames with SAM 3.1 Object Mult
 
 Inputs
 
-| Port                   | Dtype     | Shape            | Description                                                     |
-| ---------------------- | --------- | ---------------- | --------------------------------------------------------------- |
-| `rgb_image`            | `float32` | `[1, -1, -1, 3]` |                                                                 |
-| `frame_id` optional    | `int64`   | `[1]`            | Source frame index [1]. If omitted, local stream index is used. |
-| `text_prompt` optional | `any`     | `any`            | Optional text prompt applied on the current frame.              |
+| Port                      | Dtype     | Shape            | Description                                                                                                                     |
+| ------------------------- | --------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `rgb_image`               | `float32` | `[1, -1, -1, 3]` |                                                                                                                                 |
+| `frame_id` optional       | `int64`   | `[1]`            | Source frame index [1]. If omitted, local stream index is used.                                                                 |
+| `text_prompt` optional    | `any`     | `any`            | Optional text prompt; one that differs from the running prompt starts over on the current frame.                                |
+| `new_det_thresh` optional | `float32` | `[1]`            | Lowest detection score that opens a new track and shows a running one, for this call [1]; replaces the `new_det_thresh` hparam. |
 
 Outputs
 
-| Port                 | Dtype     | Shape         | Description                                                                                           |
-| -------------------- | --------- | ------------- | ----------------------------------------------------------------------------------------------------- |
-| `mask`               | `int32`   | `[1, -1, -1]` |                                                                                                       |
-| `object_ids`         | `int64`   | `[1, -1]`     |                                                                                                       |
-| `detection_scores`   | `float32` | `[1, -1]`     |                                                                                                       |
-| `category_ids`       | `int64`   | `[1, -1]`     | Category IDs [1,N], aligned with object_ids.                                                          |
-| `category_semantics` | `uint8`   | `[-1]`        | UTF-8 JSON bytes of the cumulative category-id-to-text mapping, for example {"1":"person","2":"car"}. |
+| Port                   | Dtype     | Shape         | Description                                                                                           |
+| ---------------------- | --------- | ------------- | ----------------------------------------------------------------------------------------------------- |
+| `mask`                 | `int32`   | `[1, -1, -1]` |                                                                                                       |
+| `object_ids`           | `int64`   | `[1, -1]`     |                                                                                                       |
+| `detection_scores`     | `float32` | `[1, -1]`     |                                                                                                       |
+| `category_ids`         | `int64`   | `[1, -1]`     | Category IDs [1,N], aligned with object_ids.                                                          |
+| `category_semantics`   | `uint8`   | `[-1]`        | UTF-8 JSON bytes of the cumulative category-id-to-text mapping, for example {"1":"person","2":"car"}. |
+| `new_det_thresh_range` | `float32` | `[1, 2]`      | Span in which `new_det_thresh` has an effect \[1, 2\]: from `score_threshold_detection` to 1.         |
 
-[View plugin repo (v0.6.1)](https://github.com/cubert-hyperspectral/cuvis-ai-sam3/tree/v0.6.1)
+[View plugin repo (v0.7.0)](https://github.com/cubert-hyperspectral/cuvis-ai-sam3/tree/v0.7.0)
 
 `SAM3BboxPropagation`sam3[↗](https://github.com/cubert-hyperspectral/cuvis-ai-sam3 "Open plugin repo")modelcuvis_ai_sam3.nodeSAM3 streaming propagation with runtime bbox prompts.batchedbboxinferlearnmaskrgbsegstatefultorchtrackvid
 
@@ -5396,7 +5398,7 @@ Outputs
 | `object_ids`       | `int64`   | `[1, -1]`     |             |
 | `detection_scores` | `float32` | `[1, -1]`     |             |
 
-[View plugin repo (v0.6.1)](https://github.com/cubert-hyperspectral/cuvis-ai-sam3/tree/v0.6.1)
+[View plugin repo (v0.7.0)](https://github.com/cubert-hyperspectral/cuvis-ai-sam3/tree/v0.7.0)
 
 `SAM3MaskPropagation`sam3[↗](https://github.com/cubert-hyperspectral/cuvis-ai-sam3 "Open plugin repo")modelcuvis_ai_sam3.nodeSAM3 streaming propagation with runtime label-map prompts.batchedinferlearnmaskrgbsegstatefultorchtrackvid
 
@@ -5419,7 +5421,7 @@ Outputs
 | `object_ids`       | `int64`   | `[1, -1]`     |             |
 | `detection_scores` | `float32` | `[1, -1]`     |             |
 
-[View plugin repo (v0.6.1)](https://github.com/cubert-hyperspectral/cuvis-ai-sam3/tree/v0.6.1)
+[View plugin repo (v0.7.0)](https://github.com/cubert-hyperspectral/cuvis-ai-sam3/tree/v0.7.0)
 
 `SAM3PointExpansion`sam3[↗](https://github.com/cubert-hyperspectral/cuvis-ai-sam3 "Open plugin repo")modelcuvis_ai_sam3.nodeExpand positive/negative click points into one object mask on a single frame.batchedimginferkplearnmaskrgbsegtorch
 
@@ -5441,7 +5443,7 @@ Outputs
 | `object_ids`       | `int64`   | `[1, -1]`     |             |
 | `detection_scores` | `float32` | `[1, -1]`     |             |
 
-[View plugin repo (v0.6.1)](https://github.com/cubert-hyperspectral/cuvis-ai-sam3/tree/v0.6.1)
+[View plugin repo (v0.7.0)](https://github.com/cubert-hyperspectral/cuvis-ai-sam3/tree/v0.7.0)
 
 `SAM3PointPropagation`sam3[↗](https://github.com/cubert-hyperspectral/cuvis-ai-sam3 "Open plugin repo")modelcuvis_ai_sam3.nodeSAM3 streaming propagation with a point prompt.batchedinferkplearnmaskrgbsegstatefultorchtrackvid
 
@@ -5462,7 +5464,7 @@ Outputs
 | `object_ids`       | `int64`   | `[1, -1]`     |             |
 | `detection_scores` | `float32` | `[1, -1]`     |             |
 
-[View plugin repo (v0.6.1)](https://github.com/cubert-hyperspectral/cuvis-ai-sam3/tree/v0.6.1)
+[View plugin repo (v0.7.0)](https://github.com/cubert-hyperspectral/cuvis-ai-sam3/tree/v0.7.0)
 
 `SAM3SegmentEverything`sam3[↗](https://github.com/cubert-hyperspectral/cuvis-ai-sam3 "Open plugin repo")modelcuvis_ai_sam3.nodeSegment everything on one RGB frame using SAM3 point-grid prompting.batchedimginferlearnmaskrgbsegtorch
 
@@ -5483,7 +5485,7 @@ Outputs
 | `object_ids`       | `int64`   | `[1, -1]`     |             |
 | `detection_scores` | `float32` | `[1, -1]`     |             |
 
-[View plugin repo (v0.6.1)](https://github.com/cubert-hyperspectral/cuvis-ai-sam3/tree/v0.6.1)
+[View plugin repo (v0.7.0)](https://github.com/cubert-hyperspectral/cuvis-ai-sam3/tree/v0.7.0)
 
 `SAM3TextPropagation`sam3[↗](https://github.com/cubert-hyperspectral/cuvis-ai-sam3 "Open plugin repo")modelcuvis_ai_sam3.nodeSAM3 streaming propagation with a text/concept prompt.batchedinferlearnmaskrgbsegstatefultexttorchtrackvid
 
@@ -5491,11 +5493,11 @@ SAM3 streaming propagation with a text/concept prompt.
 
 Inputs
 
-| Port                   | Dtype     | Shape            | Description                                                     |
-| ---------------------- | --------- | ---------------- | --------------------------------------------------------------- |
-| `rgb_image`            | `float32` | `[1, -1, -1, 3]` |                                                                 |
-| `frame_id` optional    | `int64`   | `[1]`            | Source frame index [1]. If omitted, local stream index is used. |
-| `text_prompt` optional | `any`     | `any`            | Optional text prompt applied on the current frame.              |
+| Port                   | Dtype     | Shape            | Description                                                                                      |
+| ---------------------- | --------- | ---------------- | ------------------------------------------------------------------------------------------------ |
+| `rgb_image`            | `float32` | `[1, -1, -1, 3]` |                                                                                                  |
+| `frame_id` optional    | `int64`   | `[1]`            | Source frame index [1]. If omitted, local stream index is used.                                  |
+| `text_prompt` optional | `any`     | `any`            | Optional text prompt; one that differs from the running prompt starts over on the current frame. |
 
 Outputs
 
@@ -5507,7 +5509,7 @@ Outputs
 | `category_ids`       | `int64`   | `[1, -1]`     | Category IDs [1,N], aligned with object_ids.                                                          |
 | `category_semantics` | `uint8`   | `[-1]`        | UTF-8 JSON bytes of the cumulative category-id-to-text mapping, for example {"1":"person","2":"car"}. |
 
-[View plugin repo (v0.6.1)](https://github.com/cubert-hyperspectral/cuvis-ai-sam3/tree/v0.6.1)
+[View plugin repo (v0.7.0)](https://github.com/cubert-hyperspectral/cuvis-ai-sam3/tree/v0.7.0)
 
 `SoftChannelSelector`modelcuvis_ai.node.channel_selectorSoft channel selector with temperature-based Gumbel-Softmax selection.dim-redhsilearnonnxpretorch
 
