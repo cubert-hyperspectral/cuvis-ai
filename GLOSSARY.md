@@ -129,6 +129,16 @@ _Avoid_: plugin config, catalog
 One node or data module a plugin manifest offers.
 _Avoid_: node catalog
 
+**Plugin copy**:
+A node a plugin ships that does what a built-in node of the same name does, with the same hyperparameters
+and ports. A pipeline moves from a plugin copy to the built-in by its class path alone. A plugin node takes a
+built-in node's class name only as a plugin copy, until the plugin release that drops it.
+_Avoid_: duplicate, legacy node, shim
+
+**Pinned tag**:
+The release tag of a plugin that its plugin manifest names; the plugin's code is installed from that tag.
+_Avoid_: pin (as a noun), version, ref
+
 **Catalog**:
 The nodes and data modules one server session offers: cuvis-ai-core's own plus those of the plugins its
 client registered.
@@ -265,6 +275,11 @@ Any physical thing the user annotates. Its kind is its class; one particular one
 The name and colour of a class, such as person. COCO calls it a category.
 _Avoid_: label (alone), label class
 
+**Class id**:
+The integer that stands for a class label in a mask. Class id 0 is the background, in every segmentation
+node.
+_Avoid_: category id (COCO's word), label id, class index (alone)
+
 **Instance**:
 One particular object, such as one person. It is one track within a session, or one marked region that is
 not tracked.
@@ -322,6 +337,10 @@ _Avoid_: training run (for the stream), train call
 The per-session process the server starts to run a pipeline.
 _Avoid_: child, child runtime
 
+**Runtime environment**:
+The Python environment the server composes for a runtime from the plugins its pipeline names.
+_Avoid_: child env, child environment
+
 **Launcher**:
 The program that starts the server and owns its settings (CuvisNEXT, a container entrypoint).
 _Avoid_: host app
@@ -342,7 +361,9 @@ The folders a client path must stay inside. Plain "roots" is fine after first us
 _Avoid_: allowed folders, whitelist, sandbox
 
 **Plugins directory**:
-The launcher's folder of plugin manifests, the only ones the server registers when it is set.
+A folder of plugin manifests, one per plugin, that a pipeline's plugin names resolve against: the launcher's,
+a command-line run's, or the one that ships with cuvis-ai. When the launcher's is set, the server registers
+only the manifests in it.
 _Avoid_: plugins folder, catalog
 
 **Health port**:

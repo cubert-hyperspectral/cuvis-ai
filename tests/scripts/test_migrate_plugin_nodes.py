@@ -139,19 +139,25 @@ def test_renamed_classes_keep_their_hparams():
 
 
 @pytest.mark.parametrize(
-    ("plugin_class", "note"),
+    ("plugin_class", "notes"),
     [
-        # the unet Dice clamped an id out of range and took only id 1 on a single logit
-        ("cuvis_ai_unet.node.losses.DiceLoss", "clamped"),
-        # the built-in losses and metric refuse a single-logit head, which the unet nodes accepted
-        ("cuvis_ai_unet.node.losses.CrossEntropyLoss", "single-logit"),
-        ("cuvis_ai_unet.node.losses.OHEMCrossEntropyLoss", "single-logit"),
-        ("cuvis_ai_unet.node.seg_metrics.SegMetrics", "single-logit"),
+        # the unet Dice clamped an id out of range, took only id 1 on a single logit and counted
+        # a negative id as background
+        ("cuvis_ai_unet.node.losses.DiceLoss", ("clamped", "negative id")),
+        # the built-in losses refuse a single-logit head; the unet losses raised on the first
+        # batch that held an object
+        ("cuvis_ai_unet.node.losses.CrossEntropyLoss", ("single-logit", "IndexError")),
+        ("cuvis_ai_unet.node.losses.OHEMCrossEntropyLoss", ("single-logit", "IndexError")),
+        # the built-in metric refuses a single-logit head; the unet one scored all background
+        (
+            "cuvis_ai_unet.node.seg_metrics.SegMetrics",
+            ("single-logit", "every pixel as background"),
+        ),
         # the built-in score can average one pixel fewer at a top_frac other than 0.001
-        ("cuvis_ai_unet.node.scoring.SegmentationAnomalyScore", "recheck frame thresholds"),
+        ("cuvis_ai_unet.node.scoring.SegmentationAnomalyScore", ("recheck frame thresholds",)),
     ],
 )
-def test_unet_segmentation_nodes_become_the_builtins(plugin_class, note):
+def test_unet_segmentation_nodes_become_the_builtins(plugin_class, notes):
     hparams = {"top_frac": 0.01} if plugin_class.endswith("Score") else {}
     doc = {
         "plugins": ["unet"],
@@ -168,7 +174,9 @@ def test_unet_segmentation_nodes_become_the_builtins(plugin_class, note):
     module, name = builtin.rsplit(".", 1)
     assert hasattr(importlib.import_module(module), name)
     assert len(report.notes) == 1
-    assert note in report.notes[0]
+    for note in notes:
+        assert note in report.notes[0]
+    assert "logged zeros" not in report.notes[0]
 
 
 def test_score_range_becomes_the_pooled_statistical_normalizer():
