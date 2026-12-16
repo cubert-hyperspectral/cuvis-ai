@@ -6,7 +6,7 @@
 #
 # No `weights:` block on purpose: the cubert-gmbh/adaclip and cubert-gmbh/clip mirrors are gated
 # (no licence covers the weights; the heads' training data includes MVTec AD, which is
-# non-commercial) and cuvis-ai-core downloads registry rows anonymously, so the CuvisNEXT
+# non-commercial) and cuvis-ai-core downloads registry rows anonymously, so the CUVIS.NEXT
 # installer would fail on them. The plugin keeps its WEIGHTS; its README says how to get access
 # and provision the files. scripts.regenerate_plugin_manifests leaves the block out for this
 # manifest and checks its node metadata only; a direct emit_metadata run writes it back.

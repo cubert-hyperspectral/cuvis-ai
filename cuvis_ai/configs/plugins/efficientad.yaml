@@ -1,6 +1,6 @@
 # EfficientAD plugin manifest
 #
-# EfficientAD for Cuvis.AI: student-teacher + autoencoder anomaly maps of an RGB frame (anomalib 2.1.0 model).
+# EfficientAD for CUVIS.AI: student-teacher + autoencoder anomaly maps of an RGB frame (anomalib 2.1.0 model).
 #
 # To use it, declare `plugins: [efficientad]` in the pipeline yaml and point
 # the loader at the plugins directory that holds this manifest:

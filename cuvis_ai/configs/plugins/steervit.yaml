@@ -1,6 +1,6 @@
 # SteerViT plugin manifest
 #
-# SteerViT for Cuvis.AI: prompt-steered DINOv2 patch features and a zero-shot prompted anomaly map.
+# SteerViT for CUVIS.AI: prompt-steered DINOv2 patch features and a zero-shot prompted anomaly map.
 #
 # To use it, declare `plugins: [steervit]` in the pipeline yaml and point
 # the loader at the plugins directory that holds this manifest:
