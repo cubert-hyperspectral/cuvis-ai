@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.24.1 - 2026-12-16
 
 - Bumped the `sam3` manifest pin v0.6.1 to v0.7.0 and regenerated its node metadata from that tag. `SAM31TextPropagation` gains the optional input `new_det_thresh` and the output `new_det_thresh_range`, so CUVIS.NEXT offers the score limit as a slider on a running live view; objects below the limit are hidden and come back when it is lowered. Without the input the node gives the same masks as 0.6.1. Behavior change for pipelines that send several prompts into one `SAM3TextPropagation` stream: a new prompt now replaces the running one, where 0.6.1 added its objects to the old ones. The same nodes and the same weights rows are listed as before.
 - The header comments of five plugin manifests write the product names as CUVIS.NEXT and CUVIS.AI.
