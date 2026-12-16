@@ -12,6 +12,7 @@ from cuvis_ai.node.conversion import SegmentationAnomalyScore
 from cuvis_ai.node.losses import (
     VOID_LABEL_DEFAULT,
     CrossEntropyLoss,
+    DiceLoss,
     OHEMCrossEntropyLoss,
     void_mask,
 )
@@ -151,6 +152,54 @@ def test_on_a_four_class_head_the_ids_are_compared_as_they_are(ignore_index: int
     assert torch.allclose(cross_entropy.forward(logits, WIDE_MASK)["loss"], per_pixel[valid].mean())
 
 
+# The ids 0, 1 and 2 on 1, 2 and 4 pixels with the void label 1. Where a node folds, id 2 becomes 1
+# and is void too; where it reads class indices, only id 1 is void.
+FOLD_MASK = torch.tensor([[[0, 1, 1, 2, 2, 2, 2]]], dtype=torch.int32)
+FOLD_VALID_IDS = {1: [0], 2: [0], 3: [0, 2], 4: [0, 2]}
+# ratio 1e9 with min_kept 0: OHEM keeps every valid pixel.
+OHEM_KEEPS_ALL = {"ratio": 1e9, "min_kept": 0}
+
+
+@pytest.mark.parametrize("channels", [1, 2, 3, 4])
+def test_the_five_nodes_fold_on_the_same_heads(channels: int) -> None:
+    """Each node decides in its own code whether it folds: SegmentationAnomalyScore and DiceLoss on
+    one or two logits, CrossEntropyLoss, OHEMCrossEntropyLoss and SegMetrics without num_classes on
+    two. One mask over one to four logits pins that they agree on every head width."""
+    valid = torch.isin(FOLD_MASK, torch.tensor(FOLD_VALID_IDS[channels]))
+    logits = torch.randn(
+        1, 1, FOLD_MASK.shape[-1], channels, generator=torch.Generator().manual_seed(0)
+    )
+    # The valid pixels cut out. The losses run on them with the default void label, which the cut
+    # holds no pixel of, so a node that folds on the wrong heads cannot shrink the cut's pixels too.
+    logits_cut = logits[valid].view(1, 1, -1, channels)
+    mask_cut = FOLD_MASK[valid].view(1, 1, -1)
+
+    score = SegmentationAnomalyScore(ignore_index=1).forward(logits=logits, targets=FOLD_MASK)
+    assert torch.equal(score["valid"][..., 0], valid)
+
+    # The cut gives the same Dice loss: _soft_dice_loss multiplies the void pixels out of both of
+    # its sums.
+    dice = DiceLoss(ignore_index=1).forward(logits, FOLD_MASK)["loss"]
+    assert torch.allclose(dice, DiceLoss().forward(logits_cut, mask_cut)["loss"])
+
+    if channels == 1:
+        # CrossEntropyLoss, OHEMCrossEntropyLoss and SegMetrics refuse a single logit, as their
+        # test_single_logit_head_raises and test_forward_rejects_a_single_logit_head pin.
+        return
+
+    seg = SegMetrics(name="seg", ignore_index=1)
+    seg.forward(logits, FOLD_MASK, context=Context(stage=ExecutionStage.VAL, batch_idx=0))
+    acc = seg.pooled_metrics()["pixel_acc"]
+    assert int(acc.tp + acc.fp + acc.tn + acc.fn) == int(valid.sum())
+
+    # The cut gives the same cross-entropy: both losses are the mean over the valid pixels, and
+    # ratio 1e9 with min_kept 0 makes OHEM keep every one of them.
+    for loss_class, kwargs in ((CrossEntropyLoss, {}), (OHEMCrossEntropyLoss, OHEM_KEEPS_ALL)):
+        loss = loss_class(ignore_index=1, **kwargs).forward(logits, FOLD_MASK)["loss"]
+        cut = loss_class(**kwargs).forward(logits_cut, mask_cut)["loss"]
+        assert torch.allclose(loss, cut), loss_class.__name__
+
+
 def test_on_a_four_class_head_an_id_of_four_or_more_raises_and_on_two_it_folds() -> None:
     """The metric nodes check the ids against the channels as the losses do; on two logits (the
     score also on one) id 4 folds into 1 and counts as foreground."""
@@ -165,4 +214,8 @@ def test_on_a_four_class_head_an_id_of_four_or_more_raises_and_on_two_it_folds()
     for channels in (1, 2):
         out = SegmentationAnomalyScore().forward(logits=logits[..., :channels], targets=targets)
         assert out["targets_bool"][..., 0].tolist() == [[[False, True, True]]]
-    SegMetrics(name="seg").forward(logits[..., :2], targets, context=context)
+    seg = SegMetrics(name="seg")
+    seg.forward(logits[..., :2], targets, context=context)
+    acc = seg.pooled_metrics()["pixel_acc"]
+    assert int(acc.tp + acc.fp + acc.tn + acc.fn) == 3
+    assert int(acc.tp + acc.fn) == 2  # ids 3 and 4 fold into 1: two foreground pixels

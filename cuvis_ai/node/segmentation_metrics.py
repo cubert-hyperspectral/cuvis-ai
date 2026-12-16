@@ -3,9 +3,11 @@
 ``SegMetrics`` scores a segmentation head at validation and test. Its foreground metrics compare
 ``argmax >= 1`` with ``target >= 1``. Every pass also counts false alarms on the frames without
 objects, and with ``num_classes`` set the node adds class-wise IoU and a confusion matrix. Void
-pixels, the target id ``ignore_index``, stay out of every count, by the void label rule the node
-shares with ``OHEMCrossEntropyLoss`` and ``SegmentationAnomalyScore``.
-``AnomalyDetectionMetrics`` covers binary anomaly decisions; this node covers class logits.
+pixels stay out of every count. The node finds them by the void label rule it shares with the
+segmentation losses and ``SegmentationAnomalyScore``: a pixel is void when its target id is
+``ignore_index``, and on two logits without ``num_classes`` the other ids above 1 fold into 1 before
+that test. ``AnomalyDetectionMetrics`` covers binary anomaly decisions; this node covers class
+logits.
 
 A trainer turns per-batch metrics into one value per pass on one of two paths. A name in
 ``POOLED_METRIC_NAMES`` is pooled: cuvis-ai-core's ``GradientTrainer`` logs the live torchmetrics
@@ -13,17 +15,16 @@ object ``pooled_metrics()`` returns and Lightning computes it once at the end of
 ``evaluate_split`` (the evaluation after a fit, and the test of a statistical-only trainrun)
 computes the same objects once at the end of its pass. The logged value is then the value pooled
 over the whole pass. With several val loaders each loader is a pass of its own: Lightning counts
-``batch_idx`` from 0 in every loader and logs each loader's values under its own
-``dataloader_idx`` key when that loader ends. This needs a trainer whose ``validation_step``
-takes ``dataloader_idx``; cuvis-ai-core's ``GradientTrainer`` does not take it yet, and Lightning
-refuses several val loaders there before any node runs. Every other name is logged per batch:
-Lightning averages the batch values weighted by the batch size, ``evaluate_split`` takes their
-plain mean.
-Every metric of this node is pooled, so its logged values do not depend on the batch size. They
-equal ``compute()`` read after an ``evaluate_split`` pass, or a ``Predictor`` pass with
-``stage=ExecutionStage.TEST`` (or ``VAL``): at its default inference stage the node does not run.
-After ``GradientTrainer.validate`` or ``test`` ``compute()`` reads NaN, and after a fit it holds
-the post-fit evaluation of the last split (see its docstring).
+``batch_idx`` from 0 in every loader and logs each loader's values under its own ``dataloader_idx``
+key when that loader ends. This needs a trainer whose ``validation_step`` takes ``dataloader_idx``;
+cuvis-ai-core's ``GradientTrainer`` does not take it, so Lightning refuses several val loaders there
+before the first validation batch. Every other name is logged per batch: Lightning averages the
+batch values weighted by the batch size, ``evaluate_split`` takes their plain mean. Every metric of
+this node is pooled, so its logged values do not depend on the batch size. They equal ``compute()``
+read after an ``evaluate_split`` pass, or a ``Predictor`` pass with ``stage=ExecutionStage.TEST``
+(or ``VAL``): at its default inference stage the node does not run. After
+``GradientTrainer.validate`` or ``test`` ``compute()`` reads NaN, and after a fit it holds the
+post-fit evaluation of the last split (see its docstring).
 
 Only the trainer's logger gets these pooled values. The ``metrics`` port carries each batch's
 own values, so a node wired to the port, such as a ``TensorBoardMonitorNode``, writes per-batch
