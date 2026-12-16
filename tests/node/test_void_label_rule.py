@@ -19,6 +19,8 @@ from cuvis_ai.node.losses import (
 from cuvis_ai.node.segmentation_metrics import SegMetrics
 
 IDS = torch.tensor([[[0, 1, 2], [255, 7, 0]]], dtype=torch.int32)
+# ratio 1e9 with min_kept 0: OHEM keeps every valid pixel, so its loss is their mean.
+OHEM_KEEPS_ALL = {"ratio": 1e9, "min_kept": 0}
 
 
 @pytest.mark.parametrize(
@@ -108,8 +110,7 @@ def test_the_loss_the_metrics_and_the_score_agree_on_the_void_pixels(ignore_inde
     acc = seg.pooled_metrics()["pixel_acc"]
     assert int(acc.tp + acc.fp + acc.tn + acc.fn) == int(valid.sum())
 
-    # ratio 1e9 and min_kept 0 keep every valid pixel, so the loss is their mean
-    ohem = OHEMCrossEntropyLoss(ratio=1e9, min_kept=0, ignore_index=ignore_index)
+    ohem = OHEMCrossEntropyLoss(ignore_index=ignore_index, **OHEM_KEEPS_ALL)
     per_pixel = F.cross_entropy(logits.permute(0, 3, 1, 2), (MASK > 0).long(), reduction="none")
     assert torch.allclose(ohem.forward(logits, MASK)["loss"], per_pixel[valid].mean())
 
@@ -146,7 +147,7 @@ def test_on_a_four_class_head_the_ids_are_compared_as_they_are(ignore_index: int
         assert int(acc.tp + acc.fp + acc.tn + acc.fn) == int(valid.sum()), num_classes
 
     per_pixel = F.cross_entropy(logits.permute(0, 3, 1, 2), WIDE_MASK.long(), reduction="none")
-    ohem = OHEMCrossEntropyLoss(ratio=1e9, min_kept=0, ignore_index=ignore_index)
+    ohem = OHEMCrossEntropyLoss(ignore_index=ignore_index, **OHEM_KEEPS_ALL)
     assert torch.allclose(ohem.forward(logits, WIDE_MASK)["loss"], per_pixel[valid].mean())
     cross_entropy = CrossEntropyLoss(ignore_index=ignore_index)
     assert torch.allclose(cross_entropy.forward(logits, WIDE_MASK)["loss"], per_pixel[valid].mean())
@@ -156,8 +157,6 @@ def test_on_a_four_class_head_the_ids_are_compared_as_they_are(ignore_index: int
 # and is void too; where it reads class indices, only id 1 is void.
 FOLD_MASK = torch.tensor([[[0, 1, 1, 2, 2, 2, 2]]], dtype=torch.int32)
 FOLD_VALID_IDS = {1: [0], 2: [0], 3: [0, 2], 4: [0, 2]}
-# ratio 1e9 with min_kept 0: OHEM keeps every valid pixel.
-OHEM_KEEPS_ALL = {"ratio": 1e9, "min_kept": 0}
 
 
 @pytest.mark.parametrize("channels", [1, 2, 3, 4])
@@ -193,7 +192,7 @@ def test_the_five_nodes_fold_on_the_same_heads(channels: int) -> None:
     assert int(acc.tp + acc.fp + acc.tn + acc.fn) == int(valid.sum())
 
     # The cut gives the same cross-entropy: both losses are the mean over the valid pixels, and
-    # ratio 1e9 with min_kept 0 makes OHEM keep every one of them.
+    # OHEM_KEEPS_ALL makes OHEM keep every one of them.
     for loss_class, kwargs in ((CrossEntropyLoss, {}), (OHEMCrossEntropyLoss, OHEM_KEEPS_ALL)):
         loss = loss_class(ignore_index=1, **kwargs).forward(logits, FOLD_MASK)["loss"]
         cut = loss_class(**kwargs).forward(logits_cut, mask_cut)["loss"]

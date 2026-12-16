@@ -183,9 +183,9 @@ The default is `1` (every pixel); the shipped Dinomaly training presets use `2`,
 torchmetrics switches to a vectorized path that allocates an `[N, thresholds]` matrix, so an
 aggressive stride costs *more* memory than a mild one (the node logs a warning if you cross it).
 With `valid` the count is that of the valid pixels in the subsample. In deterministic mode and on
-Apple MPS torchmetrics counts such a batch with a far larger comparison table; there the node
-feeds `average_precision` in chunks, which leaves the value as it is and caps the table as long
-as `ap_thresholds` is 2048 or below.
+Apple MPS torchmetrics counts a batch at or below the cutoff with a far larger comparison table;
+there the node feeds `average_precision` in chunks, which leaves the value as it is and caps the
+table as long as `ap_thresholds` is 2048 or below.
 
 **Example:**
 
