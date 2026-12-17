@@ -64,6 +64,29 @@ def test_read_pin_installs_the_manifest_extras(tmp_path):
     assert pin.requirement == f"cuvis-ai-rfdetr[train] @ git+{repo}@v1.2.3"
 
 
+def test_read_pin_leaves_out_the_extras_the_table_names_for_that_manifest(tmp_path):
+    """rfdetr_tensorrt is checked without TensorRT; another manifest keeps the same extra."""
+    repo = "https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr.git"
+    variant = {"package_name": "cuvis-ai-rfdetr", "repo": repo, "extras": ["tensorrt", "train"]}
+    tensorrt = helper.read_pin(_git_manifest(tmp_path, "rfdetr_tensorrt", **variant))
+    other = helper.read_pin(_git_manifest(tmp_path, "rfdetr_train", **variant))
+
+    assert tensorrt.extras == ("train",)
+    assert tensorrt.requirement == f"cuvis-ai-rfdetr[train] @ git+{repo}@v1.2.3"
+    assert other.extras == ("tensorrt", "train")
+
+
+def test_every_extra_left_out_is_one_its_manifest_asks_for():
+    """An entry that no longer matches (a renamed extra) would let the download back in."""
+    for name, left_out in helper.EXTRAS_NOT_INSTALLED.items():
+        path = helper.PLUGINS_DIR / f"{name}.yaml"
+        document = yaml.safe_load(path.read_text(encoding="utf-8"))
+        assert set(left_out) <= set(document.get("extras") or []), name
+        pin = helper.read_pin(path)
+        assert pin is not None, name
+        assert not set(left_out) & set(pin.extras), name
+
+
 @pytest.mark.parametrize("extras", ["train", [["train"]], {"train": True}])
 def test_read_pin_refuses_extras_that_are_no_list_of_names(tmp_path, extras):
     with pytest.raises(ValueError, match="rfdetr_train.yaml: extras must be a list"):

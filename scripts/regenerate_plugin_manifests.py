@@ -26,6 +26,11 @@ The adaclip manifest leaves its weights out as well (gated mirrors), but it is s
 ``WEIGHTS_MODULE_OVERRIDES`` points emit_metadata at a weights module that does not exist,
 so the weights comparison is skipped and the node metadata is still checked and written.
 
+The rfdetr_tensorrt manifest asks for the plugin's tensorrt extra, which its environment here
+leaves out (``EXTRAS_NOT_INSTALLED``): RFDETRSegmenter imports TensorRT only to build or run an
+engine, and emit_metadata only imports and reads the class. The check, and a regeneration after
+a pin bump, then need no TensorRT download (about 2.5 GB).
+
 What a manifest says about a hyperparameter is what the plugin's code at the pinned tag says.
 A wrong or missing description, range or choice is corrected in the plugin and arrives with
 its next release, never by editing the manifest by hand: the check would report it as drift.
@@ -64,6 +69,12 @@ WEIGHTS_MODULE_OVERRIDES = {
     "adaclip": "cuvis_ai_adaclip.manifest_omits_weights",  # gated mirrors, see its header
 }
 
+# Extras a manifest asks for that its environment here leaves out, because its node classes
+# import them only when they run and emit_metadata only imports and reads the classes.
+EXTRAS_NOT_INSTALLED = {
+    "rfdetr_tensorrt": ("tensorrt",),  # TensorRT, only to build or run an engine
+}
+
 
 @dataclass(frozen=True)
 class Pin:
@@ -90,8 +101,9 @@ def read_pin(manifest_path: Path) -> Pin | None:
     package is then called like the plugin. A release that is named by half, a ``repo``
     without a ``tag`` or the reverse, is a mistake in the manifest and raises ``ValueError``:
     left out, it would drop from the check without a word. The manifest's ``extras`` go into
-    the requirement; anything but a list of names raises ``ValueError`` (a bare ``train``
-    would otherwise become the extras ``t``, ``r``, ``a``, ``i``, ``n``).
+    the requirement, except those ``EXTRAS_NOT_INSTALLED`` names for it; anything but a list of
+    names raises ``ValueError`` (a bare ``train`` would otherwise become the extras ``t``,
+    ``r``, ``a``, ``i``, ``n``).
     """
     document = yaml.safe_load(manifest_path.read_text(encoding="utf-8")) or {}
     if document.get("path"):
@@ -113,7 +125,8 @@ def read_pin(manifest_path: Path) -> Pin | None:
         raise ValueError(
             f"{manifest_path.name}: extras must be a list of names, such as [train]; got {extras!r}"
         )
-    extras = tuple(extras)
+    left_out = EXTRAS_NOT_INSTALLED.get(manifest_path.stem, ())
+    extras = tuple(extra for extra in extras if extra not in left_out)
     return Pin(name=manifest_path.stem, package=package, repo=repo, tag=tag, extras=extras)
 
 

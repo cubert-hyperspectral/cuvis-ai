@@ -12,9 +12,10 @@ name: Weights Compatibility
 # drift. A test keeps the matrix in step with the manifests and names the two that are left
 # out. adaclip's manifest leaves its weights out too (gated mirrors), but it stays in the
 # matrix: the helper skips only the weights comparison for it and still checks its node
-# metadata. The job runs when a manifest changes, when the lock file moves
-# the core version, when the helper or this workflow changes, and on demand, which is the
-# release runbook step before a cuvis-ai tag.
+# metadata. rfdetr_tensorrt is checked without its tensorrt extra: the helper leaves it out,
+# so the runner downloads no TensorRT. The job runs when a manifest changes, when the lock
+# file moves the core version, when the helper or this workflow changes, and on demand, which
+# is the release runbook step before a cuvis-ai tag.
 
 on:
   pull_request:
@@ -48,6 +49,7 @@ jobs:
           - dinomaly
           - efficientad
           - rfdetr
+          - rfdetr_tensorrt
           - rfdetr_train
           - rtsam2
           - sam3
