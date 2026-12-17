@@ -14,8 +14,9 @@ name: Weights Compatibility
 # matrix: the helper skips only the weights comparison for it and still checks its node
 # metadata. steervit's manifest carries the plugin's rows without the research-use original:
 # the helper compares it with scripts/commercial_weights_steervit.py instead of the plugin's own
-# weights module. The job runs when a manifest changes, when the lock file moves
-# the core version, when the helper or this workflow changes, and on demand, which is the
+# weights module. rfdetr_tensorrt is checked without its tensorrt extra: the helper leaves it out,
+# so the runner downloads no TensorRT. The job runs when a manifest changes, when the lock file
+# moves the core version, when the helper or this workflow changes, and on demand, which is the
 # release runbook step before a cuvis-ai tag.
 
 on:
@@ -51,6 +52,7 @@ jobs:
           - dinomaly
           - efficientad
           - rfdetr
+          - rfdetr_tensorrt
           - rfdetr_train
           - rtsam2
           - sam3

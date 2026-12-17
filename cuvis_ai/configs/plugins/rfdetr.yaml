@@ -3,7 +3,8 @@
 # RF-DETR (Roboflow, Apache-2.0 tier) object detection and segmentation for CUVIS.AI and the
 # band and gate nodes the walnut segmentation pipelines use with it. The training nodes
 # (trainable model, loss, mAP metric) need the plugin's train extra and are listed in
-# rfdetr_train.yaml.
+# rfdetr_train.yaml. A pipeline whose RFDETRSegmenter runs with backend: tensorrt also lists
+# rfdetr_tensorrt.yaml, which adds the plugin's tensorrt extra.
 #
 # To use it, declare `plugins: [rfdetr]` in the pipeline yaml and point
 # the loader at the plugins directory that holds this manifest:
