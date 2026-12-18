@@ -78,7 +78,7 @@ EXTRAS_NOT_INSTALLED = {
 
 
 def extra_name(extra: str) -> str:
-    """An extra's name normalised per PEP 685 (``TensorRT`` and ``tensor_rt`` read as one).
+    """An extra's name normalised per PEP 685 (``TensorRT`` reads as ``tensorrt``).
 
     The same rule as ``packaging.utils.canonicalize_name``; the drift workflow runs this helper
     with click and pyyaml only.
