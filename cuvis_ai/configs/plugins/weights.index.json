@@ -476,8 +476,8 @@
         "steervit_dinov2_base.pth"
       ],
       "selected_by": "checkpoint",
-      "default": true,
-      "plugin_default": true,
+      "default": false,
+      "plugin_default": false,
       "explicit_path_hparams": [],
       "cache_dir_name": "models--JonaRuthardt--SteerViT",
       "description": "Original SteerViT checkpoint, DINOv2 base variant: the prompt connector, the gated cross-attention layers and the segmentation head (JonaRuthardt/SteerViT at 4468b691). The upstream model card marks it for research use since 9 Oct 2026; for a product use a commercial checkpoint.",
@@ -509,8 +509,8 @@
         "steervit_dinov2_commercial_base.pth"
       ],
       "selected_by": "checkpoint",
-      "default": false,
-      "plugin_default": false,
+      "default": true,
+      "plugin_default": true,
       "explicit_path_hparams": [],
       "cache_dir_name": "models--cubert-gmbh--steervit-commercial",
       "description": "Commercial SteerViT checkpoint, DINOv2 base variant (ViT-B/14 trunk, 768-d features), published by the authors under Apache-2.0 (mirror of JonaRuthardt/SteerViT at 18469724, unmodified).",
