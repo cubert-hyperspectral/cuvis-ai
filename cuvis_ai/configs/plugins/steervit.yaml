@@ -5,6 +5,12 @@
 # To use it, declare `plugins: [steervit]` in the pipeline yaml and point
 # the loader at the plugins directory that holds this manifest:
 #   uv run restore-pipeline --pipeline-path <pipeline>.yaml --plugins-dir cuvis_ai/configs/plugins
+#
+# The `weights:` block leaves out the plugin's original SteerViT checkpoint, steervit_dinov2_base:
+# its upstream model card marks it for research use, and CUVIS.NEXT and download-model provision
+# only rows whose license allows commercial use. scripts.regenerate_plugin_manifests reads the
+# rows through scripts/commercial_weights_steervit.py; a direct emit_metadata run writes the row
+# back. A pipeline that names the original still loads it where the plugin can download it.
 
 name: steervit
 # Local development override (optional):
@@ -56,19 +62,6 @@ capabilities:
     backend: {type: str, default: torch, description: "``\"torch\"`` (default) runs the model in PyTorch. ``\"tensorrt\"`` runs a TensorRT engine of the same backbone pass and head (CUDA only), one engine per batch size (a tiled node sees its tiles as one batch). Its precision follows the options above: ``autocast_dtype=\"float16\"`` -> fp16 engine, ``tf32`` -> TF32 engine, neither -> IEEE float32 engine. TensorRT's fp16 moves the features more than autocast does; re-validate and re-calibrate a pipeline, and re-time it on the target GPU. Engines are specific to one GPU, TensorRT version, weights and prompt set; build them once per machine: ``python -m cuvis_ai_steervit.trt_engine build-pipeline <pipeline.yaml>``. Needs the ``tensorrt`` package (the plugin's ``tensorrt`` extra). Not offered for ``bfloat16``, nor with a ``feature_prompt`` outside ``prompts`` (that costs a second pass)."}
     engine_dir: {type: str, nullable: true, description: ':func:`cuvis_ai_steervit.trt_engine.default_engine_dir`). Engine file names carry the precision, a fingerprint of the weights and prompts, the batch, the resolution, the GPU and the TensorRT version, so one directory can serve several machines and pipelines.'}
 weights:
-- name: steervit_dinov2_base
-  display_name: SteerViT (DINOv2 base, research)
-  summary: Prompt-steered features and zero-shot anomaly maps
-  used_for: [Anomaly detection, Zero-shot, Text prompts]
-  repo_id: JonaRuthardt/SteerViT
-  filename: steervit_dinov2_base.pth
-  revision: 4468b69138d397fd329df00e80093387c26c77b2
-  sha256: 3ee74e5fba5cdbcbbdc35042b59fc44d54a68864724186c0ba4f5e2174892e3a
-  size_bytes: 92849183
-  license: Research use only
-  aliases: [steervit_dinov2_base.pth]
-  selected_by: checkpoint
-  description: 'Original SteerViT checkpoint, DINOv2 base variant: the prompt connector, the gated cross-attention layers and the segmentation head (JonaRuthardt/SteerViT at 4468b691). The upstream model card marks it for research use since 9 Oct 2026; for a product use a commercial checkpoint.'
 - name: steervit_dinov2_commercial_small
   display_name: SteerViT commercial (DINOv2 small)
   summary: Prompt-steered features, commercial use (Apache-2.0)

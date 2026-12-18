@@ -5,7 +5,9 @@ and the DINOv2 backbone (`dinomaly`). Every one of these files is served from a 
 Face repository under the [`cubert-gmbh`](https://huggingface.co/cubert-gmbh) organisation:
 byte-identical to the upstream release, pinned to a mirror commit, and sha256-verified on
 download. No Hugging Face account, token, or licence click-through is needed. The AdaCLIP
-weights are the exception; see [AdaCLIP: gated weights](#adaclip-gated-weights).
+weights are the exception; see [AdaCLIP: gated weights](#adaclip-gated-weights). The original
+SteerViT checkpoint is left out too; see
+[SteerViT: the research-use checkpoint](#steervit-the-research-use-checkpoint).
 
 Each plugin declares its weights in its own `weights.py` (a tuple of
 `cuvis_ai_schemas.plugin.PluginWeightEntry` rows) and registers them with cuvis-ai-core's
@@ -71,6 +73,18 @@ download fetches them. With access granted on Hugging Face, provision the files 
 describes; an AdaCLIP node that finds no weights raises an error with the commands and the
 cache folder filled in. Because the rows are not in the manifests, `download-model status`
 does not list these files.
+
+## SteerViT: the research-use checkpoint
+
+The steervit plugin declares the original SteerViT checkpoint, `steervit_dinov2_base`, which its
+upstream model card marks for research use. The steervit manifest here carries the plugin's
+other rows only: `scripts.regenerate_plugin_manifests` reads them through
+`scripts/commercial_weights_steervit.py`, which keeps the rows whose license allows commercial
+use (`scripts/commercial_weights.py`). So neither `download-model` nor the CUVIS.NEXT weights
+download offers the original, and a test fails when any third-party row in `weights.index.json`
+carries a license outside that list. The default, `steervit_dinov2_commercial_base`, is
+Apache-2.0. A pipeline that names the original still loads it where the plugin can download
+the file, because the plugin registers its own rows when it is imported.
 
 ## Where the files go
 
@@ -285,7 +299,11 @@ The adaclip manifest is the exception (see [AdaCLIP: gated weights](#adaclip-gat
 `--weights-module cuvis_ai_adaclip.manifest_omits_weights`, a module the plugin does not have,
 so the regeneration leaves the `weights:` block out and `--check` compares the node metadata
 only. A direct `emit_metadata` run without that override writes the block back; delete it again
-before regenerating the index.
+before regenerating the index. The steervit manifest passes
+`--weights-module scripts.commercial_weights_steervit` instead, a module of this repository
+that emit_metadata finds when it runs from the repository root, so the block keeps every row
+but the research-use one (see
+[SteerViT: the research-use checkpoint](#steervit-the-research-use-checkpoint)).
 
 `emit_metadata --check` reports a drifted field without writing; the `Weights Compatibility`
 workflow runs it for every weight-bearing manifest whenever a manifest changes and on manual

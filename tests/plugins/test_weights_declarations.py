@@ -14,6 +14,7 @@ import pytest
 from cuvis_ai_schemas.plugin import PluginWeightEntry, load_plugin_manifest
 
 from cuvis_ai_core.data.model_weights import TRAINED_PIPELINES, ModelRegistryConflict, ModelWeights
+from scripts.commercial_weights import COMMERCIAL_LICENSES
 from scripts.weights_index import INDEX_PATH, PLUGINS_DIR, generate
 
 pytestmark = pytest.mark.unit
@@ -27,15 +28,6 @@ WEIGHT_BEARING_PLUGINS = {"sam3", "rtsam2", "dinomaly", "steervit"}
 GATED_MIRRORS = {
     "cubert-gmbh/adaclip": "no licence covers the AdaCLIP heads, trained partly on MVTec AD",
     "cubert-gmbh/clip": "no licence covers the OpenAI CLIP weights",
-}
-
-# Rows served from the upstream repository instead of a cubert-gmbh mirror, with the reason;
-# every other row lives on a public cubert-gmbh mirror.
-UPSTREAM_SERVED = {
-    ("steervit", "steervit_dinov2_base"): (
-        "JonaRuthardt/SteerViT",
-        "the authors label the file research-only, so the cubert-gmbh mirror stays gated",
-    ),
 }
 
 
@@ -60,15 +52,23 @@ def test_no_weights_index_row_points_at_a_gated_mirror() -> None:
     assert not gated, f"rows on gated mirrors reached weights.index.json: {gated}"
 
 
+def test_every_third_party_weight_row_allows_commercial_use() -> None:
+    doc = json.loads(INDEX_PATH.read_text(encoding="utf-8"))
+    barred = [
+        (row["plugin"], row["name"], row["license"])
+        for row in doc["models"]
+        if row["kind"] == "weights" and row["license"] not in COMMERCIAL_LICENSES
+    ]
+    assert not barred, (
+        f"CUVIS.NEXT would provision rows whose license bars commercial use: {barred}"
+    )
+
+
 def test_every_entry_is_fully_pinned_to_a_cubert_mirror() -> None:
     for plugin, entries in _blocks().items():
         for entry in entries:
             assert isinstance(entry, PluginWeightEntry)
-            upstream = UPSTREAM_SERVED.get((plugin, entry.name))
-            if upstream is not None:
-                assert entry.repo_id == upstream[0], (plugin, entry.name)
-            else:
-                assert entry.repo_id.startswith("cubert-gmbh/"), (plugin, entry.name)
+            assert entry.repo_id.startswith("cubert-gmbh/"), (plugin, entry.name)
             assert len(entry.revision) == 40 and len(entry.sha256) == 64, (plugin, entry.name)
             assert entry.size_bytes > 0
             for aux in entry.aux_files:

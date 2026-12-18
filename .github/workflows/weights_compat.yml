@@ -12,7 +12,9 @@ name: Weights Compatibility
 # drift. A test keeps the matrix in step with the manifests and names the two that are left
 # out. adaclip's manifest leaves its weights out too (gated mirrors), but it stays in the
 # matrix: the helper skips only the weights comparison for it and still checks its node
-# metadata. The job runs when a manifest changes, when the lock file moves
+# metadata. steervit's manifest carries the plugin's rows without the research-use original:
+# the helper compares it with scripts/commercial_weights_steervit.py instead of the plugin's own
+# weights module. The job runs when a manifest changes, when the lock file moves
 # the core version, when the helper or this workflow changes, and on demand, which is the
 # release runbook step before a cuvis-ai tag.
 
@@ -23,6 +25,7 @@ on:
       - "cuvis_ai/configs/plugins/*.yaml"
       - "uv.lock"
       - "scripts/regenerate_plugin_manifests.py"
+      - "scripts/commercial_weights*.py"
       - ".github/workflows/weights_compat.yml"
   workflow_dispatch:
 

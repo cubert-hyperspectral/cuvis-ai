@@ -452,39 +452,6 @@
       "pin_mismatch": false
     },
     {
-      "name": "steervit_dinov2_base",
-      "display_name": "SteerViT (DINOv2 base, research)",
-      "summary": "Prompt-steered features and zero-shot anomaly maps",
-      "used_for": [
-        "Anomaly detection",
-        "Zero-shot",
-        "Text prompts"
-      ],
-      "plugin": "steervit",
-      "family": "SteerViT",
-      "kind": "weights",
-      "aux_files": [],
-      "repo_id": "JonaRuthardt/SteerViT",
-      "filename": "steervit_dinov2_base.pth",
-      "revision": "4468b69138d397fd329df00e80093387c26c77b2",
-      "sha256": "3ee74e5fba5cdbcbbdc35042b59fc44d54a68864724186c0ba4f5e2174892e3a",
-      "size_bytes": 92849183,
-      "total_bytes": 92849183,
-      "license": "Research use only",
-      "license_file": null,
-      "aliases": [
-        "steervit_dinov2_base.pth"
-      ],
-      "selected_by": "checkpoint",
-      "default": false,
-      "plugin_default": false,
-      "explicit_path_hparams": [],
-      "cache_dir_name": "models--JonaRuthardt--SteerViT",
-      "description": "Original SteerViT checkpoint, DINOv2 base variant: the prompt connector, the gated cross-attention layers and the segmentation head (JonaRuthardt/SteerViT at 4468b691). The upstream model card marks it for research use since 9 Oct 2026; for a product use a commercial checkpoint.",
-      "source": "manifest",
-      "pin_mismatch": false
-    },
-    {
       "name": "steervit_dinov2_commercial_base",
       "display_name": "SteerViT commercial (DINOv2 base)",
       "summary": "Prompt-steered features, commercial use (Apache-2.0)",
