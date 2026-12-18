@@ -1,4 +1,4 @@
-"""Validate the rfdetr plugin manifest and its training variant rfdetr_train."""
+"""Validate the rfdetr plugin manifest and its variants rfdetr_train and rfdetr_tensorrt."""
 
 from __future__ import annotations
 
@@ -18,17 +18,20 @@ SEMVER_TAG = re.compile(r"v\d+\.\d+\.\d+")
 
 RFDETR_MANIFEST_PATH = Path("cuvis_ai/configs/plugins/rfdetr.yaml")
 RFDETR_TRAIN_MANIFEST_PATH = Path("cuvis_ai/configs/plugins/rfdetr_train.yaml")
+RFDETR_TENSORRT_MANIFEST_PATH = Path("cuvis_ai/configs/plugins/rfdetr_tensorrt.yaml")
 EXPECTED_REPO = "https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr.git"
 EXPECTED_PACKAGE = "cuvis-ai-rfdetr"
+SEGMENTER = "cuvis_ai_rfdetr.node.rfdetr_segmenter.RFDETRSegmenter"
 # The plugin's surface in the order of its own plugins.yaml. Since 0.6.0 the plugin no
 # longer ships ScoreFusion, ScoreIntersection and FixedPCAProjection (cuvis-ai built-ins);
 # migrate-plugin-nodes rewrites a pipeline that still names them. The three training nodes
 # build the model with rfdetr's training stack, so they live in rfdetr_train, the manifest
-# that requests the plugin's train extra.
+# that requests the plugin's train extra. RFDETRSegmenter runs on torch without TensorRT, so
+# it stays in rfdetr; rfdetr_tensorrt lists it again with the plugin's tensorrt extra.
 EXPECTED_PROVIDES = {
     RFDETR_MANIFEST_PATH: [
         "cuvis_ai_rfdetr.node.rfdetr_detector.RFDETRDetector",
-        "cuvis_ai_rfdetr.node.rfdetr_segmenter.RFDETRSegmenter",
+        SEGMENTER,
         "cuvis_ai_rfdetr.node.percentile_composite.PercentileComposite",
         "cuvis_ai_rfdetr.node.scalar_minmax_bandslice.ScalarMinMaxBandSlice",
         "cuvis_ai_rfdetr.node.carl_segmenter.CarlSegmenter",
@@ -40,12 +43,15 @@ EXPECTED_PROVIDES = {
         "cuvis_ai_rfdetr.node.rfdetr_loss.RFDETRCriterionLoss",
         "cuvis_ai_rfdetr.node.rfdetr_map_metric.RFDETRMapMetric",
     ],
+    RFDETR_TENSORRT_MANIFEST_PATH: [SEGMENTER],
 }
 EXPECTED = {
     RFDETR_MANIFEST_PATH: ("rfdetr", []),
     RFDETR_TRAIN_MANIFEST_PATH: ("rfdetr_train", ["train", "augment"]),
+    RFDETR_TENSORRT_MANIFEST_PATH: ("rfdetr_tensorrt", ["tensorrt"]),
 }
 MANIFESTS = sorted(EXPECTED, key=str)
+VARIANTS = [path for path in MANIFESTS if path != RFDETR_MANIFEST_PATH]
 
 
 @pytest.mark.parametrize("path", MANIFESTS, ids=lambda p: p.stem)
@@ -73,9 +79,18 @@ def test_rfdetr_manifest_matches_expected_release(path: Path) -> None:
     assert all(node.doc_summary for node in manifest.capabilities), "capabilities not generated"
 
 
-def test_rfdetr_manifests_pin_one_release() -> None:
-    """Both manifests install one package, so the composer needs one source for it."""
+@pytest.mark.parametrize("path", VARIANTS, ids=lambda p: p.stem)
+def test_rfdetr_manifests_pin_one_release(path: Path) -> None:
+    """The manifests install one package, so the composer needs one source for it."""
     plain = load_plugin_manifest(RFDETR_MANIFEST_PATH)
-    train = load_plugin_manifest(RFDETR_TRAIN_MANIFEST_PATH)
-    for field in ("repo", "tag", "path"):  # path: a local override must go into both
-        assert getattr(train, field, None) == getattr(plain, field, None), field
+    variant = load_plugin_manifest(path)
+    for field in ("repo", "tag", "path"):  # path: a local override must go into each
+        assert getattr(variant, field, None) == getattr(plain, field, None), field
+
+
+def test_rfdetr_tensorrt_describes_the_segmenter_as_rfdetr_does() -> None:
+    """One class, one entry. The drift workflow checks only rfdetr's, so this keeps them equal."""
+    plain = load_plugin_manifest(RFDETR_MANIFEST_PATH).capabilities
+    (variant,) = load_plugin_manifest(RFDETR_TENSORRT_MANIFEST_PATH).capabilities
+    (segmenter,) = [node for node in plain if node.class_name == SEGMENTER]
+    assert variant.model_dump() == segmenter.model_dump()
