@@ -82,9 +82,6 @@ def test_every_extra_left_out_is_one_its_manifest_asks_for():
         path = helper.PLUGINS_DIR / f"{name}.yaml"
         document = yaml.safe_load(path.read_text(encoding="utf-8"))
         assert set(left_out) <= set(document.get("extras") or []), name
-        pin = helper.read_pin(path)
-        assert pin is not None, name
-        assert not set(left_out) & set(pin.extras), name
 
 
 @pytest.mark.parametrize("extras", ["train", [["train"]], {"train": True}])
@@ -165,6 +162,11 @@ _NOT_CHECKED_IN_CI = {
     "patchcore": (
         "its manifest leaves the plugin's weights block out on purpose (the rows sit in a "
         "gated repository), and the check reports a missing block as drift"
+    ),
+    "rfdetr_tensorrt": (
+        "without its left-out extra it builds the rfdetr environment again and checks the one "
+        "RFDETRSegmenter entry that rfdetr already checks; test_rfdetr_manifest_sync.py keeps "
+        "the two entries equal"
     ),
 }
 

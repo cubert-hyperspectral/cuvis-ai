@@ -6,7 +6,6 @@ import re
 from pathlib import Path
 
 import pytest
-import yaml
 from cuvis_ai_schemas.plugin import load_plugin_manifest
 
 pytestmark = pytest.mark.unit
@@ -90,12 +89,8 @@ def test_rfdetr_manifests_pin_one_release(path: Path) -> None:
 
 
 def test_rfdetr_tensorrt_describes_the_segmenter_as_rfdetr_does() -> None:
-    """One class, one entry: ports and hyperparameters must not differ between the manifests."""
-
-    def segmenter_entries(path: Path) -> list[dict]:
-        document = yaml.safe_load(path.read_text(encoding="utf-8"))
-        return [entry for entry in document["capabilities"] if entry["class_name"] == SEGMENTER]
-
-    plain = segmenter_entries(RFDETR_MANIFEST_PATH)
-    assert len(plain) == 1
-    assert segmenter_entries(RFDETR_TENSORRT_MANIFEST_PATH) == plain
+    """One class, one entry. The drift workflow checks only rfdetr's, so this keeps them equal."""
+    plain = load_plugin_manifest(RFDETR_MANIFEST_PATH).capabilities
+    (variant,) = load_plugin_manifest(RFDETR_TENSORRT_MANIFEST_PATH).capabilities
+    (segmenter,) = [node for node in plain if node.class_name == SEGMENTER]
+    assert variant.model_dump() == segmenter.model_dump()
