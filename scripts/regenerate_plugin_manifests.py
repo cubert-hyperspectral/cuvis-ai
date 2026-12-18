@@ -31,6 +31,11 @@ The steervit manifest carries the plugin's weights without its research-use orig
 which keeps the plugin's rows whose license allows commercial use, so every other row is still
 compared and written. That module imports the plugin and is found only from the repository root.
 
+``EXTRAS_NOT_INSTALLED`` names extras a manifest asks for that its environment here leaves out.
+rfdetr_tensorrt is regenerated without TensorRT that way. CI has no job for it: it would build
+the rfdetr environment again for the same RFDETRSegmenter entry, which
+``tests/plugins/test_rfdetr_manifest_sync.py`` keeps equal to the one in rfdetr.yaml.
+
 What a manifest says about a hyperparameter is what the plugin's code at the pinned tag says.
 A wrong or missing description, range or choice is corrected in the plugin and arrives with
 its next release, never by editing the manifest by hand: the check would report it as drift.
@@ -86,6 +91,15 @@ EXTRAS_NOT_INSTALLED = {
 }
 
 
+def extra_name(extra: str) -> str:
+    """An extra's name normalised per PEP 685 (``TensorRT`` and ``tensor_rt`` read as one).
+
+    The same rule as ``packaging.utils.canonicalize_name``; the drift workflow runs this helper
+    with click and pyyaml only.
+    """
+    return re.sub(r"[-_.]+", "-", extra).lower()
+
+
 @dataclass(frozen=True)
 class Pin:
     """The release of a plugin that a manifest names."""
@@ -135,8 +149,8 @@ def read_pin(manifest_path: Path) -> Pin | None:
         raise ValueError(
             f"{manifest_path.name}: extras must be a list of names, such as [train]; got {extras!r}"
         )
-    left_out = EXTRAS_NOT_INSTALLED.get(manifest_path.stem, ())
-    extras = tuple(extra for extra in extras if extra not in left_out)
+    left_out = {extra_name(e) for e in EXTRAS_NOT_INSTALLED.get(manifest_path.stem, ())}
+    extras = tuple(extra for extra in extras if extra_name(extra) not in left_out)
     return Pin(name=manifest_path.stem, package=package, repo=repo, tag=tag, extras=extras)
 
 
