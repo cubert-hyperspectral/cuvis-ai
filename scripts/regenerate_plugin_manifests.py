@@ -208,6 +208,13 @@ def _regenerate(pin: Pin, *, core: str, envs_dir: Path, python: str, check: bool
     ]
     # CPU wheels of torch: the node classes are only imported and read, never run.
     env = {**os.environ, "UV_TORCH_BACKEND": "cpu"}
+    if pin.name in COMMERCIAL_WEIGHTS_MODULES:
+        # emit_metadata reads a weights module it cannot find as "the plugin has no weights" and
+        # skips the comparison, so the repository root goes on the path explicitly instead of
+        # relying on `python -m` adding the working directory.
+        env["PYTHONPATH"] = os.pathsep.join(
+            part for part in (str(Path.cwd()), os.environ.get("PYTHONPATH")) if part
+        )
     try:
         return all(subprocess.run(step, env=env, check=False).returncode == 0 for step in steps)
     finally:

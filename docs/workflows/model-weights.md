@@ -287,14 +287,17 @@ has the plugin installed, and `cuvis_ai/configs/plugins/weights.index.json` is t
 indent). Whenever a plugin pin in a manifest changes, run before tagging cuvis-ai:
 
 ```bash
-# from a checkout / venv of the plugin at the tag the manifest pins
-uv run --with ruamel.yaml python -m scripts.emit_metadata --manifest <cuvis-ai>/cuvis_ai/configs/plugins/<plugin>.yaml
-# from cuvis-ai
+# from the cuvis-ai repository root
+uv run python -m scripts.regenerate_plugin_manifests --plugin <plugin>
 uv run python -m scripts.weights_index
 uv run pytest tests/plugins/test_weights_declarations.py
 ```
 
-The adaclip manifest is the exception (see [AdaCLIP: gated weights](#adaclip-gated-weights)):
+The helper installs the plugin at the pinned tag into a scratch environment and runs
+`emit_metadata` there. Run it rather than `emit_metadata` from a plugin checkout: two
+manifests need the module it passes with `--weights-module`, and a direct run writes back rows
+they leave out on purpose. The adaclip manifest is one (see
+[AdaCLIP: gated weights](#adaclip-gated-weights)):
 `uv run python -m scripts.regenerate_plugin_manifests --plugin adaclip` passes it
 `--weights-module cuvis_ai_adaclip.manifest_omits_weights`, a module the plugin does not have,
 so the regeneration leaves the `weights:` block out and `--check` compares the node metadata

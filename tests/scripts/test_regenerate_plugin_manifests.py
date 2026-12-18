@@ -6,6 +6,7 @@ run are captured and compared.
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -334,8 +335,8 @@ def test_a_manifest_with_a_commercial_weights_module_is_checked_against_it(monke
     )
 
     assert result.exit_code == 0, result.output
-    steervit, zeta = [
-        command for command, _ in recorder.calls if "scripts.emit_metadata" in command
+    (steervit, steervit_env), (zeta, zeta_env) = [
+        (command, env) for command, env in recorder.calls if "scripts.emit_metadata" in command
     ]
     assert steervit[-4:] == [
         "--weights-module",
@@ -344,6 +345,10 @@ def test_a_manifest_with_a_commercial_weights_module_is_checked_against_it(monke
         str(plugins_dir / "steervit.yaml"),
     ]
     assert "--weights-module" not in zeta
+    # The module is this repository's: its root is on the path whatever `python -m` adds, since
+    # emit_metadata reads a module it cannot find as "no weights" and would skip the comparison.
+    assert steervit_env["PYTHONPATH"].split(os.pathsep)[0] == str(Path.cwd())
+    assert zeta_env.get("PYTHONPATH") == os.environ.get("PYTHONPATH")
 
 
 def test_every_commercial_weights_module_is_a_scripts_file_for_a_manifest_with_weights():
