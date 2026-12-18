@@ -5,13 +5,15 @@ and the DINOv2 backbone (`dinomaly`). Every one of these files is served from a 
 Face repository under the [`cubert-gmbh`](https://huggingface.co/cubert-gmbh) organisation:
 byte-identical to the upstream release, pinned to a mirror commit, and sha256-verified on
 download. No Hugging Face account, token, or licence click-through is needed. The AdaCLIP
-weights are the exception; see [AdaCLIP: gated weights](#adaclip-gated-weights).
+weights are the exception; see [AdaCLIP: gated weights](#adaclip-gated-weights). The original
+SteerViT checkpoint is left out too; see
+[SteerViT: the research-use checkpoint](#steervit-the-research-use-checkpoint).
 
 Each plugin declares its weights in its own `weights.py` (a tuple of
 `cuvis_ai_schemas.plugin.PluginWeightEntry` rows) and registers them with cuvis-ai-core's
 `ModelWeights` registry when it is imported. The plugin manifests in this repository carry
 the same rows in their `weights:` block, so an environment that holds cuvis-ai but not the
-plugins (the CuvisNEXT venv, the installer helper) reads the identical registry. Core owns
+plugins (the CUVIS.NEXT venv, the installer helper) reads the identical registry. Core owns
 one more group of rows itself: the Cubert-trained Dinomaly pipelines. There is one cache
 contract for all of them, and one tool, `download-model`, provisions them.
 
@@ -29,7 +31,7 @@ contract for all of them, and one tool, `download-model`, provisions them.
 Rows with `kind: weights` are what a plugin's nodes need out of the box; the rtsam2 rows are
 picked by the node's `model_type` hyperparameter, with the `default` row used when the pipeline
 does not set it. Rows with `kind: trained_pipeline` are
-complete pipelines (checkpoint plus its pipeline YAML) that the CuvisNEXT pipeline picker's
+complete pipelines (checkpoint plus its pipeline YAML) that the CUVIS.NEXT pipeline picker's
 "Load trained weights" path consumes; no shipped preset requires them. Every row also carries
 `used_for` labels from a fixed vocabulary (`Point expansion`, `Propagation`, `Text prompts`,
 `Segment everything`, `Anomaly detection`, `Zero-shot`, `Backbone`, `Trained pipeline`), a
@@ -65,12 +67,24 @@ The AdaCLIP heads and their CLIP ViT-L/14 at 336 px backbone are mirrored at
 [`cubert-gmbh/clip`](https://huggingface.co/cubert-gmbh/clip), but both mirrors are gated:
 no licence covers these weights, and the heads' training data includes MVTec AD, which is
 non-commercial. Registry downloads are anonymous, so the adaclip manifest leaves its rows out
-of the registry above, and neither `download-model download <name>` nor the CuvisNEXT weights
+of the registry above, and neither `download-model download <name>` nor the CUVIS.NEXT weights
 download fetches them. With access granted on Hugging Face, provision the files by hand as the
 [cuvis-ai-adaclip README](https://github.com/cubert-hyperspectral/cuvis-ai-adaclip#pre-trained-weights)
 describes; an AdaCLIP node that finds no weights raises an error with the commands and the
 cache folder filled in. Because the rows are not in the manifests, `download-model status`
 does not list these files.
+
+## SteerViT: the research-use checkpoint
+
+The steervit plugin declares the original SteerViT checkpoint, `steervit_dinov2_base`, which its
+upstream model card marks for research use. The steervit manifest here carries the plugin's
+other rows only: `scripts.regenerate_plugin_manifests` reads them through
+`scripts/commercial_weights_steervit.py`, which keeps the rows whose license allows commercial
+use (`scripts/commercial_weights.py`). So neither `download-model` nor the CUVIS.NEXT weights
+download offers the original, and a test fails when any third-party row in `weights.index.json`
+carries a license outside that list. The default, `steervit_dinov2_commercial_base`, is
+Apache-2.0. A pipeline that names the original still loads it where the plugin can download
+the file, because the plugin registers its own rows when it is imported.
 
 ## Where the files go
 
@@ -80,7 +94,7 @@ example `models--cubert-gmbh--sam3/snapshots/<commit>/sam3.pt`.
 
 A weight is **present** when `<cache>/<cache_dir_name>/snapshots/<pinned revision>/<filename>`
 exists with the registered size and every companion file (`aux_files`) sits beside it. That is
-the whole contract: `download-model status`, the plugins' loaders and CuvisNEXT all apply it,
+the whole contract: `download-model status`, the plugins' loaders and CUVIS.NEXT all apply it,
 a hit downloads nothing and hashes nothing, and `refs/main` is written after a download for
 Hugging Face's own tooling but never read. Registry downloads send no token, so an ambient
 `HF_TOKEN` or a stored login never reaches a mirror.
@@ -146,13 +160,13 @@ uv run download-model status --verify
 
 `import` copies the snapshots into a staging folder on the cache volume, verifies every file's
 size and sha256 there, and only then moves each model folder into place; any mismatch leaves
-the cache exactly as it was. Models already present are skipped. In CuvisNEXT the same action
-is Settings › Cuvis.AI › Model weights › Import from folder.
+the cache exactly as it was. Models already present are skipped. In CUVIS.NEXT the same action
+is Settings › CUVIS.AI › Model weights › Import from folder.
 
-## CuvisNEXT
+## CUVIS.NEXT
 
-CuvisNEXT provisions through these commands. The installer offers the weights of the ticked
-plugins as sub-components and downloads them during installation; Settings › Cuvis.AI › Model
+CUVIS.NEXT provisions through these commands. The installer offers the weights of the ticked
+plugins as sub-components and downloads them during installation; Settings › CUVIS.AI › Model
 weights lists the registry with size, licence and state per row (download, re-download,
 remove, import from folder), and a first launch without an installer selection offers the
 download once. `download-model remove NAME` (or `--dir models--…` for a folder the registry
@@ -273,21 +287,28 @@ has the plugin installed, and `cuvis_ai/configs/plugins/weights.index.json` is t
 indent). Whenever a plugin pin in a manifest changes, run before tagging cuvis-ai:
 
 ```bash
-# from a checkout / venv of the plugin at the tag the manifest pins
-uv run --with ruamel.yaml python -m scripts.emit_metadata --manifest <cuvis-ai>/cuvis_ai/configs/plugins/<plugin>.yaml
-# from cuvis-ai
+# from the cuvis-ai repository root
+uv run python -m scripts.regenerate_plugin_manifests --plugin <plugin>
 uv run python -m scripts.weights_index
 uv run pytest tests/plugins/test_weights_declarations.py
 ```
 
-The adaclip manifest is the exception (see [AdaCLIP: gated weights](#adaclip-gated-weights)):
+The helper installs the plugin at the pinned tag into a scratch environment and runs
+`emit_metadata` there. Run it rather than `emit_metadata` from a plugin checkout: two
+manifests need the module it passes with `--weights-module`, and a direct run writes back rows
+they leave out on purpose. The adaclip manifest is one (see
+[AdaCLIP: gated weights](#adaclip-gated-weights)):
 `uv run python -m scripts.regenerate_plugin_manifests --plugin adaclip` passes it
 `--weights-module cuvis_ai_adaclip.manifest_omits_weights`, a module the plugin does not have,
 so the regeneration leaves the `weights:` block out and `--check` compares the node metadata
 only. A direct `emit_metadata` run without that override writes the block back; delete it again
-before regenerating the index.
+before regenerating the index. The steervit manifest passes
+`--weights-module scripts.commercial_weights_steervit` instead, a module of this repository
+that emit_metadata finds when it runs from the repository root, so the block keeps every row
+but the research-use one (see
+[SteerViT: the research-use checkpoint](#steervit-the-research-use-checkpoint)).
 
 `emit_metadata --check` reports a drifted field without writing; the `Weights Compatibility`
 workflow runs it for every weight-bearing manifest whenever a manifest changes and on manual
-dispatch, and the test suite fails when the committed index is stale. CuvisNEXT's installer
+dispatch, and the test suite fails when the committed index is stale. The CUVIS.NEXT installer
 generator reads the index with CMake's `string(JSON)`, so the file is a contract, not a cache.

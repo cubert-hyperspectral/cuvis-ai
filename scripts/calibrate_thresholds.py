@@ -35,7 +35,7 @@ decider when a pipeline has several.
 
 Works on both training layouts:
 
-- CuvisNEXT GUI runs: ``<run>/saved/trainrun_pipeline.yaml`` + ``<run>/saved/trainrun.pt``
+- CUVIS.NEXT GUI runs: ``<run>/saved/trainrun_pipeline.yaml`` + ``<run>/saved/trainrun.pt``
   (the yaml/pt stems differ, so the implicit ``.pt`` sibling lookup never applies here).
 - ``restore-trainrun`` runs: ``<run>/trained_models/<name>_restored.{yaml,pt}``.
 
@@ -44,7 +44,7 @@ Lightning ``.ckpt`` files are not consumed directly; convert one first with
 
 Examples
 --------
-Calibrate on the validation split of a CuvisNEXT training run::
+Calibrate on the validation split of a CUVIS.NEXT training run::
 
     calibrate-thresholds --trainrun-dir "C:/Program Files/Cuvis/user/training_runs/<run>"
 
@@ -116,7 +116,7 @@ def _resolve_artifacts(
 ) -> tuple[Path, Path, Path]:
     """Locate the trainrun yaml, pipeline yaml and pipeline weights for a run directory.
 
-    Explicit overrides always win. Otherwise the CuvisNEXT GUI layout (``saved/``) is
+    Explicit overrides always win. Otherwise the CUVIS.NEXT GUI layout (``saved/``) is
     tried first, then the ``restore-trainrun`` layout (``trained_models/``); for the
     trainrun yaml the fallback considers top-level ``*.yaml`` files that carry a
     ``data:`` section and refuses to guess between several.
@@ -159,7 +159,7 @@ def _resolve_artifacts(
             )
 
     if weights_path is None:
-        # CuvisNEXT has written both stems over time: trainrun.pt and (matching the
+        # CUVIS.NEXT has written both stems over time: trainrun.pt and (matching the
         # pipeline yaml stem) trainrun_pipeline.pt.
         for candidate in [
             trainrun_dir / "saved" / "trainrun.pt",
@@ -181,7 +181,7 @@ def _resolve_artifacts(
 def _load_trainrun(trainrun_yaml: Path, trainrun_dir: Path) -> TrainRunConfig:
     """Load the trainrun config, repairing a stale absolute ``splits_path`` if needed.
 
-    CuvisNEXT writes absolute paths into ``saved/trainrun.yaml``; renaming the run
+    CUVIS.NEXT writes absolute paths into ``saved/trainrun.yaml``; renaming the run
     directory afterwards leaves them dangling. When the recorded ``splits_path`` does
     not exist but ``<trainrun_dir>/splits.json`` does, the local copy is used.
     """
@@ -207,7 +207,7 @@ def _plugins_candidates(anchor: Path, plugins_dirs: list[str] | None) -> list[Pa
 
     Wraps the core discovery (walk up from ``anchor``, then explicit ``--plugins-dir``
     values; later entries win on name collisions) and prepends the manifests packaged
-    with cuvis-ai as the weakest fallback - a CuvisNEXT run directory has no
+    with cuvis-ai as the weakest fallback - a CUVIS.NEXT run directory has no
     ``configs/plugins`` ancestor to discover.
     """
     candidates = discover_plugins_dirs(anchor, plugins_dirs)
@@ -493,7 +493,7 @@ def calibrate_thresholds(
     Parameters
     ----------
     trainrun_dir : str | Path
-        Training run directory (CuvisNEXT GUI or ``restore-trainrun`` layout).
+        Training run directory (CUVIS.NEXT GUI or ``restore-trainrun`` layout).
     trainrun_yaml, pipeline_yaml, weights_path : str | Path | None
         Explicit artifact overrides; resolved from the run layout when omitted.
     split : str

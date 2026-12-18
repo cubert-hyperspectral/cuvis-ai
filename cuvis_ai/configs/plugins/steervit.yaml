@@ -5,12 +5,18 @@
 # To use it, declare `plugins: [steervit]` in the pipeline yaml and point
 # the loader at the plugins directory that holds this manifest:
 #   uv run restore-pipeline --pipeline-path <pipeline>.yaml --plugins-dir cuvis_ai/configs/plugins
+#
+# The `weights:` block leaves out the plugin's original SteerViT checkpoint, steervit_dinov2_base:
+# its upstream model card marks it for research use, and CUVIS.NEXT and download-model provision
+# only rows whose license allows commercial use. scripts.regenerate_plugin_manifests reads the
+# rows through scripts/commercial_weights_steervit.py; a direct emit_metadata run writes the row
+# back. A pipeline that names the original still loads it where the plugin can download it.
 
 name: steervit
 # Local development override (optional):
 # path: "../../../cuvis-ai-steervit"
 repo: "https://github.com/cubert-hyperspectral/cuvis-ai-steervit.git"
-tag: "v0.4.0"
+tag: "v0.5.0"
 package_name: "cuvis-ai-steervit"
 capabilities:
 - class_name: cuvis_ai_steervit.node.steervit.SteerViTExtractor
@@ -41,9 +47,9 @@ capabilities:
       description: 'Image-level score [B]: mean of the top topk_frac pixels of `scores`.'
   doc_summary: Prompt-steered SteerViT patch features and the zero-shot anomaly map of an RGB frame.
   hparams:
-    checkpoint: {type: str, default: steervit_dinov2_base.pth, description: 'local path of a SteerViT checkpoint, or its filename in ``hf_repo``. The default is the original base checkpoint, whose upstream model card marks it for research use; for a product choose a commercial checkpoint (Apache-2.0): ``steervit_dinov2_commercial_small.pth`` or ``steervit_dinov2_commercial_base.pth`` with ``hf_repo="cubert-gmbh/steervit-commercial"`` and its pinned ``hf_revision``. Their features differ, so a pipeline that switches refits its memory banks.'}
-    hf_repo: {type: str, default: JonaRuthardt/SteerViT, description: "Hugging Face repository the checkpoint is downloaded from when not a local path. The default is ``JonaRuthardt/SteerViT`` at the validated commit. That file and the commercial checkpoints in ``cubert-gmbh/steervit-commercial`` are served by cuvis-ai-core's model-weight registry; the former mirror ``cubert-gmbh/steervit``, which some pipelines name, resolves to the same entry as the upstream file."}
-    hf_revision: {type: str, default: 4468b69138d397fd329df00e80093387c26c77b2, nullable: true, description: "commit of ``hf_repo`` the checkpoint is downloaded at; the default is the validated commit of the default repository, so set it (or ``None`` for the repo's default branch) together with another ``hf_repo``. Unused for a local path."}
+    checkpoint: {type: str, default: steervit_dinov2_commercial_base.pth, description: 'local path of a SteerViT checkpoint, or its filename in ``hf_repo``. The default is the commercial base checkpoint (Apache-2.0), ``steervit_dinov2_commercial_base.pth``; ``steervit_dinov2_commercial_small.pth`` is the smaller commercial one. The original ``steervit_dinov2_base.pth`` (the default up to 0.4.0) is marked for research use by its upstream model card; name it with ``hf_repo="JonaRuthardt/SteerViT"`` to keep a pipeline built on it. The features differ, so a pipeline that switches refits its memory banks.'}
+    hf_repo: {type: str, default: cubert-gmbh/steervit-commercial, description: "Hugging Face repository the checkpoint is downloaded from when not a local path. The default is ``cubert-gmbh/steervit-commercial``, the unchanged mirror of the commercial checkpoints. Those files and the original in ``JonaRuthardt/SteerViT`` are served by cuvis-ai-core's model-weight registry; the former mirror ``cubert-gmbh/steervit``, which some pipelines name, resolves to the same entry as the upstream file."}
+    hf_revision: {type: str, default: 8c2a0918038b0019d3bbf07e0883b40d24e4b3f6, nullable: true, description: "commit of ``hf_repo`` the checkpoint is downloaded at; the default is the pinned commit of the default repository, so set it (or ``None`` for the repo's default branch) together with another ``hf_repo``. Unused for a local path."}
     prompts:
       type: json
       default: [the anomaly in the object]
@@ -56,20 +62,6 @@ capabilities:
     backend: {type: str, default: torch, description: "``\"torch\"`` (default) runs the model in PyTorch. ``\"tensorrt\"`` runs a TensorRT engine of the same backbone pass and head (CUDA only), one engine per batch size (a tiled node sees its tiles as one batch). Its precision follows the options above: ``autocast_dtype=\"float16\"`` -> fp16 engine, ``tf32`` -> TF32 engine, neither -> IEEE float32 engine. TensorRT's fp16 moves the features more than autocast does; re-validate and re-calibrate a pipeline, and re-time it on the target GPU. Engines are specific to one GPU, TensorRT version, weights and prompt set; build them once per machine: ``python -m cuvis_ai_steervit.trt_engine build-pipeline <pipeline.yaml>``. Needs the ``tensorrt`` package (the plugin's ``tensorrt`` extra). Not offered for ``bfloat16``, nor with a ``feature_prompt`` outside ``prompts`` (that costs a second pass)."}
     engine_dir: {type: str, nullable: true, description: ':func:`cuvis_ai_steervit.trt_engine.default_engine_dir`). Engine file names carry the precision, a fingerprint of the weights and prompts, the batch, the resolution, the GPU and the TensorRT version, so one directory can serve several machines and pipelines.'}
 weights:
-- name: steervit_dinov2_base
-  display_name: SteerViT (DINOv2 base, research)
-  summary: Prompt-steered features and zero-shot anomaly maps
-  used_for: [Anomaly detection, Zero-shot, Text prompts]
-  repo_id: JonaRuthardt/SteerViT
-  filename: steervit_dinov2_base.pth
-  revision: 4468b69138d397fd329df00e80093387c26c77b2
-  sha256: 3ee74e5fba5cdbcbbdc35042b59fc44d54a68864724186c0ba4f5e2174892e3a
-  size_bytes: 92849183
-  license: Research use only
-  aliases: [steervit_dinov2_base.pth]
-  selected_by: checkpoint
-  default: true
-  description: 'Original SteerViT checkpoint, DINOv2 base variant: the prompt connector, the gated cross-attention layers and the segmentation head (JonaRuthardt/SteerViT at 4468b691). The upstream model card marks it for research use since 9 Oct 2026; for a product use a commercial checkpoint.'
 - name: steervit_dinov2_commercial_small
   display_name: SteerViT commercial (DINOv2 small)
   summary: Prompt-steered features, commercial use (Apache-2.0)
@@ -97,6 +89,7 @@ weights:
   license_file: LICENSE
   aliases: [steervit_dinov2_commercial_base.pth]
   selected_by: checkpoint
+  default: true
   description: Commercial SteerViT checkpoint, DINOv2 base variant (ViT-B/14 trunk, 768-d features), published by the authors under Apache-2.0 (mirror of JonaRuthardt/SteerViT at 18469724, unmodified).
 - name: vit_base_patch14_dinov2_lvd142m
   display_name: DINOv2 ViT-B/14 (timm, LVD-142M)

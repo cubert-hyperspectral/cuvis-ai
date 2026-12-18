@@ -2,7 +2,7 @@
 
 The summary table is rendered from cuvis-ai-core's public-dataset registry
 (``cuvis_ai_core.data.public_datasets.PublicDatasets``): the same rows ``uv run dataset
-list`` prints and CuvisNEXT's Settings › Cuvis.AI › Datasets tab shows, so the page
+list`` prints and the Settings › CUVIS.AI › Datasets tab of CUVIS.NEXT shows, so the page
 cannot drift from what is downloadable. The per-dataset pages are the mirrored
 Hugging Face READMEs written by ``scripts/sync_hf_readmes.py``; the card blurbs in
 ``CARDS`` are the only hand-written part, and a registry row without a card fails the
@@ -127,8 +127,8 @@ def render(specs: list[DatasetSpec]) -> str:
         "The table is generated from the registry in cuvis-ai-core (`uv run dataset list`). "
         "`uv run dataset download <name> --data-dir data` fetches a dataset into "
         "`data/<folder>` and records a `.cuvis-dataset.json` marker beside it; "
-        "`uv run dataset status --data-dir data` reports what is present. In CuvisNEXT the same "
-        "list lives under Settings › Cuvis.AI › Datasets.\n\n"
+        "`uv run dataset status --data-dir data` reports what is present. In CUVIS.NEXT the same "
+        "list lives under Settings › CUVIS.AI › Datasets.\n\n"
         f"{_table(specs)}\n\n"
         "## Available datasets\n\n"
         f"{_cards(specs)}"

@@ -26,6 +26,11 @@ The adaclip manifest leaves its weights out as well (gated mirrors), but it is s
 ``WEIGHTS_MODULE_OVERRIDES`` points emit_metadata at a weights module that does not exist,
 so the weights comparison is skipped and the node metadata is still checked and written.
 
+The steervit manifest carries the plugin's weights without its research-use original:
+``COMMERCIAL_WEIGHTS_MODULES`` points emit_metadata at ``scripts/commercial_weights_steervit.py``,
+which keeps the plugin's rows whose license allows commercial use, so every other row is still
+compared and written. That module imports the plugin and is found only from the repository root.
+
 What a manifest says about a hyperparameter is what the plugin's code at the pinned tag says.
 A wrong or missing description, range or choice is corrected in the plugin and arrives with
 its next release, never by editing the manifest by hand: the check would report it as drift.
@@ -62,6 +67,15 @@ _CORE_PACKAGE = "cuvis-ai-core"
 # comparison and checks the node metadata alone.
 WEIGHTS_MODULE_OVERRIDES = {
     "adaclip": "cuvis_ai_adaclip.manifest_omits_weights",  # gated mirrors, see its header
+}
+
+# Manifests that carry only the plugin's rows whose license allows commercial use. Each names a
+# module of this repository's scripts/ that emit_metadata reads instead of the plugin's own
+# weights module. It imports the plugin, so only the plugin's environment loads it, and it is
+# found there because the environment runs from the repository root, where scripts/ merges with
+# cuvis-ai-core's scripts namespace.
+COMMERCIAL_WEIGHTS_MODULES = {
+    "steervit": "scripts.commercial_weights_steervit",  # the original checkpoint: research use
 }
 
 
@@ -172,8 +186,11 @@ def _regenerate(pin: Pin, *, core: str, envs_dir: Path, python: str, check: bool
     emit = [str(interpreter), "-m", "scripts.emit_metadata", "--strict"]
     if check:
         emit.append("--check")
-    if pin.name in WEIGHTS_MODULE_OVERRIDES:
-        emit += ["--weights-module", WEIGHTS_MODULE_OVERRIDES[pin.name]]
+    weights_module = WEIGHTS_MODULE_OVERRIDES.get(pin.name) or COMMERCIAL_WEIGHTS_MODULES.get(
+        pin.name
+    )
+    if weights_module:
+        emit += ["--weights-module", weights_module]
     emit += ["--manifest", str(PLUGINS_DIR / f"{pin.name}.yaml")]
     steps = [
         ["uv", "venv", "--python", python, str(environment)],
@@ -191,6 +208,13 @@ def _regenerate(pin: Pin, *, core: str, envs_dir: Path, python: str, check: bool
     ]
     # CPU wheels of torch: the node classes are only imported and read, never run.
     env = {**os.environ, "UV_TORCH_BACKEND": "cpu"}
+    if pin.name in COMMERCIAL_WEIGHTS_MODULES:
+        # emit_metadata reads a weights module it cannot find as "the plugin has no weights" and
+        # skips the comparison, so the repository root goes on the path explicitly instead of
+        # relying on `python -m` adding the working directory.
+        env["PYTHONPATH"] = os.pathsep.join(
+            part for part in (str(Path.cwd()), os.environ.get("PYTHONPATH")) if part
+        )
     try:
         return all(subprocess.run(step, env=env, check=False).returncode == 0 for step in steps)
     finally:

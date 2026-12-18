@@ -6,6 +6,7 @@ run are captured and compared.
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -326,6 +327,37 @@ def test_every_weights_override_names_a_manifest_without_a_weights_block():
     for name in helper.WEIGHTS_MODULE_OVERRIDES:
         document = yaml.safe_load((helper.PLUGINS_DIR / f"{name}.yaml").read_text(encoding="utf-8"))
         assert "weights" not in document, f"{name}.yaml carries a weights block"
+
+
+def test_a_manifest_with_a_commercial_weights_module_is_checked_against_it(monkeypatch, tmp_path):
+    result, recorder, plugins_dir = _run(
+        monkeypatch, tmp_path, "--check", stems=("steervit", "zeta")
+    )
+
+    assert result.exit_code == 0, result.output
+    (steervit, steervit_env), (zeta, zeta_env) = [
+        (command, env) for command, env in recorder.calls if "scripts.emit_metadata" in command
+    ]
+    assert steervit[-4:] == [
+        "--weights-module",
+        helper.COMMERCIAL_WEIGHTS_MODULES["steervit"],
+        "--manifest",
+        str(plugins_dir / "steervit.yaml"),
+    ]
+    assert "--weights-module" not in zeta
+    # The module is this repository's: its root is on the path whatever `python -m` adds, since
+    # emit_metadata reads a module it cannot find as "no weights" and would skip the comparison.
+    assert steervit_env["PYTHONPATH"].split(os.pathsep)[0] == str(Path.cwd())
+    assert zeta_env.get("PYTHONPATH") == os.environ.get("PYTHONPATH")
+
+
+def test_every_commercial_weights_module_is_a_scripts_file_for_a_manifest_with_weights():
+    assert not set(helper.COMMERCIAL_WEIGHTS_MODULES) & set(helper.WEIGHTS_MODULE_OVERRIDES)
+    for name, module in helper.COMMERCIAL_WEIGHTS_MODULES.items():
+        package, _, stem = module.partition(".")
+        assert package == "scripts" and Path("scripts", f"{stem}.py").is_file(), module
+        document = yaml.safe_load((helper.PLUGINS_DIR / f"{name}.yaml").read_text(encoding="utf-8"))
+        assert document.get("weights"), f"{name}.yaml carries no weights block"
 
 
 def test_a_plugin_named_twice_runs_once(monkeypatch, tmp_path):
