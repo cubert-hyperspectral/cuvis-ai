@@ -7,15 +7,16 @@ name: Weights Compatibility
 # node metadata (ports, tags, icon, hyperparameter specs as `hparams`) and its WEIGHTS
 # tuple with the committed manifest and names the drifted field.
 #
-# The matrix names every external node manifest whose repository is public, except patchcore:
-# its manifest leaves the plugin's weights block out on purpose, which this check reports as
-# drift. A test keeps the matrix in step with the manifests and names the two that are left
-# out. adaclip's manifest leaves its weights out too (gated mirrors), but it stays in the
+# The matrix names every external node manifest whose repository is public, except patchcore
+# and rfdetr_tensorrt. patchcore's manifest leaves the plugin's weights block out on purpose,
+# which this check reports as drift. rfdetr_tensorrt is checked without its tensorrt extra, so
+# its job would repeat the rfdetr one; a test keeps its node entry equal to rfdetr's. A test
+# keeps the matrix in step with the manifests and names the ones left out. adaclip's manifest leaves its weights out too (gated mirrors), but it stays in the
 # matrix: the helper skips only the weights comparison for it and still checks its node
 # metadata. steervit's manifest carries the plugin's rows without the research-use original:
 # the helper compares it with scripts/commercial_weights_steervit.py instead of the plugin's own
-# weights module. The job runs when a manifest changes, when the lock file moves the core
-# version, when the helper or this workflow changes, and on demand, which is the
+# weights module. The job runs when a manifest changes, when the lock file moves
+# the core version, when the helper or this workflow changes, and on demand, which is the
 # release runbook step before a cuvis-ai tag.
 
 on:
