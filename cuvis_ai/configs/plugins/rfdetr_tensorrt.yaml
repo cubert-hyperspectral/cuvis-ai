@@ -1,16 +1,8 @@
-# The TensorRT variant of the rfdetr manifest: RFDETRSegmenter with the plugin's tensorrt extra,
-# so the segmenter can run with backend: tensorrt. The extra installs TensorRT 10 and onnx
-# (tensorrt-cu12 10.15.1.29 on Windows and Linux x86_64), a download of about 2.5 GB, so it has a
-# manifest of its own and stays out of every other RF-DETR environment. Same package, repo and
-# tag as rfdetr.yaml (manifests of one package merge into one requirement in a composed
-# environment, cuvis-ai-rfdetr[tensorrt]); keep the tags equal
-# (tests/plugins/test_rfdetr_manifest_sync.py). RFDETRSegmenter is listed here and in
-# rfdetr.yaml: it runs on torch without TensorRT, so rfdetr.yaml keeps it, and a manifest needs
-# at least one node.
-#
-# A pipeline whose RFDETRSegmenter runs with backend: tensorrt lists both manifests:
+# The TensorRT variant of rfdetr.yaml: the same release with the plugin's tensorrt extra (about
+# 2.5 GB), for RFDETRSegmenter with backend: tensorrt. Such a pipeline lists both manifests,
 #   plugins: [rfdetr, rfdetr_tensorrt]
-# Pipelines for a Jetson (Linux aarch64) list only rfdetr: the extra is untested there.
+# and a Jetson pipeline lists only rfdetr. See "Optional heavy dependencies" in
+# docs/reference/plugin-development/guide.md.
 
 name: rfdetr_tensorrt
 # Local development override (optional; give rfdetr.yaml the same path):

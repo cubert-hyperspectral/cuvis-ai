@@ -2,9 +2,8 @@
 
 ## Unreleased
 
-- Added the `rfdetr_tensorrt` manifest (`cuvis_ai/configs/plugins/rfdetr_tensorrt.yaml`) for `RFDETRSegmenter` with `backend: tensorrt`. It pins the same cuvis-ai-rfdetr release as `rfdetr` (v0.7.0) and asks for the plugin's `tensorrt` extra, so a pipeline that lists `plugins: [rfdetr, rfdetr_tensorrt]` gets `cuvis-ai-rfdetr[tensorrt]` in its composed environment. On Windows and Linux x86_64 the extra installs tensorrt-cu12 10.15.1.29 and onnx, a download of about 2.5 GB that pipelines without the manifest do not get. `RFDETRSegmenter` stays in `rfdetr.yaml` and runs on torch without TensorRT; pipelines for a Jetson (Linux aarch64) list only `rfdetr`. With the node in two manifests, `suggest-plugins-fix` reports it as ambiguous and suggests nothing for a pipeline without `plugins:` that uses it, and the docs node catalog lists it under both manifests.
-- `scripts/regenerate_plugin_manifests.py` leaves the `tensorrt` extra out of the environment it builds for `rfdetr_tensorrt` (`EXTRAS_NOT_INSTALLED`): emit_metadata only imports the node class, and the class imports TensorRT only to build or run an engine. The weights compatibility workflow checks `rfdetr_tensorrt` too, and neither that check nor a regeneration after a pin bump downloads TensorRT.
-- `tests/plugins/test_rfdetr_manifest_sync.py` covers the new manifest: the same repo, tag and local path as `rfdetr`, and an `RFDETRSegmenter` entry equal to the one in `rfdetr.yaml`. The TensorRT example of the plugin guide is now this manifest.
+- Added the `rfdetr_tensorrt` manifest for `RFDETRSegmenter` with `backend: tensorrt`. It pins the same cuvis-ai-rfdetr release as `rfdetr` (v0.7.0) with the plugin's `tensorrt` extra, so a pipeline that lists `plugins: [rfdetr, rfdetr_tensorrt]` gets `cuvis-ai-rfdetr[tensorrt]` (tensorrt-cu12 10.15.1.29 and onnx on Windows and Linux x86_64, about 2.5 GB). Pipelines without it, Jetson ones included, keep running `RFDETRSegmenter` on torch. With the node in two manifests, `suggest-plugins-fix` reports it as ambiguous and suggests nothing for a pipeline that uses it.
+- `scripts/regenerate_plugin_manifests.py` regenerates `rfdetr_tensorrt` without its `tensorrt` extra (`EXTRAS_NOT_INSTALLED`), so no TensorRT download.
 
 ## 0.24.3 - 2026-12-21
 

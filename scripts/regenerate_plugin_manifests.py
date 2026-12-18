@@ -31,11 +31,6 @@ The steervit manifest carries the plugin's weights without its research-use orig
 which keeps the plugin's rows whose license allows commercial use, so every other row is still
 compared and written. That module imports the plugin and is found only from the repository root.
 
-The rfdetr_tensorrt manifest asks for the plugin's tensorrt extra, which its environment here
-leaves out (``EXTRAS_NOT_INSTALLED``): RFDETRSegmenter imports TensorRT only to build or run an
-engine, and emit_metadata only imports and reads the class. The check, and a regeneration after
-a pin bump, then need no TensorRT download (about 2.5 GB).
-
 What a manifest says about a hyperparameter is what the plugin's code at the pinned tag says.
 A wrong or missing description, range or choice is corrected in the plugin and arrives with
 its next release, never by editing the manifest by hand: the check would report it as drift.
@@ -84,9 +79,10 @@ COMMERCIAL_WEIGHTS_MODULES = {
 }
 
 # Extras a manifest asks for that its environment here leaves out, because its node classes
-# import them only when they run and emit_metadata only imports and reads the classes.
+# import them only when they run and emit_metadata only imports and reads the classes. A
+# regeneration of rfdetr_tensorrt then downloads no TensorRT (about 2.5 GB).
 EXTRAS_NOT_INSTALLED = {
-    "rfdetr_tensorrt": ("tensorrt",),  # TensorRT, only to build or run an engine
+    "rfdetr_tensorrt": ("tensorrt",),
 }
 
 
