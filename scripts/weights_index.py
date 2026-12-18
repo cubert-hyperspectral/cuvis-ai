@@ -3,7 +3,7 @@
 The index is ``download-model list --json --plugins-dir cuvis_ai/configs/plugins`` written
 deterministically (cuvis-ai-core's ``index_json``): the registry core builds from the
 ``weights:`` blocks of the plugin manifests plus its own built-in rows, with no plugin
-imported. CuvisNEXT's installer generator reads it with CMake's ``string(JSON)`` and its
+imported. The CUVIS.NEXT installer generator reads it with CMake's ``string(JSON)`` and its
 test fixture is the same bytes, so the file is committed and
 ``tests/plugins/test_weights_declarations.py`` fails when it is stale.
 

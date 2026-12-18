@@ -22,7 +22,7 @@ pytestmark = pytest.mark.unit
 WEIGHT_BEARING_PLUGINS = {"sam3", "rtsam2", "dinomaly", "steervit"}
 
 # Mirrors gated on purpose, with the reason. Their rows stay out of the weights registry: core
-# downloads registry rows anonymously, so the CuvisNEXT installer and "Download missing" would fail
+# downloads registry rows anonymously, so the CUVIS.NEXT installer and "Download missing" would fail
 # on them. The adaclip manifest leaves its weights block out for this; the plugin itself still
 # declares the rows and tells a user without the files how to get access.
 GATED_MIRRORS = {
