@@ -159,6 +159,7 @@ capabilities:
 - A manifest's `extras` are installed whenever that manifest is in the pipeline's plugin set, united with the selected data module's extras (a `kind: data_module` entry's `extras` apply only to the run that selects that module). Names are PEP 508 extras normalised per PEP 685; a duplicate after normalisation is rejected by the schema.
 - Manifests that install one package (the same canonical `package_name`, the same repo and tag or the same path) merge into one requirement, `cuvis-ai-rfdetr[tensorrt]`. The same package from two different sources fails the compose naming both manifests.
 - A pipeline that needs the backend lists **both** manifests, `plugins: [rfdetr, rfdetr_tensorrt]`. Warm-child reuse in the gRPC server compares manifest names: a child composed for both serves a plain `[rfdetr]` pipeline, a child composed for the variant alone does not.
+- A pipeline for a Jetson (Linux aarch64) lists only `rfdetr`. There the `tensorrt` extra asks for `tensorrt-cu13`, which PyPI has no aarch64 wheels for, so a compose with `rfdetr_tensorrt` fails in `uv` with an error about that package.
 - An extra the package does not declare fails the compose right after `uv lock` (uv itself only warns) with the extras the lock resolved; a git variant without `package_name` fails uv's metadata check (`Package metadata name ... does not match given name`).
 
 Where a node goes depends on whether it can be built without the extra. `RFDETRSegmenter` runs on

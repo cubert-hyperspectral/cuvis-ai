@@ -76,12 +76,20 @@ def test_read_pin_leaves_out_the_extras_the_table_names_for_that_manifest(tmp_pa
     assert other.extras == ("tensorrt", "train")
 
 
+def test_read_pin_leaves_out_an_extra_written_another_way(tmp_path):
+    """Extras compare as PEP 685 names: ``TensorRT`` is the ``tensorrt`` the table names."""
+    pin = helper.read_pin(_git_manifest(tmp_path, "rfdetr_tensorrt", extras=["TensorRT"]))
+    assert pin.extras == ()
+
+
 def test_every_extra_left_out_is_one_its_manifest_asks_for():
     """An entry that no longer matches (a renamed extra) would let the download back in."""
     for name, left_out in helper.EXTRAS_NOT_INSTALLED.items():
         path = helper.PLUGINS_DIR / f"{name}.yaml"
         document = yaml.safe_load(path.read_text(encoding="utf-8"))
-        assert set(left_out) <= set(document.get("extras") or []), name
+        asked = {helper.extra_name(extra) for extra in document.get("extras") or []}
+        missing = {helper.extra_name(extra) for extra in left_out} - asked
+        assert not missing, f"{name}.yaml does not ask for {sorted(missing)}"
 
 
 @pytest.mark.parametrize("extras", ["train", [["train"]], {"train": True}])

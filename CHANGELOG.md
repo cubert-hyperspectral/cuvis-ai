@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Added the `rfdetr_tensorrt` manifest for `RFDETRSegmenter` with `backend: tensorrt`. It pins the same cuvis-ai-rfdetr release as `rfdetr` (v0.7.0) with the plugin's `tensorrt` extra, so a pipeline that lists `plugins: [rfdetr, rfdetr_tensorrt]` gets `cuvis-ai-rfdetr[tensorrt]` (tensorrt-cu12 10.15.1.29 and onnx on Windows and Linux x86_64, about 2.5 GB). Pipelines without it, Jetson ones included, keep running `RFDETRSegmenter` on torch. With the node in two manifests, `suggest-plugins-fix` reports it as ambiguous and suggests nothing for a pipeline that uses it.
-- `scripts/regenerate_plugin_manifests.py` regenerates `rfdetr_tensorrt` without its `tensorrt` extra (`EXTRAS_NOT_INSTALLED`), so no TensorRT download.
+- `scripts/regenerate_plugin_manifests.py` regenerates `rfdetr_tensorrt` without its `tensorrt` extra (`EXTRAS_NOT_INSTALLED`, names compared per PEP 685), so no TensorRT download.
 
 ## 0.24.2 - 2026-12-16
 

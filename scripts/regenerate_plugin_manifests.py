@@ -26,6 +26,11 @@ The adaclip manifest leaves its weights out as well (gated mirrors), but it is s
 ``WEIGHTS_MODULE_OVERRIDES`` points emit_metadata at a weights module that does not exist,
 so the weights comparison is skipped and the node metadata is still checked and written.
 
+``EXTRAS_NOT_INSTALLED`` names extras a manifest asks for that its environment here leaves out.
+rfdetr_tensorrt is regenerated without TensorRT that way. CI has no job for it: it would build
+the rfdetr environment again for the same RFDETRSegmenter entry, which
+``tests/plugins/test_rfdetr_manifest_sync.py`` keeps equal to the one in rfdetr.yaml.
+
 What a manifest says about a hyperparameter is what the plugin's code at the pinned tag says.
 A wrong or missing description, range or choice is corrected in the plugin and arrives with
 its next release, never by editing the manifest by hand: the check would report it as drift.
@@ -70,6 +75,15 @@ WEIGHTS_MODULE_OVERRIDES = {
 EXTRAS_NOT_INSTALLED = {
     "rfdetr_tensorrt": ("tensorrt",),
 }
+
+
+def extra_name(extra: str) -> str:
+    """An extra's name normalised per PEP 685 (``TensorRT`` and ``tensor_rt`` read as one).
+
+    The same rule as ``packaging.utils.canonicalize_name``; the drift workflow runs this helper
+    with click and pyyaml only.
+    """
+    return re.sub(r"[-_.]+", "-", extra).lower()
 
 
 @dataclass(frozen=True)
@@ -121,8 +135,8 @@ def read_pin(manifest_path: Path) -> Pin | None:
         raise ValueError(
             f"{manifest_path.name}: extras must be a list of names, such as [train]; got {extras!r}"
         )
-    left_out = EXTRAS_NOT_INSTALLED.get(manifest_path.stem, ())
-    extras = tuple(extra for extra in extras if extra not in left_out)
+    left_out = {extra_name(e) for e in EXTRAS_NOT_INSTALLED.get(manifest_path.stem, ())}
+    extras = tuple(extra for extra in extras if extra_name(extra) not in left_out)
     return Pin(name=manifest_path.stem, package=package, repo=repo, tag=tag, extras=extras)
 
 
