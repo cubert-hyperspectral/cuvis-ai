@@ -261,3 +261,73 @@ def test_exactly_collinear_scores_are_refused() -> None:
 
     with pytest.raises(ValueError, match="linearly dependent"):
         node.statistical_initialization(iter(_score_stream(scores)))
+
+
+def test_a_failed_refit_leaves_the_node_unfitted() -> None:
+    """A refit that raises must not leave the whitening of the earlier fit in use: in a
+    pipeline the upstream PCA may already have been refitted."""
+    scores = torch.randn(1, 8, 8, N_COMPONENTS)
+    node = SubspaceDistances(n_components=N_COMPONENTS)
+    node.statistical_initialization(iter(_score_stream(scores)))
+    with pytest.raises(ValueError):
+        node.statistical_initialization(iter([]))
+    with pytest.raises(RuntimeError, match="not fitted"):
+        node.forward(**_score_stream(scores)[0])
+
+
+def test_inputs_of_different_pixel_grids_are_refused() -> None:
+    """A reconstruction of one channel would broadcast across the spectrum, and scores of
+    another grid would broadcast across the pixels, each giving plausible distances."""
+    node = SubspaceDistances(n_components=N_COMPONENTS)
+    node.statistical_initialization(iter(_score_stream(torch.randn(1, 8, 8, N_COMPONENTS))))
+    cube = torch.rand(1, 4, 4, N_CHANNELS)
+    scores = torch.randn(1, 4, 4, N_COMPONENTS)
+    with pytest.raises(ValueError, match="shape"):
+        node.forward(data=cube, projected=scores, reconstructed=cube[..., :1])
+    with pytest.raises(ValueError, match="shape"):
+        node.forward(data=cube, projected=scores[:, :1], reconstructed=cube)
+
+
+def test_the_distances_stay_float32_under_autocast() -> None:
+    """Autocast runs matrix products in a 16-bit type; with component variances near 1e-10
+    the score distance has to keep float32 precision (float16 overflows to infinity)."""
+    scores = torch.randn(1, 8, 8, N_COMPONENTS, dtype=torch.float64) * 1e-5
+    node = SubspaceDistances(n_components=N_COMPONENTS)
+    node.statistical_initialization(iter(_score_stream(scores.float())))
+    batch = _score_stream(scores.float())[0]
+    expected = node.forward(**batch)
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        out = node.forward(**batch)
+    for key in ("score_distance", "orthogonal_distance"):
+        assert out[key].dtype == torch.float32, key
+        assert torch.allclose(out[key], expected[key], rtol=1e-5, atol=1e-6), key
+
+
+def test_half_conversion_keeps_the_fit_in_float32() -> None:
+    """``Module.half()`` must not round the fitted mean and whitening; half inputs give
+    float32 distances."""
+    scores = torch.randn(1, 8, 8, N_COMPONENTS) * 1e-3
+    node = SubspaceDistances(n_components=N_COMPONENTS)
+    node.statistical_initialization(iter(_score_stream(scores)))
+    expected = node.forward(**_score_stream(scores)[0])["score_distance"]
+    node.half()
+    assert node.score_mean.dtype == torch.float32 and node.score_whitening.dtype == torch.float32
+    half_batch = {key: value.half() for key, value in _score_stream(scores)[0].items()}
+    out = node.forward(**half_batch)["score_distance"]
+    assert out.dtype == torch.float32
+    assert torch.allclose(out, expected, rtol=1e-2)
+
+
+@pytest.mark.gpu
+def test_fitted_on_cpu_still_scores_a_cuda_cube() -> None:
+    """The fitted mean and whitening move to the input's device, as TrainablePCA's buffers do."""
+    if not torch.cuda.is_available():
+        pytest.skip("needs CUDA")
+    scores = torch.randn(1, 8, 8, N_COMPONENTS)
+    node = SubspaceDistances(n_components=N_COMPONENTS)
+    node.statistical_initialization(iter(_score_stream(scores)))
+    expected = node.forward(**_score_stream(scores)[0])["score_distance"]
+    cuda_batch = {key: value.to("cuda") for key, value in _score_stream(scores)[0].items()}
+    out = node.forward(**cuda_batch)["score_distance"]
+    assert out.device.type == "cuda"
+    assert torch.allclose(out.cpu(), expected, atol=1e-5)

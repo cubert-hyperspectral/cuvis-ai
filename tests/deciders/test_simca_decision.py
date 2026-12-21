@@ -247,3 +247,71 @@ def test_a_very_small_alpha_keeps_a_finite_limit() -> None:
     assert float(node.threshold) > ref.limit(1e-6, float(node.n_h), float(node.n_q))
     far = torch.full((1, 1, 1, 1), 1e6)
     assert node.forward(**_batch(far, far))["decisions"].all()
+
+
+def test_a_failed_refit_leaves_the_node_unfitted() -> None:
+    """The statistics of the earlier fit do not survive a refit that raises."""
+    h = _scaled_chi_square(30, 500, mean=3.0, dof=4)
+    q = _scaled_chi_square(31, 500, mean=0.5, dof=7)
+    node = _fitted(h, q)
+    with pytest.raises(ValueError):
+        node.statistical_initialization(iter([]))
+    with pytest.raises(RuntimeError, match="not fitted"):
+        node.forward(**_batch(h, q))
+
+
+def test_a_non_finite_distance_is_rejected() -> None:
+    """A class model cannot say a pixel resembles the product when a distance is NaN, so the
+    pixel is flagged; ``combined > threshold`` alone would pass it as normal."""
+    node = _fitted(_scaled_chi_square(32, 500, 3.0, 4), _scaled_chi_square(33, 500, 0.5, 7))
+    h = torch.tensor([float("nan"), 300.0, 0.1, float("inf")]).reshape(1, 4, 1, 1)
+    q = torch.tensor([0.1, float("nan"), 0.1, 0.1]).reshape(1, 4, 1, 1)
+    decisions = node.forward(**_batch(h, q))["decisions"].reshape(-1)
+    assert decisions.tolist() == [True, True, False, True]
+
+
+def test_degrees_of_freedom_that_are_not_finite_are_refused() -> None:
+    """A corrupted weights file must fail on load, not keep the bisection running."""
+    for dof in (float("nan"), float("inf"), 0.0, -3.0):
+        with pytest.raises(ValueError, match="degrees of freedom"):
+            _chi2_upper_quantile(0.01, dof)
+
+
+def test_distance_maps_of_different_shapes_are_refused() -> None:
+    """Broadcasting [2, 1, 1, 1] against [1, 2, 1, 1] would invent a [2, 2, 1, 1] decision map."""
+    node = _fitted(_scaled_chi_square(34, 500, 3.0, 4), _scaled_chi_square(35, 500, 0.5, 7))
+    with pytest.raises(ValueError, match="shape"):
+        node.forward(
+            score_distance=torch.ones(2, 1, 1, 1), orthogonal_distance=torch.ones(1, 2, 1, 1)
+        )
+    with pytest.raises(ValueError, match="shape"):
+        SIMCADecision().statistical_initialization(
+            iter([_batch(torch.rand(2, 1, 1, 1) + 1, torch.rand(1, 2, 1, 1) + 1)])
+        )
+
+
+def test_restoring_through_a_parent_module_derives_the_limit_from_alpha() -> None:
+    """``torch.nn.Module.load_state_dict`` of a parent reaches its children through
+    ``_load_from_state_dict``, not through their own ``load_state_dict``."""
+    fitted = _fitted(_scaled_chi_square(36, 2000, 3.0, 4), _scaled_chi_square(37, 2000, 0.5, 7))
+    saved = torch.nn.ModuleDict({"decision": fitted}).state_dict()
+    restored = torch.nn.ModuleDict({"decision": SIMCADecision(alpha=0.001)})
+    restored.load_state_dict(saved)
+    node = restored["decision"]
+    dof = float(node.n_h) + float(node.n_q)
+    assert float(node.threshold) == pytest.approx(chi2.isf(0.001, dof), rel=1e-6)
+
+
+def test_half_conversion_keeps_the_fit_in_float32() -> None:
+    """Under true half precision the trainer converts the model; a q0 of 2.5e-9 would round to
+    0 in float16 and every combined distance would become infinite or NaN."""
+    h = _scaled_chi_square(38, 2000, mean=3.0, dof=4)
+    q = _scaled_chi_square(39, 2000, mean=2.5e-9, dof=7)
+    node = _fitted(h, q)
+    before = node.forward(**_batch(h, q))
+    node.half()
+    for name in ("h0", "n_h", "q0", "n_q", "threshold"):
+        assert getattr(node, name).dtype == torch.float32, name
+    after = node.forward(**_batch(h, q))
+    assert torch.equal(after["decisions"], before["decisions"])
+    assert after["combined_distance"].dtype == torch.float32

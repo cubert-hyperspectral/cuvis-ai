@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import torch
@@ -11,6 +12,7 @@ from cuvis_ai_schemas.pipeline import PortSpec
 from torch import Tensor
 
 from cuvis_ai.node._checks import require_int
+from cuvis_ai.node._dtypes import keep_dtype
 from cuvis_ai.utils.welford import WelfordAccumulator
 from cuvis_ai_core.node import Node
 
@@ -120,6 +122,8 @@ class SubspaceDistances(Node):
             components, the component scores are not finite, one of them has no variance, or
             they are linearly dependent.
         """
+        # A refit that raises must not leave the earlier whitening in use.
+        self._statistically_initialized = False
         accumulator: WelfordAccumulator | None = None
         for batch in input_stream:
             scores = batch.get("projected")
@@ -211,13 +215,28 @@ class SubspaceDistances(Node):
                 "data first."
             )
 
-        whitened = torch.einsum("bhwk,lk->bhwl", projected - self.score_mean, self.score_whitening)
-        residual = data - reconstructed
+        if data.shape != reconstructed.shape or projected.shape[:-1] != data.shape[:-1]:
+            raise ValueError(
+                f"SubspaceDistances: `data` {tuple(data.shape)}, `reconstructed` "
+                f"{tuple(reconstructed.shape)} and `projected` {tuple(projected.shape)} must "
+                "have the same pixel grid, and `data` and `reconstructed` the same shape."
+            )
 
-        return {
-            "score_distance": (whitened * whitened).sum(dim=-1, keepdim=True),
-            "orthogonal_distance": (residual * residual).sum(dim=-1, keepdim=True),
-        }
+        # In float32 on the input's device and with autocast off: a 16-bit matrix product
+        # overflows the score distance when component variances are small.
+        with torch.autocast(device_type=projected.device.type, enabled=False):
+            mean = self.score_mean.to(device=projected.device)
+            whitening = self.score_whitening.to(device=projected.device)
+            whitened = torch.einsum("bhwk,lk->bhwl", projected.float() - mean, whitening)
+            residual = data.float() - reconstructed.float()
+            return {
+                "score_distance": (whitened * whitened).sum(dim=-1, keepdim=True),
+                "orthogonal_distance": (residual * residual).sum(dim=-1, keepdim=True),
+            }
+
+    def _apply(self, fn: Callable[[Tensor], Tensor], recurse: bool = True) -> SubspaceDistances:
+        """Move the fitted mean and whitening with the module, but keep them in float32."""
+        return super()._apply(keep_dtype(fn), recurse)
 
 
 __all__ = ["SubspaceDistances"]

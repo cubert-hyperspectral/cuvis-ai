@@ -250,3 +250,13 @@ def test_trainable_pca_fitted_on_cpu_still_handles_a_cuda_cube() -> None:
     outputs = node.forward(cubes[0].to("cuda"))
     assert outputs["projected"].device.type == "cuda"
     assert torch.allclose(outputs["reconstructed"].cpu(), expected["reconstructed"], atol=1e-5)
+
+
+def test_trainable_pca_a_failed_refit_leaves_the_node_unfitted() -> None:
+    """A refit that raises must not leave the components of the earlier fit in use."""
+    cubes = low_rank_cubes(seed=7)
+    node = _fitted_pca(cubes)
+    with pytest.raises(ValueError):
+        node.statistical_initialization(iter([]))
+    with pytest.raises(RuntimeError, match="not initialized"):
+        node.forward(cubes[0])

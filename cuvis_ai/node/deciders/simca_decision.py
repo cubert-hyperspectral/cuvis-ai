@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Callable
 from typing import Any
 
 import torch
@@ -12,6 +12,7 @@ from cuvis_ai_schemas.execution import InputStream
 from cuvis_ai_schemas.pipeline import PortSpec
 from torch import Tensor
 
+from cuvis_ai.node._dtypes import keep_dtype
 from cuvis_ai.utils.welford import WelfordAccumulator
 from cuvis_ai_core.node import Node
 
@@ -19,6 +20,9 @@ from cuvis_ai_core.node import Node
 _MIN_DOF = 1.0
 _MAX_DOF = 250.0
 _DISTANCE_PORTS = ("score_distance", "orthogonal_distance")
+# The doubling and the halving of the bracket each end in far fewer steps for any finite
+# degrees of freedom; the cap only keeps a corrupted value from looping.
+_MAX_BRACKET_STEPS = 4096
 
 
 def _chi2_upper_quantile(alpha: float, dof: float) -> float:
@@ -32,6 +36,11 @@ def _chi2_upper_quantile(alpha: float, dof: float) -> float:
     relative for every ``alpha`` down to the smallest normal float64; for a subnormal ``alpha``
     the tail underflows first and the limit comes out a few percent low, still finite.
     """
+    if not (math.isfinite(dof) and dof > 0):
+        raise ValueError(
+            f"SIMCADecision: the degrees of freedom must be a finite number above 0, got {dof!r}; "
+            "check the loaded weights."
+        )
     half_dof = torch.tensor(dof / 2.0, dtype=torch.float64)
     target = torch.tensor(alpha, dtype=torch.float64)
 
@@ -40,16 +49,19 @@ def _chi2_upper_quantile(alpha: float, dof: float) -> float:
 
     low = torch.zeros((), dtype=torch.float64)
     high = torch.tensor(max(dof, 1.0), dtype=torch.float64)
-    while tail(high) > target:
+    for _ in range(_MAX_BRACKET_STEPS):
+        if tail(high) <= target:
+            break
         low, high = high, 2.0 * high
-    while True:
+    for _ in range(_MAX_BRACKET_STEPS):
         middle = (low + high) / 2.0
         if middle <= low or middle >= high:
-            return float(middle)
+            break
         if tail(middle) > target:
             low = middle
         else:
             high = middle
+    return float((low + high) / 2.0)
 
 
 def _valid_alpha(value: float) -> float:
@@ -158,12 +170,15 @@ class SIMCADecision(Node):
             The stream holds no pixels, a distance is not finite, or a distance is not
             positive on average.
         """
+        # A refit that raises must not leave the earlier limits in use.
+        self._statistically_initialized = False
         accumulator: WelfordAccumulator | None = None
         for batch in input_stream:
             score = batch.get("score_distance")
             orthogonal = batch.get("orthogonal_distance")
             if score is None or orthogonal is None:
                 continue
+            _require_same_shape(score, orthogonal)
             pair = torch.stack((score.reshape(-1), orthogonal.reshape(-1)), dim=1)
             if accumulator is None:
                 # On the stream's device: the accumulator merges each batch into its own buffers.
@@ -207,18 +222,33 @@ class SIMCADecision(Node):
         dof = float(self.n_h) + float(self.n_q)
         self.threshold.fill_(_chi2_upper_quantile(self.alpha, dof))
 
-    def load_state_dict(
-        self, state_dict: Mapping[str, Any], strict: bool = True, assign: bool = False
-    ) -> Any:
+    def _load_from_state_dict(
+        self,
+        state_dict: dict[str, Any],
+        prefix: str,
+        local_metadata: dict[str, Any],
+        strict: bool,
+        missing_keys: list[str],
+        unexpected_keys: list[str],
+        error_msgs: list[str],
+    ) -> None:
         """Load the fitted parameters, then derive the limit from this node's ``alpha``.
 
         The degrees of freedom come from the weights and the significance level from the
         node's hparams, so an ``alpha`` edited in the pipeline yaml takes effect on restore.
+        Torch calls this for the node itself and for the node inside a parent module, whose
+        ``load_state_dict`` never reaches the node's own.
         """
-        result = super().load_state_dict(state_dict, strict=strict, assign=assign)
-        if self._statistically_initialized:
+        super()._load_from_state_dict(
+            state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs
+        )
+        if f"{prefix}n_h" in state_dict and f"{prefix}n_q" in state_dict:
             self._refresh_threshold()
-        return result
+
+    def _apply(self, fn: Callable[[Tensor], Tensor], recurse: bool = True) -> SIMCADecision:
+        """Move the fitted scales, degrees of freedom and limit with the module, but keep
+        them in float32: a ``q0`` of a few 1e-9 rounds to 0 in float16."""
+        return super()._apply(keep_dtype(fn), recurse)
 
     def forward(
         self, score_distance: Tensor, orthogonal_distance: Tensor, **_: Any
@@ -243,8 +273,20 @@ class SIMCADecision(Node):
                 "first."
             )
 
-        combined = self.n_h * score_distance / self.h0 + self.n_q * orthogonal_distance / self.q0
-        return {"combined_distance": combined, "decisions": combined > self.threshold}
+        _require_same_shape(score_distance, orthogonal_distance)
+        score_term = self.n_h * score_distance.float() / self.h0
+        combined = score_term + self.n_q * orthogonal_distance.float() / self.q0
+        # Not "at or below the limit" rejects: a NaN distance says nothing about resemblance.
+        return {"combined_distance": combined, "decisions": ~(combined <= self.threshold)}
+
+
+def _require_same_shape(score_distance: Tensor, orthogonal_distance: Tensor) -> None:
+    """Raise unless both distance maps cover the same pixels; broadcasting would pair others."""
+    if score_distance.shape != orthogonal_distance.shape:
+        raise ValueError(
+            f"SIMCADecision: `score_distance` {tuple(score_distance.shape)} and "
+            f"`orthogonal_distance` {tuple(orthogonal_distance.shape)} must have the same shape."
+        )
 
 
 __all__ = ["SIMCADecision"]

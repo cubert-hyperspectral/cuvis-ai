@@ -210,6 +210,8 @@ class TrainablePCA(PCA):
 
     def statistical_initialization(self, input_stream: InputStream) -> None:
         """Initialize PCA components from data using covariance eigen decomposition."""
+        # A refit that raises must not leave the earlier components in use.
+        self._statistically_initialized = False
         acc = None
         for batch_data in input_stream:
             x = batch_data["data"]

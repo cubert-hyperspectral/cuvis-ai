@@ -82,7 +82,7 @@ f = N_h * h / h0 + N_q * q / q0
 
 is the anomaly score: larger means less like the product. A pixel is flagged when `f` exceeds
 the limit, the `1 - alpha` quantile of the chi-square distribution with `N_h + N_q` degrees of
-freedom.
+freedom, and when `f` is not a finite number.
 
 `alpha` is the share of normal pixels the limit gives up. At the pixel level that adds up
 quickly: with `alpha: 0.01`, a frame of 100,000 normal pixels has about 1,000 flagged ones.
