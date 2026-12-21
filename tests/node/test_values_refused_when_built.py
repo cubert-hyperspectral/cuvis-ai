@@ -15,6 +15,7 @@ from matplotlib.colors import ListedColormap
 
 from cuvis_ai.node.anomaly.lad_detector import LADGlobal
 from cuvis_ai.node.anomaly.rx_detector import RXGlobal
+from cuvis_ai.node.anomaly.subspace_distances import SubspaceDistances
 from cuvis_ai.node.anomaly_visualization import (
     ChannelSelectorFalseRGBViz,
     ChannelWeightsViz,
@@ -34,6 +35,7 @@ from cuvis_ai.node.clustering.gmm import GaussianMixtureClusterer
 from cuvis_ai.node.clustering.kmeans import KMeansClusterer
 from cuvis_ai.node.colormap import ClassMapToRGB
 from cuvis_ai.node.compositing import LegendStrip, TitleOverlay
+from cuvis_ai.node.deciders.simca_decision import SIMCADecision
 from cuvis_ai.node.dimensionality_reduction import PCA
 from cuvis_ai.node.losses import (
     AnomalyBCEWithLogits,
@@ -283,6 +285,16 @@ REFUSED = [
     # only DiceLoss has a mask without void pixels; int(None) raised a TypeError here
     (OHEMCrossEntropyLoss, {"ignore_index": None}, "ignore_index"),
     (CrossEntropyLoss, {"ignore_index": None}, "ignore_index"),
+    # a fraction was cut to the integer below it, and `true` gave one component, so the
+    # node built a model of another size than the YAML names
+    (SubspaceDistances, {"n_components": 0}, "n_components"),
+    (SubspaceDistances, {"n_components": 2.5}, "n_components"),
+    (SubspaceDistances, {"n_components": True}, "n_components"),
+    # the limit is the 1 - alpha quantile: infinite at 0, zero at 1
+    (SIMCADecision, {"alpha": 0.0}, "alpha"),
+    (SIMCADecision, {"alpha": 1.0}, "alpha"),
+    (SIMCADecision, {"alpha": True}, "alpha"),
+    (SIMCADecision, {"alpha": float("nan")}, "alpha"),
 ]
 
 
@@ -354,6 +366,12 @@ STILL_BUILDS = [
     (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": (1.0, 0.5, 0.0)}),
     # a negative weight counts a score against a band; a weight written as text is a number
     (SupervisedFullSpectrumSelector, {**BANDS, "score_weights": [-1.0, "1e-1", 2]}),
+    # the smallest model, a whole number written as text or as a float, and an alpha that
+    # PyYAML reads as text
+    (SubspaceDistances, {"n_components": 1}),
+    (SubspaceDistances, {"n_components": "3"}),
+    (SubspaceDistances, {"n_components": 3.0}),
+    (SIMCADecision, {"alpha": "1e-3"}),
 ]
 
 
@@ -538,6 +556,7 @@ def test_a_whole_number_is_stored_as_an_integer() -> None:
     assert BBoxRoiCropNode(output_size=["2", 2.0]).output_size == (2, 2)
     for node_class in (ChannelSelectorFalseRGBViz, ChannelWeightsViz, PipelineComparisonVisualizer):
         assert node_class(log_every_n_batches="2").log_every_n_batches == 2
+    assert SubspaceDistances(n_components="3").n_components == 3
 
 
 def test_whole_number_text_is_read_exactly_up_to_the_int64_maximum() -> None:

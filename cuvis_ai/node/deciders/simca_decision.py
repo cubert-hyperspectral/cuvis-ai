@@ -103,6 +103,8 @@ class SIMCADecision(Node):
         ),
     }
 
+    # alpha: enforced by `_valid_alpha`, open at both ends. A bound in a spec is inclusive, so
+    # neither end can be declared; the manifest sync test lists the parameter as open.
     def __init__(self, alpha: float = 0.01, **kwargs: Any) -> None:
         self.alpha = _valid_alpha(alpha)
 

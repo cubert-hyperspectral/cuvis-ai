@@ -10,6 +10,7 @@ from cuvis_ai_schemas.execution import InputStream
 from cuvis_ai_schemas.pipeline import PortSpec
 from torch import Tensor
 
+from cuvis_ai.node._checks import require_int
 from cuvis_ai.utils.welford import WelfordAccumulator
 from cuvis_ai_core.node import Node
 
@@ -92,10 +93,11 @@ class SubspaceDistances(Node):
         ),
     }
 
+    # n_components: enforced by `require_int` below.
+    HPARAM_SPECS = {"n_components": {"min": 1}}
+
     def __init__(self, n_components: int, **kwargs: Any) -> None:
-        self.n_components = int(n_components)
-        if self.n_components < 1:
-            raise ValueError(f"n_components must be at least 1, got {n_components}")
+        self.n_components = require_int("n_components", n_components, 1)
 
         super().__init__(n_components=self.n_components, **kwargs)
 

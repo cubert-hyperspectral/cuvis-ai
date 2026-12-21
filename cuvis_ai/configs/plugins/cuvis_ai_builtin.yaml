@@ -201,6 +201,8 @@ capabilities:
       optional: false
       description: Squared residual between the cube and its reconstruction, Q [B, H, W, 1]
   doc_summary: Score distance and orthogonal distance of every pixel to a fitted subspace model.
+  hparams:
+    n_components: {type: int, required: true, min: 1.0, description: 'Number of score components K, the last dimension of ``projected``. It must equal the component count of the reduction node; port validation and the fit both check it.'}
 - class_name: cuvis_ai.node.deciders.binary_decider.BinaryDecider
   category: transform
   tags: [calibration, classification, numpy, postprocessing]
@@ -306,6 +308,8 @@ capabilities:
       optional: false
       description: Pixels whose combined distance exceeds the limit at alpha [B, H, W, 1]
   doc_summary: Combine a score distance and an orthogonal distance into one decision (DD-SIMCA).
+  hparams:
+    alpha: {type: float, default: 0.01, description: 'Significance level, strictly between 0 and 1 (default 0.01).'}
 - class_name: cuvis_ai.node.deciders.frame_score_gate.FrameScoreGate
   category: transform
   tags: [anomaly, postprocessing, torch]
