@@ -12,6 +12,7 @@
 - `TrainablePCA` fits on CUDA over more than one batch. Its accumulator was created on the CPU, so the second CUDA batch failed with a device mismatch.
 - New pipeline `anomaly/simca/simca_statistical.yaml` with the trainrun `simca_statistical.yaml`, and a tutorial page, SIMCA Anomaly Detection. The trainrun uses the new data config `lentils_normals`, which trains on the three frames of the lentils demo recording that hold no foreign object; the shared `lentils` config trains on frames with stones.
 - `WelfordAccumulator` takes `dtype` (default `torch.float32`, as before) for the tensors its getters return. With `dtype=torch.float64` the mean, variance and covariance come back without the rounding to float32, which matters before a covariance is inverted.
+- `GLOSSARY.md` adds Class model, Component scores, Score distance, Orthogonal distance, Combined distance and Limit, the words of the SIMCA nodes and their docs page.
 
 ## 0.24.4 - 2026-12-21
 
