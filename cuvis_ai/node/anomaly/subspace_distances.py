@@ -39,10 +39,10 @@ class SubspaceDistances(Node):
     score distance is the squared length of ``W (t - m)``. Working on the correlation matrix
     makes the result independent of the scale of each component (a whitened PCA gives the same
     value), however far apart the component variances lie, and the whitening form keeps the
-    distance non-negative in float32. Components that are exactly collinear on the fit data
-    span fewer directions than there are components; the direction they do not span is left
-    out. A component without any variance on the fit data is an error: leaving it out would
-    create a direction that neither distance sees.
+    distance non-negative in float32. A component without any variance on the fit data, and
+    components that are exactly collinear there, are an error: they leave a direction of the
+    score space that the fit data does not span, and a pixel that departs along it would have
+    no score distance.
 
     Parameters
     ----------
@@ -117,7 +117,8 @@ class SubspaceDistances(Node):
         ------
         ValueError
             The stream holds no pixels, ``projected`` does not have ``n_components``
-            components, the component scores are not finite, or one of them has no variance.
+            components, the component scores are not finite, one of them has no variance, or
+            they are linearly dependent.
         """
         accumulator: WelfordAccumulator | None = None
         for batch in input_stream:
@@ -168,15 +169,18 @@ class SubspaceDistances(Node):
         correlation = covariance * torch.outer(inverse_std, inverse_std)
         eigenvalues, eigenvectors = torch.linalg.eigh(correlation)
         # A direction the fit data does not span (exactly collinear components) has an
-        # eigenvalue at round-off level, possibly below zero. It is left out, never inverted.
+        # eigenvalue at round-off level, possibly below zero. Leaving it out would score a
+        # departure along it at zero, so it is refused like a component without variance.
         tolerance = eigenvalues.max() * self.n_components * torch.finfo(eigenvalues.dtype).eps
-        inverse_sqrt = torch.where(
-            eigenvalues > tolerance,
-            eigenvalues.clamp_min(tolerance).rsqrt(),
-            torch.zeros_like(eigenvalues),
-        )
+        if (eigenvalues <= tolerance).any():
+            raise ValueError(
+                "SubspaceDistances: the component scores are linearly dependent on the fit "
+                "data (some components are exact combinations of others), so a pixel that "
+                "departs along the direction they leave out has no score distance. Lower "
+                "n_components of the reduction node and of SubspaceDistances."
+            )
         # Row i of the whitening matrix is eigenvector i, scaled to unit variance.
-        whitening = (eigenvectors * inverse_sqrt).T * inverse_std
+        whitening = (eigenvectors * eigenvalues.rsqrt()).T * inverse_std
 
         self.score_mean.copy_(mean.to(self.score_mean.dtype))
         self.score_whitening.copy_(whitening.to(self.score_whitening.dtype))

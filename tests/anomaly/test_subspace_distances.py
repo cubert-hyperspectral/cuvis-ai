@@ -249,18 +249,15 @@ def test_nearly_collinear_scores_keep_a_large_outlier_distance() -> None:
     assert distance.item() == pytest.approx(expected, rel=1e-2)
 
 
-def test_exactly_collinear_scores_leave_out_the_direction_they_do_not_span() -> None:
+def test_exactly_collinear_scores_are_refused() -> None:
+    """Two components that are exact multiples on the fit data leave one direction of the score
+    space unspanned: a pixel that departs along it, (a, -a / 2, 0) here, gets a score distance
+    of 0 for any a. The fit refuses that, as it refuses a component without variance."""
     rng = np.random.default_rng(7)
     first = rng.normal(size=(1, 8, 8, 1))
     third = rng.normal(size=(1, 8, 8, 1))
     scores = torch.from_numpy(np.concatenate([first, 2.0 * first, third], axis=-1)).float()
     node = SubspaceDistances(n_components=3)
-    node.statistical_initialization(iter(_score_stream(scores)))
 
-    flat = scores.reshape(-1, 3).double().numpy()
-    centered = flat - flat.mean(axis=0)
-    precision = np.linalg.pinv(np.cov(flat, rowvar=False))
-    expected = np.einsum("nk,kl,nl->n", centered, precision, centered)
-    out = node.forward(**_score_stream(scores)[0])["score_distance"].numpy().reshape(-1)
-    assert np.isfinite(out).all()
-    assert np.allclose(out, expected, rtol=1e-3, atol=1e-4)
+    with pytest.raises(ValueError, match="linearly dependent"):
+        node.statistical_initialization(iter(_score_stream(scores)))
