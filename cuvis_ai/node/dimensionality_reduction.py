@@ -238,12 +238,12 @@ class TrainablePCA(PCA):
 
         self._statistically_initialized = True
 
-    def forward(self, data: Tensor, **_: Any) -> dict[str, Tensor]:
-        """Project data onto the fitted global components.
+    def _project_cube(self, data: Tensor, reconstruct: bool) -> dict[str, Tensor]:
+        """Project ``data`` onto the fitted components; rebuild the cube only when asked.
 
-        ``reconstructed`` is the cube rebuilt from the retained components, the mean plus the
-        unwhitened scores times the components; the squared difference to ``data`` is the
-        residual a subspace detector scores.
+        Returns ``projected`` [B, H, W, K] and, with ``reconstruct``, ``reconstructed``
+        [B, H, W, C]. The reconstruction is a product of the cube's size, so a caller that does
+        not return it does not compute it.
         """
         if not self._statistically_initialized:
             raise RuntimeError("PCA not initialized. Call statistical_initialization() first.")
@@ -259,8 +259,6 @@ class TrainablePCA(PCA):
         mean = self._mean.to(device=flat.device, dtype=flat.dtype)
         components = self._components.to(device=flat.device, dtype=flat.dtype)
         scores = (flat - mean) @ components.T
-        # Rebuilt from the unwhitened scores, so the output is the same with and without whiten.
-        reconstructed = scores @ components + mean
 
         projected = scores
         if self.whiten:
@@ -270,10 +268,21 @@ class TrainablePCA(PCA):
             scale = 1.0 / torch.sqrt(explained_variance + self.eps)
             projected = projected * scale
 
-        outputs = {
-            "projected": projected.reshape(batch_size, height, width, self.n_components),
-            "reconstructed": reconstructed.reshape(batch_size, height, width, channels),
-        }
+        outputs = {"projected": projected.reshape(batch_size, height, width, self.n_components)}
+        if reconstruct:
+            # Rebuilt from the unwhitened scores, so it is the same with and without whiten.
+            reconstructed = scores @ components + mean
+            outputs["reconstructed"] = reconstructed.reshape(batch_size, height, width, channels)
+        return outputs
+
+    def forward(self, data: Tensor, **_: Any) -> dict[str, Tensor]:
+        """Project data onto the fitted global components.
+
+        ``reconstructed`` is the cube rebuilt from the retained components, the mean plus the
+        unwhitened scores times the components; the squared difference to ``data`` is the
+        residual a subspace detector scores.
+        """
+        outputs = self._project_cube(data, reconstruct=True)
 
         if self._explained_variance.numel() > 0:
             outputs["explained_variance_ratio"] = self._variance_ratio(self._explained_variance).to(
@@ -410,8 +419,9 @@ class FixedPCAProjection(TrainablePCA):
         """Min-max the cube (optional), project it, apply the fixed scaling and the clamp."""
         if self.input_global_minmax:
             data = self._global_minmax(data)
-        out = super().forward(data=data)
-        p = out["projected"]
+        # The parent's projection without its reconstruction: this node returns ``projected``
+        # only, and the reconstruction is a product of the cube's size.
+        p = self._project_cube(data, reconstruct=False)["projected"]
         if self.scale_to_unit:
             # A component whose range is empty (hi == lo) is shifted but not scaled.
             span = self._hi - self._lo
