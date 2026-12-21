@@ -13,6 +13,7 @@
 - New pipeline `anomaly/simca/simca_statistical.yaml` with the trainrun `simca_statistical.yaml`, and a tutorial page, SIMCA Anomaly Detection. The page says what the nodes did on the lentils dataset: the component count a variance rule picks, how far the chi-square limit holds (to `alpha` 0.01, with 4.2 times too many false alarms at 0.001), and how the false alarms follow the lamp configuration. The packaged pipeline keeps 3 components and `alpha: 0.01` on that basis. The trainrun uses the new data config `lentils_normals`, which trains on the three frames of the lentils demo recording that hold no foreign object; the shared `lentils` config trains on frames with stones.
 - `WelfordAccumulator` takes `dtype` (default `torch.float32`, as before) for the tensors its getters return. With `dtype=torch.float64` the mean, variance and covariance come back without the rounding to float32, which matters before a covariance is inverted.
 - `GLOSSARY.md` adds Class model, Component scores, Score distance, Orthogonal distance, Combined distance and Limit, the words of the SIMCA nodes and their docs page.
+- Product names in capitals (CUVIS.AI, CUVIS.NEXT) in the site name and descriptions of `mkdocs.yml`, in `docs/tutorials/statistical/rx-anomaly.md` and in a comment of `cuvis_ai/node/dimensionality_reduction.py`; identifiers keep their spelling.
 
 ## 0.24.4 - 2026-12-21
 

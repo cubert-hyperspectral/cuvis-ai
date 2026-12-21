@@ -6,7 +6,7 @@ Mahalanobis distance from the background spectrum, so pixels that are
 spectrally unusual stand out.
 
 This tutorial walks through building an end-to-end RX pipeline in
-cuvis.AI — loading cu3s data, fitting the detector with
+CUVIS.AI — loading cu3s data, fitting the detector with
 [statistical training](../../concepts/training.md), and rendering an
 anomaly heatmap.
 

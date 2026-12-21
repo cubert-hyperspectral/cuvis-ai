@@ -330,7 +330,7 @@ class FixedPCAProjection(TrainablePCA):
 
     # Only the projected image is exposed: the parent's ``components`` [K, C] and
     # ``explained_variance_ratio`` [K] are not images, a host that displays every output port
-    # (cuvis.next) cannot show them, and nothing downstream consumes them.
+    # (CUVIS.NEXT) cannot show them, and nothing downstream consumes them.
     OUTPUT_SPECS = {
         "projected": PortSpec(
             dtype=torch.float32,
