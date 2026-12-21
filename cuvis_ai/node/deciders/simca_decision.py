@@ -21,6 +21,37 @@ _MAX_DOF = 250.0
 _DISTANCE_PORTS = ("score_distance", "orthogonal_distance")
 
 
+def _chi2_upper_quantile(alpha: float, dof: float) -> float:
+    """Return ``x`` with ``P(chi2(dof) > x) = alpha``, the upper ``alpha`` quantile.
+
+    torch has no inverse of the chi-square tail, so the quantile is found by bisection on the
+    tail ``Q(dof / 2, x / 2)`` (``torch.special.gammaincc``) in float64. The tail falls with
+    ``x``: the bracket is doubled until the tail at its top is at most ``alpha``, then halved
+    until float64 cannot split it. Reading the upper tail keeps the limit finite for a tiny
+    ``alpha``, where ``1 - alpha`` rounds to 1. It equals ``scipy.stats.chi2.isf`` to 1e-10
+    relative for every ``alpha`` down to the smallest normal float64; for a subnormal ``alpha``
+    the tail underflows first and the limit comes out a few percent low, still finite.
+    """
+    half_dof = torch.tensor(dof / 2.0, dtype=torch.float64)
+    target = torch.tensor(alpha, dtype=torch.float64)
+
+    def tail(x: Tensor) -> Tensor:
+        return torch.special.gammaincc(half_dof, x / 2.0)
+
+    low = torch.zeros((), dtype=torch.float64)
+    high = torch.tensor(max(dof, 1.0), dtype=torch.float64)
+    while tail(high) > target:
+        low, high = high, 2.0 * high
+    while True:
+        middle = (low + high) / 2.0
+        if middle <= low or middle >= high:
+            return float(middle)
+        if tail(middle) > target:
+            low = middle
+        else:
+            high = middle
+
+
 def _valid_alpha(value: float) -> float:
     """Return ``alpha`` as a float, or raise when it is not strictly between 0 and 1."""
     alpha = float(value)
@@ -171,15 +202,10 @@ class SIMCADecision(Node):
         self._statistically_initialized = True
 
     def _refresh_threshold(self) -> None:
-        """Set the limit to the ``1 - alpha`` quantile of ``chi2(N_h + N_q)``.
-
-        The quantile is read from the upper tail (``isf``): ``1 - alpha`` rounds to 1 for a
-        very small ``alpha``, which would put the limit at infinity.
-        """
-        from scipy.stats import chi2
-
+        """Set the limit to the ``1 - alpha`` quantile of ``chi2(N_h + N_q)``, read from the
+        upper tail by :func:`_chi2_upper_quantile`."""
         dof = float(self.n_h) + float(self.n_q)
-        self.threshold.fill_(float(chi2.isf(self.alpha, dof)))
+        self.threshold.fill_(_chi2_upper_quantile(self.alpha, dof))
 
     def load_state_dict(
         self, state_dict: Mapping[str, Any], strict: bool = True, assign: bool = False

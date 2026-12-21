@@ -4,12 +4,15 @@ the port contract and the export smoke."""
 
 from __future__ import annotations
 
+import sys
+
 import numpy as np
 import pytest
 import torch
 from cuvis_ai_schemas.enums import NodeTag
+from scipy.stats import chi2
 
-from cuvis_ai.node.deciders.simca_decision import SIMCADecision
+from cuvis_ai.node.deciders.simca_decision import SIMCADecision, _chi2_upper_quantile
 from tests.fixtures import simca_reference as ref
 
 pytestmark = pytest.mark.unit
@@ -221,6 +224,16 @@ def test_fits_over_two_cuda_batches() -> None:
     out = node.forward(**batches[0])
     assert out["decisions"].device.type == "cuda"
     assert node.threshold.device.type == "cuda"
+
+
+@pytest.mark.parametrize(
+    "alpha", [0.999999, 0.5, 0.1, 0.01, 1e-3, 1e-6, 1e-12, 1e-50, 1e-300, sys.float_info.min]
+)
+@pytest.mark.parametrize("dof", [2, 3, 7, 250, 251, 500])
+def test_the_limit_is_the_upper_quantile_scipy_gives(alpha: float, dof: int) -> None:
+    """The node finds the quantile in torch; it equals scipy's over every alpha down to the
+    smallest normal float64 and over the degrees of freedom the node allows (2 to 500)."""
+    assert _chi2_upper_quantile(alpha, dof) == pytest.approx(chi2.isf(alpha, dof), rel=1e-10)
 
 
 def test_a_very_small_alpha_keeps_a_finite_limit() -> None:
