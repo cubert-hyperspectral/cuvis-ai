@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Added the `rfdetr_tensorrt` manifest for `RFDETRSegmenter` with `backend: tensorrt`. It pins the same cuvis-ai-rfdetr release as `rfdetr` (v0.7.0) with the plugin's `tensorrt` extra, so a pipeline that lists `plugins: [rfdetr, rfdetr_tensorrt]` gets `cuvis-ai-rfdetr[tensorrt]` (tensorrt-cu12 10.15.1.29 and onnx on Windows and Linux x86_64, about 2.5 GB). Pipelines without it, Jetson ones included, keep running `RFDETRSegmenter` on torch. With the node in two manifests, `suggest-plugins-fix` reports it as ambiguous and suggests nothing for a pipeline that uses it.
+- `scripts/regenerate_plugin_manifests.py` regenerates `rfdetr_tensorrt` without its `tensorrt` extra (`EXTRAS_NOT_INSTALLED`, names compared per PEP 685), so no TensorRT download.
+
 ## 0.24.3 - 2026-12-21
 
 - Breaking for pipelines that use `SteerViTExtractor` without a `checkpoint`, or with the original one: moved the `steervit` manifest's pinned tag from v0.4.0 to v0.5.1 and regenerated its node metadata and `weights:` block from that tag. `SteerViTExtractor` now defaults to `steervit_dinov2_commercial_base.pth` from `cubert-gmbh/steervit-commercial` at 8c2a0918 (Apache-2.0), and that row becomes the default for its `checkpoint` hyperparameter, so CUVIS.NEXT and `download-model` provision the commercial file. The original `steervit_dinov2_base` row leaves the manifest and `weights.index.json`: its upstream model card marks the file for research use, and CUVIS.NEXT provisions only files whose license allows commercial use. The plugin still declares the row, so a pipeline that records the original loads it where the plugin can download the file, but `download-model` and the CUVIS.NEXT weights download no longer offer it. A hand-written pipeline that sets no `checkpoint` now runs on the commercial features, so its memory banks have to be fitted again. cuvis-ai-steervit 0.5.1 also corrects the vendored `NOTICE`, which still called the original file Apache-2.0.

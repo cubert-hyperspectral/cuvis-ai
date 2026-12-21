@@ -65,6 +65,34 @@ def test_read_pin_installs_the_manifest_extras(tmp_path):
     assert pin.requirement == f"cuvis-ai-rfdetr[train] @ git+{repo}@v1.2.3"
 
 
+def test_read_pin_leaves_out_the_extras_the_table_names_for_that_manifest(tmp_path):
+    """rfdetr_tensorrt is checked without TensorRT; another manifest keeps the same extra."""
+    repo = "https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr.git"
+    variant = {"package_name": "cuvis-ai-rfdetr", "repo": repo, "extras": ["tensorrt", "train"]}
+    tensorrt = helper.read_pin(_git_manifest(tmp_path, "rfdetr_tensorrt", **variant))
+    other = helper.read_pin(_git_manifest(tmp_path, "rfdetr_train", **variant))
+
+    assert tensorrt.extras == ("train",)
+    assert tensorrt.requirement == f"cuvis-ai-rfdetr[train] @ git+{repo}@v1.2.3"
+    assert other.extras == ("tensorrt", "train")
+
+
+def test_read_pin_leaves_out_an_extra_written_another_way(tmp_path):
+    """Extras compare as PEP 685 names: ``TensorRT`` is the ``tensorrt`` the table names."""
+    pin = helper.read_pin(_git_manifest(tmp_path, "rfdetr_tensorrt", extras=["TensorRT"]))
+    assert pin.extras == ()
+
+
+def test_every_extra_left_out_is_one_its_manifest_asks_for():
+    """An entry that no longer matches (a renamed extra) would let the download back in."""
+    for name, left_out in helper.EXTRAS_NOT_INSTALLED.items():
+        path = helper.PLUGINS_DIR / f"{name}.yaml"
+        document = yaml.safe_load(path.read_text(encoding="utf-8"))
+        asked = {helper.extra_name(extra) for extra in document.get("extras") or []}
+        missing = {helper.extra_name(extra) for extra in left_out} - asked
+        assert not missing, f"{name}.yaml does not ask for {sorted(missing)}"
+
+
 @pytest.mark.parametrize("extras", ["train", [["train"]], {"train": True}])
 def test_read_pin_refuses_extras_that_are_no_list_of_names(tmp_path, extras):
     with pytest.raises(ValueError, match="rfdetr_train.yaml: extras must be a list"):
@@ -143,6 +171,11 @@ _NOT_CHECKED_IN_CI = {
     "patchcore": (
         "its manifest leaves the plugin's weights block out on purpose (the rows sit in a "
         "gated repository), and the check reports a missing block as drift"
+    ),
+    "rfdetr_tensorrt": (
+        "without its left-out extra it builds the rfdetr environment again and checks the one "
+        "RFDETRSegmenter entry that rfdetr already checks; test_rfdetr_manifest_sync.py keeps "
+        "the two entries equal"
     ),
 }
 
