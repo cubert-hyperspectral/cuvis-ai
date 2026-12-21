@@ -3294,7 +3294,7 @@ Every node available in cuvis-ai pipelines, in one place. Built-in nodes ship wi
 
 CategoryTagsSource
 
-234 items
+235 items
 
 Clear
 
@@ -8121,6 +8121,26 @@ Outputs
 [View plugin repo (v0.7.0)](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.7.0)
 
 `RFDETRSegmenter`rfdetr[↗](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr "Open plugin repo")modelcuvis_ai_rfdetr.node.rfdetr_segmenterSingle-frame instance segmentation using the official Roboflow RF-DETR-Seg.anomdetimginferrgbsegtorch
+
+Single-frame instance segmentation using the official Roboflow RF-DETR-Seg.
+
+Inputs
+
+| Port        | Dtype     | Shape             | Description                                                                                |
+| ----------- | --------- | ----------------- | ------------------------------------------------------------------------------------------ |
+| `rgb_image` | `float32` | `[-1, -1, -1, 3]` | RGB / false-color image [B, H, W, 3] in float32 (value range 0-1 or 0-255; auto-detected). |
+
+Outputs
+
+| Port            | Dtype     | Shape             | Description                                                                                                                                                                |
+| --------------- | --------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scores`        | `float32` | `[-1, -1, -1, 1]` | Per-pixel instance-mask score map \[B, H, W, 1\]: max(mask_i * confidence_i) over instances, background 0.                                                                 |
+| `detections`    | `any`     | `any`             | Per-image list of detection dicts {'xyxy': [x1, y1, x2, y2], 'confidence': float, 'class_id': int}.                                                                        |
+| `anomaly_score` | `float32` | `[-1]`            | Image-level score \[B\]: max instance confidence (default), or the mean of the top-fraction pixels of the score map when score_reduction='top_frac_mean' (0.0 when empty). |
+
+[View plugin repo (v0.7.0)](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.7.0)
+
+`RFDETRSegmenter`rfdetr_tensorrt[↗](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr "Open plugin repo")modelcuvis_ai_rfdetr.node.rfdetr_segmenterSingle-frame instance segmentation using the official Roboflow RF-DETR-Seg.anomdetimginferrgbsegtorch
 
 Single-frame instance segmentation using the official Roboflow RF-DETR-Seg.
 
@@ -35104,13 +35124,14 @@ uv run python -m scripts.regenerate_plugin_manifests --plugin sam3
 
 ## Optional heavy dependencies
 
-A node plugin with an optional backend (TensorRT for `RFDETRSegmenter`, about 3 GB) keeps it behind a pip extra of its own `pyproject.toml` (`[project.optional-dependencies]`) and lets a second, minimal manifest request it with a manifest-level `extras:` (cuvis-ai-schemas 0.13.0, cuvis-ai-core 0.18.1):
+A node plugin with an optional backend (TensorRT for `RFDETRSegmenter`, a download of about 2.5 GB) keeps it behind a pip extra of its own `pyproject.toml` (`[project.optional-dependencies]`) and lets a second, minimal manifest request it with a manifest-level `extras:` (cuvis-ai-schemas 0.13.0, cuvis-ai-core 0.18.1). cuvis-ai ships it as `cuvis_ai/configs/plugins/rfdetr_tensorrt.yaml`:
 
 ```yaml
-# rfdetr_seg_trt.yaml: the same package as the plain `rfdetr` manifest, one node, one extra
-name: rfdetr_seg_trt
+# rfdetr_tensorrt.yaml without its header and the generated node metadata:
+# the same package as the plain `rfdetr` manifest, one node, one extra
+name: rfdetr_tensorrt
 repo: "https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr.git"
-tag: "v0.5.1"
+tag: "v0.7.0"
 package_name: "cuvis-ai-rfdetr"   # a git variant needs it: the composer merges manifests by package
 extras: [tensorrt]
 capabilities:
@@ -35119,16 +35140,17 @@ capabilities:
 
 - A manifest's `extras` are installed whenever that manifest is in the pipeline's plugin set, united with the selected data module's extras (a `kind: data_module` entry's `extras` apply only to the run that selects that module). Names are PEP 508 extras normalised per PEP 685; a duplicate after normalisation is rejected by the schema.
 - Manifests that install one package (the same canonical `package_name`, the same repo and tag or the same path) merge into one requirement, `cuvis-ai-rfdetr[tensorrt]`. The same package from two different sources fails the compose naming both manifests.
-- A pipeline that needs the backend lists **both** manifests, `plugins: [rfdetr, rfdetr_seg_trt]`. Warm-child reuse in the gRPC server compares manifest names: a child composed for both serves a plain `[rfdetr]` pipeline, a child composed for the variant alone does not.
+- A pipeline that needs the backend lists **both** manifests, `plugins: [rfdetr, rfdetr_tensorrt]`. Warm-child reuse in the gRPC server compares manifest names: a child composed for both serves a plain `[rfdetr]` pipeline, a child composed for the variant alone does not.
+- A pipeline for a Jetson (Linux aarch64) lists only `rfdetr`. There the `tensorrt` extra asks for `tensorrt-cu13`, which PyPI has no aarch64 wheels for, so a compose with `rfdetr_tensorrt` fails in `uv` with an error about that package.
 - An extra the package does not declare fails the compose right after `uv lock` (uv itself only warns) with the extras the lock resolved; a git variant without `package_name` fails uv's metadata check (`Package metadata name ... does not match given name`).
 
-Where a node goes depends on whether it can be built without the extra. `RFDETRSegmenter` runs on torch without TensorRT, so it stays in the plain manifest and the variant lists it again. The RF-DETR training nodes cannot be built without the `train` extra, so they live only in the variant, `rfdetr_train.yaml`: a pipeline that lists only `rfdetr` then fails at load and names the missing classes, instead of composing an environment without the extra and failing when the node is built. One provider per node also keeps `suggest-plugins-fix` unambiguous. A training-only pipeline lists `rfdetr_train` alone; one that also uses another RF-DETR node lists both.
+Where a node goes depends on whether it can be built without the extra. `RFDETRSegmenter` runs on torch without TensorRT, so it stays in the plain manifest and the variant lists it again. With two providers, `suggest-plugins-fix` reports `RFDETRSegmenter` as ambiguous and suggests nothing for a pipeline that uses it, so such a pipeline gets its `plugins:` list by hand. The RF-DETR training nodes cannot be built without the `train` extra, so they live only in the variant, `rfdetr_train.yaml`: a pipeline that lists only `rfdetr` then fails at load and names the missing classes, instead of composing an environment without the extra and failing when the node is built. One provider per node also keeps `suggest-plugins-fix` unambiguous. A training-only pipeline lists `rfdetr_train` alone; one that also uses another RF-DETR node lists both.
 
 To see what a pipeline will install before any compose:
 
 ```bash
 uv run provision --pipeline-path my_pipeline.yaml --plugins-dir configs/plugins
-# uv pip install 'cuvis-ai-rfdetr[tensorrt] @ git+https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr.git@v0.5.1'
+# uv pip install 'cuvis-ai-rfdetr[tensorrt] @ git+https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr.git@v0.7.0'
 ```
 
 The server logs the same merged requirement when it composes (`Composing for cuvis-ai-rfdetr[tensorrt]`), and the composed entry's `env_desc.md` records the plugin set.

@@ -3552,26 +3552,31 @@ manifest whose repository is public (<code>.github/workflows/weights_compat.yml<
 external plugin are what its code at the pinned tag gives. A wrong description or range is
 corrected in the plugin and arrives with its next release, not by editing the manifest.</p>
 <h2 id="optional-heavy-dependencies">Optional heavy dependencies<a class="headerlink" href="#optional-heavy-dependencies" title="Permanent link">&para;</a></h2>
-<p>A node plugin with an optional backend (TensorRT for <code>RFDETRSegmenter</code>, about 3 GB) keeps it behind a
-pip extra of its own <code>pyproject.toml</code> (<code>[project.optional-dependencies]</code>) and lets a second, minimal
-manifest request it with a manifest-level <code>extras:</code> (cuvis-ai-schemas 0.13.0, cuvis-ai-core 0.18.1):</p>
-<div class="language-yaml highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="c1"># rfdetr_seg_trt.yaml: the same package as the plain `rfdetr` manifest, one node, one extra</span>
-</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">rfdetr_seg_trt</span>
-</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="nt">repo</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr.git&quot;</span>
-</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="nt">tag</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;v0.5.1&quot;</span>
-</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="nt">package_name</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;cuvis-ai-rfdetr&quot;</span><span class="w">   </span><span class="c1"># a git variant needs it: the composer merges manifests by package</span>
-</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="nt">extras</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">tensorrt</span><span class="p p-Indicator">]</span>
-</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="nt">capabilities</span><span class="p">:</span>
-</span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">class_name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cuvis_ai_rfdetr.node.rfdetr_segmenter.RFDETRSegmenter</span>
+<p>A node plugin with an optional backend (TensorRT for <code>RFDETRSegmenter</code>, a download of about 2.5 GB)
+keeps it behind a pip extra of its own <code>pyproject.toml</code> (<code>[project.optional-dependencies]</code>) and lets a
+second, minimal manifest request it with a manifest-level <code>extras:</code> (cuvis-ai-schemas 0.13.0,
+cuvis-ai-core 0.18.1). cuvis-ai ships it as <code>cuvis_ai/configs/plugins/rfdetr_tensorrt.yaml</code>:</p>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="c1"># rfdetr_tensorrt.yaml without its header and the generated node metadata:</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="c1"># the same package as the plain `rfdetr` manifest, one node, one extra</span>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">rfdetr_tensorrt</span>
+</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="nt">repo</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr.git&quot;</span>
+</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="nt">tag</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;v0.7.0&quot;</span>
+</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="nt">package_name</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;cuvis-ai-rfdetr&quot;</span><span class="w">   </span><span class="c1"># a git variant needs it: the composer merges manifests by package</span>
+</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="nt">extras</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">tensorrt</span><span class="p p-Indicator">]</span>
+</span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="nt">capabilities</span><span class="p">:</span>
+</span><span id="__span-7-9"><a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">class_name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cuvis_ai_rfdetr.node.rfdetr_segmenter.RFDETRSegmenter</span>
 </span></code></pre></div>
 <ul>
 <li>A manifest's <code>extras</code> are installed whenever that manifest is in the pipeline's plugin set, united with the selected data module's extras (a <code>kind: data_module</code> entry's <code>extras</code> apply only to the run that selects that module). Names are PEP 508 extras normalised per PEP 685; a duplicate after normalisation is rejected by the schema.</li>
 <li>Manifests that install one package (the same canonical <code>package_name</code>, the same repo and tag or the same path) merge into one requirement, <code>cuvis-ai-rfdetr[tensorrt]</code>. The same package from two different sources fails the compose naming both manifests.</li>
-<li>A pipeline that needs the backend lists <strong>both</strong> manifests, <code>plugins: [rfdetr, rfdetr_seg_trt]</code>. Warm-child reuse in the gRPC server compares manifest names: a child composed for both serves a plain <code>[rfdetr]</code> pipeline, a child composed for the variant alone does not.</li>
+<li>A pipeline that needs the backend lists <strong>both</strong> manifests, <code>plugins: [rfdetr, rfdetr_tensorrt]</code>. Warm-child reuse in the gRPC server compares manifest names: a child composed for both serves a plain <code>[rfdetr]</code> pipeline, a child composed for the variant alone does not.</li>
+<li>A pipeline for a Jetson (Linux aarch64) lists only <code>rfdetr</code>. There the <code>tensorrt</code> extra asks for <code>tensorrt-cu13</code>, which PyPI has no aarch64 wheels for, so a compose with <code>rfdetr_tensorrt</code> fails in <code>uv</code> with an error about that package.</li>
 <li>An extra the package does not declare fails the compose right after <code>uv lock</code> (uv itself only warns) with the extras the lock resolved; a git variant without <code>package_name</code> fails uv's metadata check (<code>Package metadata name ... does not match given name</code>).</li>
 </ul>
 <p>Where a node goes depends on whether it can be built without the extra. <code>RFDETRSegmenter</code> runs on
-torch without TensorRT, so it stays in the plain manifest and the variant lists it again. The
+torch without TensorRT, so it stays in the plain manifest and the variant lists it again. With two
+providers, <code>suggest-plugins-fix</code> reports <code>RFDETRSegmenter</code> as ambiguous and suggests nothing for a
+pipeline that uses it, so such a pipeline gets its <code>plugins:</code> list by hand. The
 RF-DETR training nodes cannot be built without the <code>train</code> extra, so they live only in the
 variant, <code>rfdetr_train.yaml</code>: a pipeline that lists only <code>rfdetr</code> then fails at load and names the
 missing classes, instead of composing an environment without the extra and failing when the node
@@ -3579,7 +3584,7 @@ is built. One provider per node also keeps <code>suggest-plugins-fix</code> unam
 pipeline lists <code>rfdetr_train</code> alone; one that also uses another RF-DETR node lists both.</p>
 <p>To see what a pipeline will install before any compose:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>uv<span class="w"> </span>run<span class="w"> </span>provision<span class="w"> </span>--pipeline-path<span class="w"> </span>my_pipeline.yaml<span class="w"> </span>--plugins-dir<span class="w"> </span>configs/plugins
-</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="c1"># uv pip install &#39;cuvis-ai-rfdetr[tensorrt] @ git+https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr.git@v0.5.1&#39;</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="c1"># uv pip install &#39;cuvis-ai-rfdetr[tensorrt] @ git+https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr.git@v0.7.0&#39;</span>
 </span></code></pre></div>
 <p>The server logs the same merged requirement when it composes (<code>Composing for cuvis-ai-rfdetr[tensorrt]</code>),
 and the composed entry's <code>env_desc.md</code> records the plugin set.</p>

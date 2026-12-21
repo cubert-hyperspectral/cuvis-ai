@@ -13549,9 +13549,9 @@ Plugin copies of nodes that are now built-ins are not listed:
 <code>ScoreMapFusion</code>.</p>
 <div class="node-filter">
 <div class="node-filter-toolbar">
-<input type="search" id="node-filter-search" aria-label="Search catalog items by name, tag, or module" placeholder="Search 234 items by name, tag, module…" autocomplete="off">
+<input type="search" id="node-filter-search" aria-label="Search catalog items by name, tag, or module" placeholder="Search 235 items by name, tag, module…" autocomplete="off">
 <div class="filter-group-buttons"><button type="button" class="filter-group-toggle" data-panel="node-filter-categories" aria-expanded="false" aria-controls="node-filter-categories">Category<span class="filter-group-badge" aria-hidden="true"></span></button><button type="button" class="filter-group-toggle" data-panel="node-filter-tags" aria-expanded="false" aria-controls="node-filter-tags">Tags<span class="filter-group-badge" aria-hidden="true"></span></button><button type="button" class="filter-group-toggle" data-panel="node-filter-sources" aria-expanded="false" aria-controls="node-filter-sources">Source<span class="filter-group-badge" aria-hidden="true"></span></button></div>
-<span id="node-filter-count">234 items</span>
+<span id="node-filter-count">235 items</span>
 <span id="node-filter-status" class="node-filter-sr-only" aria-live="polite"></span>
 <button type="button" id="node-filter-reset" class="filter-reset" hidden>Clear</button>
 </div>
@@ -26761,6 +26761,63 @@ actually resolves is stored and used at inference (default: <code>"scale"</code>
 </details>
 <details class="node-row" data-category="model" data-search="rfdetrsegmenter cuvis_ai_rfdetr.node.rfdetr_segmenter.rfdetrsegmenter model single-frame instance segmentation using the official roboflow rf-detr-seg. anomaly detection image inference rgb segmentation torch rfdetr" data-source="plugin" data-tags="anomaly detection image inference rgb segmentation torch">
 <summary><span class="row-head"><code class="row-name">RFDETRSegmenter</code><span class="row-pills"><span class="plugin-pill" title="From plugin rfdetr v0.7.0">rfdetr</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="model">model</span></span></span><span class="row-module">cuvis_ai_rfdetr.node.rfdetr_segmenter</span><span class="row-summary">Single-frame instance segmentation using the official Roboflow RF-DETR-Seg.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="anomaly" title="anomaly">anom</span><span class="tag-chip tag-text" data-tag="detection" title="detection">det</span><span class="tag-chip tag-text" data-tag="image" title="image">img</span><span class="tag-chip tag-text" data-tag="inference" title="inference">infer</span><span class="tag-chip tag-text" data-tag="rgb" title="rgb">rgb</span><span class="tag-chip tag-text" data-tag="segmentation" title="segmentation">seg</span><span class="tag-chip tag-text" data-tag="torch" title="torch">torch</span></span></summary>
+<div class="row-body">
+<p>Single-frame instance segmentation using the official Roboflow RF-DETR-Seg.</p>
+<p class="ports-title">Inputs</p>
+<table class="ports-table">
+<thead>
+<tr>
+<th>Port</th>
+<th>Dtype</th>
+<th>Shape</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>rgb_image</code></td>
+<td><code>float32</code></td>
+<td><code>[-1, -1, -1, 3]</code></td>
+<td>RGB / false-color image [B, H, W, 3] in float32 (value range 0-1 or 0-255; auto-detected).</td>
+</tr>
+</tbody>
+</table>
+<p class="ports-title">Outputs</p>
+<table class="ports-table">
+<thead>
+<tr>
+<th>Port</th>
+<th>Dtype</th>
+<th>Shape</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>scores</code></td>
+<td><code>float32</code></td>
+<td><code>[-1, -1, -1, 1]</code></td>
+<td>Per-pixel instance-mask score map [B, H, W, 1]: max(mask_i * confidence_i) over instances, background 0.</td>
+</tr>
+<tr>
+<td><code>detections</code></td>
+<td><code>any</code></td>
+<td><code>any</code></td>
+<td>Per-image list of detection dicts {'xyxy': [x1, y1, x2, y2], 'confidence': float, 'class_id': int}.</td>
+</tr>
+<tr>
+<td><code>anomaly_score</code></td>
+<td><code>float32</code></td>
+<td><code>[-1]</code></td>
+<td>Image-level score [B]: max instance confidence (default), or the mean of the top-fraction pixels of the score map when score_reduction='top_frac_mean' (0.0 when empty).</td>
+</tr>
+</tbody>
+</table>
+<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.7.0">View plugin repo (v0.7.0)</a></p>
+</div>
+</details>
+<details class="node-row" data-category="model" data-search="rfdetrsegmenter cuvis_ai_rfdetr.node.rfdetr_segmenter.rfdetrsegmenter model single-frame instance segmentation using the official roboflow rf-detr-seg. anomaly detection image inference rgb segmentation torch rfdetr_tensorrt" data-source="plugin" data-tags="anomaly detection image inference rgb segmentation torch">
+<summary><span class="row-head"><code class="row-name">RFDETRSegmenter</code><span class="row-pills"><span class="plugin-pill" title="From plugin rfdetr_tensorrt v0.7.0">rfdetr_tensorrt</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="model">model</span></span></span><span class="row-module">cuvis_ai_rfdetr.node.rfdetr_segmenter</span><span class="row-summary">Single-frame instance segmentation using the official Roboflow RF-DETR-Seg.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="anomaly" title="anomaly">anom</span><span class="tag-chip tag-text" data-tag="detection" title="detection">det</span><span class="tag-chip tag-text" data-tag="image" title="image">img</span><span class="tag-chip tag-text" data-tag="inference" title="inference">infer</span><span class="tag-chip tag-text" data-tag="rgb" title="rgb">rgb</span><span class="tag-chip tag-text" data-tag="segmentation" title="segmentation">seg</span><span class="tag-chip tag-text" data-tag="torch" title="torch">torch</span></span></summary>
 <div class="row-body">
 <p>Single-frame instance segmentation using the official Roboflow RF-DETR-Seg.</p>
 <p class="ports-title">Inputs</p>

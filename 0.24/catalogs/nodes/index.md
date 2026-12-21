@@ -4,7 +4,7 @@ Every node available in cuvis-ai pipelines, in one place. Built-in nodes ship wi
 
 CategoryTagsSource
 
-234 items
+235 items
 
 Clear
 
@@ -4831,6 +4831,26 @@ Outputs
 [View plugin repo (v0.7.0)](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.7.0)
 
 `RFDETRSegmenter`rfdetr[↗](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr "Open plugin repo")modelcuvis_ai_rfdetr.node.rfdetr_segmenterSingle-frame instance segmentation using the official Roboflow RF-DETR-Seg.anomdetimginferrgbsegtorch
+
+Single-frame instance segmentation using the official Roboflow RF-DETR-Seg.
+
+Inputs
+
+| Port        | Dtype     | Shape             | Description                                                                                |
+| ----------- | --------- | ----------------- | ------------------------------------------------------------------------------------------ |
+| `rgb_image` | `float32` | `[-1, -1, -1, 3]` | RGB / false-color image [B, H, W, 3] in float32 (value range 0-1 or 0-255; auto-detected). |
+
+Outputs
+
+| Port            | Dtype     | Shape             | Description                                                                                                                                                                |
+| --------------- | --------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scores`        | `float32` | `[-1, -1, -1, 1]` | Per-pixel instance-mask score map \[B, H, W, 1\]: max(mask_i * confidence_i) over instances, background 0.                                                                 |
+| `detections`    | `any`     | `any`             | Per-image list of detection dicts {'xyxy': [x1, y1, x2, y2], 'confidence': float, 'class_id': int}.                                                                        |
+| `anomaly_score` | `float32` | `[-1]`            | Image-level score \[B\]: max instance confidence (default), or the mean of the top-fraction pixels of the score map when score_reduction='top_frac_mean' (0.0 when empty). |
+
+[View plugin repo (v0.7.0)](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr/tree/v0.7.0)
+
+`RFDETRSegmenter`rfdetr_tensorrt[↗](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr "Open plugin repo")modelcuvis_ai_rfdetr.node.rfdetr_segmenterSingle-frame instance segmentation using the official Roboflow RF-DETR-Seg.anomdetimginferrgbsegtorch
 
 Single-frame instance segmentation using the official Roboflow RF-DETR-Seg.
 
