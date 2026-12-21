@@ -274,10 +274,14 @@ class SIMCADecision(Node):
             )
 
         _require_same_shape(score_distance, orthogonal_distance)
-        score_term = self.n_h * score_distance.float() / self.h0
-        combined = score_term + self.n_q * orthogonal_distance.float() / self.q0
-        # Not "at or below the limit" rejects: a NaN distance says nothing about resemblance.
-        return {"combined_distance": combined, "decisions": ~(combined <= self.threshold)}
+        # Divided by the fitted mean first, so a large distance cannot overflow float32 before
+        # its scale cancels.
+        score_term = score_distance.float() / self.h0 * self.n_h
+        combined = score_term + orthogonal_distance.float() / self.q0 * self.n_q
+        # Only a finite distance at or below the limit passes: NaN and infinity of either sign
+        # say nothing about resemblance to the product.
+        accepted = torch.isfinite(combined) & (combined <= self.threshold)
+        return {"combined_distance": combined, "decisions": ~accepted}
 
 
 def _require_same_shape(score_distance: Tensor, orthogonal_distance: Tensor) -> None:

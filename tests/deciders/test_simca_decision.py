@@ -264,10 +264,11 @@ def test_a_non_finite_distance_is_rejected() -> None:
     """A class model cannot say a pixel resembles the product when a distance is NaN, so the
     pixel is flagged; ``combined > threshold`` alone would pass it as normal."""
     node = _fitted(_scaled_chi_square(32, 500, 3.0, 4), _scaled_chi_square(33, 500, 0.5, 7))
-    h = torch.tensor([float("nan"), 300.0, 0.1, float("inf")]).reshape(1, 4, 1, 1)
-    q = torch.tensor([0.1, float("nan"), 0.1, 0.1]).reshape(1, 4, 1, 1)
+    inf, nan = float("inf"), float("nan")
+    h = torch.tensor([nan, 300.0, 0.1, inf, -inf, 0.1]).reshape(1, 6, 1, 1)
+    q = torch.tensor([0.1, nan, 0.1, 0.1, 0.1, -inf]).reshape(1, 6, 1, 1)
     decisions = node.forward(**_batch(h, q))["decisions"].reshape(-1)
-    assert decisions.tolist() == [True, True, False, True]
+    assert decisions.tolist() == [True, True, False, True, True, True]
 
 
 def test_degrees_of_freedom_that_are_not_finite_are_refused() -> None:
@@ -315,3 +316,15 @@ def test_half_conversion_keeps_the_fit_in_float32() -> None:
     after = node.forward(**_batch(h, q))
     assert torch.equal(after["decisions"], before["decisions"])
     assert after["combined_distance"].dtype == torch.float32
+
+
+def test_the_decision_does_not_depend_on_the_scale_of_a_distance() -> None:
+    """Each distance is divided by its fitted mean, so scaling it changes nothing; multiplying
+    by the degrees of freedom first overflowed float32 for distances near 1e38."""
+    h = _scaled_chi_square(40, 2000, mean=3.0, dof=4)
+    q = _scaled_chi_square(41, 2000, mean=0.5, dof=7)
+    reference = _fitted(h, q).forward(**_batch(h, q))
+    scaled = _fitted(h, q * 5e37).forward(**_batch(h, q * 5e37))
+    assert torch.isfinite(scaled["combined_distance"]).all()
+    assert torch.allclose(scaled["combined_distance"], reference["combined_distance"], rtol=1e-5)
+    assert torch.equal(scaled["decisions"], reference["decisions"])

@@ -256,11 +256,7 @@ class TrainablePCA(PCA):
         batch_size, height, width, channels = data.shape
         flat = data.reshape(-1, channels)
 
-        # Projection and reconstruction share the buffers converted to the input's device and
-        # dtype, as ``_project`` does, so a node fitted on another device keeps working.
-        mean = self._mean.to(device=flat.device, dtype=flat.dtype)
-        components = self._components.to(device=flat.device, dtype=flat.dtype)
-        scores = (flat - mean) @ components.T
+        scores = self._project(flat, self._mean, self._components)
 
         projected = scores
         if self.whiten:
@@ -272,7 +268,10 @@ class TrainablePCA(PCA):
 
         outputs = {"projected": projected.reshape(batch_size, height, width, self.n_components)}
         if reconstruct:
-            # Rebuilt from the unwhitened scores, so it is the same with and without whiten.
+            # Rebuilt from the unwhitened scores, so it is the same with and without whiten, with
+            # the buffers on the input's device and dtype, as ``_project`` uses them.
+            mean = self._mean.to(device=flat.device, dtype=flat.dtype)
+            components = self._components.to(device=flat.device, dtype=flat.dtype)
             reconstructed = scores @ components + mean
             outputs["reconstructed"] = reconstructed.reshape(batch_size, height, width, channels)
         return outputs
