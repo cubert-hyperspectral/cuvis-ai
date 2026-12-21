@@ -6,7 +6,7 @@ ______________________________________________________________________
 
 ## Overview
 
-Cuvis.AI includes **opt-in, manual profiling** that wraps each `node.forward()` call with high-resolution timers (`time.perf_counter_ns()`). Profiling is configured on the pipeline object and works transparently with both `Predictor` (inference) and `GradientTrainer` (training), since both call `pipeline.forward()` internally. Since cuvis-ai-core 0.18.1, `restore-pipeline` and `Predictor` also time the batch loop around the nodes: the fetch from the DataModule, the copy to the device and the whole iteration (see [Profiling the data load](#profiling-the-data-load)).
+CUVIS.AI includes **opt-in, manual profiling** that wraps each `node.forward()` call with high-resolution timers (`time.perf_counter_ns()`). Profiling is configured on the pipeline object and works transparently with both `Predictor` (inference) and `GradientTrainer` (training), since both call `pipeline.forward()` internally. Since cuvis-ai-core 0.18.1, `restore-pipeline` and `Predictor` also time the batch loop around the nodes: the fetch from the DataModule, the copy to the device and the whole iteration (see [Profiling the data load](#profiling-the-data-load)).
 
 **Key characteristics:**
 
@@ -178,7 +178,7 @@ The counted forward computes exactly what an uncounted one does: every op runs u
 
 GFLOP/s is a throughput only when the time under it is the node's own. For GPU nodes that needs `synchronize_cuda=True` (`restore-pipeline --profile-sync`); otherwise the node's time is the host's queueing time, the rate reads high, and the table prints `Node times are host wall time (no CUDA synchronize): GFLOP/s of GPU nodes reads high.` under the node block.
 
-A formula that fails on an input leaves that node's count empty (an empty `GFLOP` cell, `flops_per_call` is `None`) and logs one warning naming the node and the op. `CUVIS_PROFILE_FLOPS=0` (also `false`, `no` or `off`) in the environment turns the counting off for every pipeline of the process while the timing stays on; the variable is read whenever profiling is switched on. A server that another program starts, such as the backend CuvisNEXT launches, inherits that program's environment, so set the variable before starting the program (on Windows as a user or system environment variable) when a plugin node misbehaves under the counting mode.
+A formula that fails on an input leaves that node's count empty (an empty `GFLOP` cell, `flops_per_call` is `None`) and logs one warning naming the node and the op. `CUVIS_PROFILE_FLOPS=0` (also `false`, `no` or `off`) in the environment turns the counting off for every pipeline of the process while the timing stays on; the variable is read whenever profiling is switched on. A server that another program starts, such as the backend CUVIS.NEXT launches, inherits that program's environment, so set the variable before starting the program (on Windows as a user or system environment variable) when a plugin node misbehaves under the counting mode.
 
 ______________________________________________________________________
 

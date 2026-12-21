@@ -13549,9 +13549,9 @@ Plugin copies of nodes that are now built-ins are not listed:
 <code>ScoreMapFusion</code>.</p>
 <div class="node-filter">
 <div class="node-filter-toolbar">
-<input type="search" id="node-filter-search" aria-label="Search catalog items by name, tag, or module" placeholder="Search 233 items by name, tag, module…" autocomplete="off">
+<input type="search" id="node-filter-search" aria-label="Search catalog items by name, tag, or module" placeholder="Search 234 items by name, tag, module…" autocomplete="off">
 <div class="filter-group-buttons"><button type="button" class="filter-group-toggle" data-panel="node-filter-categories" aria-expanded="false" aria-controls="node-filter-categories">Category<span class="filter-group-badge" aria-hidden="true"></span></button><button type="button" class="filter-group-toggle" data-panel="node-filter-tags" aria-expanded="false" aria-controls="node-filter-tags">Tags<span class="filter-group-badge" aria-hidden="true"></span></button><button type="button" class="filter-group-toggle" data-panel="node-filter-sources" aria-expanded="false" aria-controls="node-filter-sources">Source<span class="filter-group-badge" aria-hidden="true"></span></button></div>
-<span id="node-filter-count">233 items</span>
+<span id="node-filter-count">234 items</span>
 <span id="node-filter-status" class="node-filter-sr-only" aria-live="polite"></span>
 <button type="button" id="node-filter-reset" class="filter-reset" hidden>Clear</button>
 </div>
@@ -29899,7 +29899,7 @@ copy of the cube.</p>
 </div>
 </details>
 <details class="node-row" data-category="model" data-search="steervitextractor cuvis_ai_steervit.node.steervit.steervitextractor model prompt-steered steervit patch features and the zero-shot anomaly map of an rgb frame. anomaly torch steervit" data-source="plugin" data-tags="anomaly torch">
-<summary><span class="row-head"><code class="row-name">SteerViTExtractor</code><span class="row-pills"><span class="plugin-pill" title="From plugin steervit v0.4.0">steervit</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-steervit" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="model">model</span></span></span><span class="row-module">cuvis_ai_steervit.node.steervit</span><span class="row-summary">Prompt-steered SteerViT patch features and the zero-shot anomaly map of an RGB frame.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="anomaly" title="anomaly">anom</span><span class="tag-chip tag-text" data-tag="torch" title="torch">torch</span></span></summary>
+<summary><span class="row-head"><code class="row-name">SteerViTExtractor</code><span class="row-pills"><span class="plugin-pill" title="From plugin steervit v0.5.1">steervit</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-steervit" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="model">model</span></span></span><span class="row-module">cuvis_ai_steervit.node.steervit</span><span class="row-summary">Prompt-steered SteerViT patch features and the zero-shot anomaly map of an RGB frame.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="anomaly" title="anomaly">anom</span><span class="tag-chip tag-text" data-tag="torch" title="torch">torch</span></span></summary>
 <div class="row-body">
 <p>Prompt-steered SteerViT patch features and the zero-shot anomaly map of an RGB frame.</p>
 <p class="ports-title">Inputs</p>
@@ -29952,7 +29952,7 @@ copy of the cube.</p>
 </tr>
 </tbody>
 </table>
-<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-steervit/tree/v0.4.0">View plugin repo (v0.4.0)</a></p>
+<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-steervit/tree/v0.5.1">View plugin repo (v0.5.1)</a></p>
 </div>
 </details>
 <details class="node-row" data-category="model" data-search="supervisedcirselector cuvis_ai.node.channel_selector.supervisedcirselector model supervised cir/nir band selection with window constraints. dim_reduction hyperspectral learnable preprocessing torch" data-source="builtin" data-tags="dim_reduction hyperspectral learnable preprocessing torch">
@@ -63504,8 +63504,53 @@ logging, unless the debug level is enabled.</p>
 
 </div></div>
 </details>
+<details class="node-row" data-category="transform" data-search="waferroimask cuvis_ai_wafer_thickness.node.wafer_roi_mask.waferroimask transform wafer mask from a fixed region of interest (circle or rectangle). mask preprocessing torch wafer_thickness" data-source="plugin" data-tags="mask preprocessing torch">
+<summary><span class="row-head"><code class="row-name">WaferRoiMask</code><span class="row-pills"><span class="plugin-pill" title="From plugin wafer_thickness v0.4.0">wafer_thickness</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="transform">transform</span></span></span><span class="row-module">cuvis_ai_wafer_thickness.node.wafer_roi_mask</span><span class="row-summary">Wafer mask from a fixed region of interest (circle or rectangle).</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="mask" title="mask">mask</span><span class="tag-chip tag-text" data-tag="preprocessing" title="preprocessing">pre</span><span class="tag-chip tag-text" data-tag="torch" title="torch">torch</span></span></summary>
+<div class="row-body">
+<p>Wafer mask from a fixed region of interest (circle or rectangle).</p>
+<p class="ports-title">Inputs</p>
+<table class="ports-table">
+<thead>
+<tr>
+<th>Port</th>
+<th>Dtype</th>
+<th>Shape</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cube</code></td>
+<td><code>float32</code></td>
+<td><code>[-1, -1, -1, -1]</code></td>
+<td>Hyperspectral cube [B, H, W, C]; only its shape and device are used.</td>
+</tr>
+</tbody>
+</table>
+<p class="ports-title">Outputs</p>
+<table class="ports-table">
+<thead>
+<tr>
+<th>Port</th>
+<th>Dtype</th>
+<th>Shape</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mask</code></td>
+<td><code>int32</code></td>
+<td><code>[-1, -1, -1]</code></td>
+<td>Fixed region mask [B, H, W]; non-zero = inside the region.</td>
+</tr>
+</tbody>
+</table>
+<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness/tree/v0.4.0">View plugin repo (v0.4.0)</a></p>
+</div>
+</details>
 <details class="node-row" data-category="transform" data-search="wafersegmentation cuvis_ai_wafer_thickness.node.wafer_segmentation.wafersegmentation transform segment a wafer from a flat background by spectral contrast. hyperspectral mask numpy segmentation torch wafer_thickness" data-source="plugin" data-tags="hyperspectral mask numpy segmentation torch">
-<summary><span class="row-head"><code class="row-name">WaferSegmentation</code><span class="row-pills"><span class="plugin-pill" title="From plugin wafer_thickness v0.3.2">wafer_thickness</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="transform">transform</span></span></span><span class="row-module">cuvis_ai_wafer_thickness.node.wafer_segmentation</span><span class="row-summary">Segment a wafer from a flat background by spectral contrast.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="hyperspectral" title="hyperspectral">hsi</span><span class="tag-chip tag-text" data-tag="mask" title="mask">mask</span><span class="tag-chip tag-text" data-tag="numpy" title="numpy">numpy</span><span class="tag-chip tag-text" data-tag="segmentation" title="segmentation">seg</span><span class="tag-chip tag-text" data-tag="torch" title="torch">torch</span></span></summary>
+<summary><span class="row-head"><code class="row-name">WaferSegmentation</code><span class="row-pills"><span class="plugin-pill" title="From plugin wafer_thickness v0.4.0">wafer_thickness</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="transform">transform</span></span></span><span class="row-module">cuvis_ai_wafer_thickness.node.wafer_segmentation</span><span class="row-summary">Segment a wafer from a flat background by spectral contrast.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="hyperspectral" title="hyperspectral">hsi</span><span class="tag-chip tag-text" data-tag="mask" title="mask">mask</span><span class="tag-chip tag-text" data-tag="numpy" title="numpy">numpy</span><span class="tag-chip tag-text" data-tag="segmentation" title="segmentation">seg</span><span class="tag-chip tag-text" data-tag="torch" title="torch">torch</span></span></summary>
 <div class="row-body">
 <p>Segment a wafer from a flat background by spectral contrast.</p>
 <p class="ports-title">Inputs</p>
@@ -63552,11 +63597,11 @@ logging, unless the debug level is enabled.</p>
 </tr>
 </tbody>
 </table>
-<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness/tree/v0.3.2">View plugin repo (v0.3.2)</a></p>
+<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness/tree/v0.4.0">View plugin repo (v0.4.0)</a></p>
 </div>
 </details>
 <details class="node-row" data-category="transform" data-search="waferthickness cuvis_ai_wafer_thickness.node.wafer_thickness.waferthickness transform per-pixel film thickness [nm] from interference-order peak positions. hyperspectral numpy regression torch wafer_thickness" data-source="plugin" data-tags="hyperspectral numpy regression torch">
-<summary><span class="row-head"><code class="row-name">WaferThickness</code><span class="row-pills"><span class="plugin-pill" title="From plugin wafer_thickness v0.3.2">wafer_thickness</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="transform">transform</span></span></span><span class="row-module">cuvis_ai_wafer_thickness.node.wafer_thickness</span><span class="row-summary">Per-pixel film thickness [nm] from interference-order peak positions.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="hyperspectral" title="hyperspectral">hsi</span><span class="tag-chip tag-text" data-tag="numpy" title="numpy">numpy</span><span class="tag-chip tag-text" data-tag="regression" title="regression">reg</span><span class="tag-chip tag-text" data-tag="torch" title="torch">torch</span></span></summary>
+<summary><span class="row-head"><code class="row-name">WaferThickness</code><span class="row-pills"><span class="plugin-pill" title="From plugin wafer_thickness v0.4.0">wafer_thickness</span><a class="card-repo" href="https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness" title="Open plugin repo" rel="noopener">↗</a><span class="row-category category-chip" data-category="transform">transform</span></span></span><span class="row-module">cuvis_ai_wafer_thickness.node.wafer_thickness</span><span class="row-summary">Per-pixel film thickness [nm] from interference-order peak positions.</span><span class="row-tags"><span class="tag-chip tag-text" data-tag="hyperspectral" title="hyperspectral">hsi</span><span class="tag-chip tag-text" data-tag="numpy" title="numpy">numpy</span><span class="tag-chip tag-text" data-tag="regression" title="regression">reg</span><span class="tag-chip tag-text" data-tag="torch" title="torch">torch</span></span></summary>
 <div class="row-body">
 <p>Per-pixel film thickness [nm] from interference-order peak positions.</p>
 <p class="ports-title">Inputs</p>
@@ -63615,7 +63660,7 @@ logging, unless the debug level is enabled.</p>
 </tr>
 </tbody>
 </table>
-<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness/tree/v0.3.2">View plugin repo (v0.3.2)</a></p>
+<p><a class="row-source" href="https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness/tree/v0.4.0">View plugin repo (v0.4.0)</a></p>
 </div>
 </details>
 <details class="node-row" data-category="transform" data-search="yolopostprocess cuvis_ai_ultralytics.node.yolopostprocess transform ultralytics nms + box scaling postprocess for yolo raw tensors. bbox detection postprocessing torch ultralytics" data-source="plugin" data-tags="bbox detection postprocessing torch">

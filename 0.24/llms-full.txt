@@ -3294,7 +3294,7 @@ Every node available in cuvis-ai pipelines, in one place. Built-in nodes ship wi
 
 CategoryTagsSource
 
-233 items
+234 items
 
 Clear
 
@@ -9295,7 +9295,7 @@ Outputs
 | `scores`        | `float32` | `[-1, -1, -1, 1]`  | Zero-shot prompted anomaly map \[B, H, W, 1\]: activation of the segmentation logits averaged over `prompts`, bilinearly upsampled to the input size.                    |
 | `anomaly_score` | `float32` | `[-1]`             | Image-level score \[B\]: mean of the top topk_frac pixels of `scores`.                                                                                                   |
 
-[View plugin repo (v0.4.0)](https://github.com/cubert-hyperspectral/cuvis-ai-steervit/tree/v0.4.0)
+[View plugin repo (v0.5.1)](https://github.com/cubert-hyperspectral/cuvis-ai-steervit/tree/v0.5.1)
 
 `SupervisedCIRSelector`modelcuvis_ai.node.channel_selectorSupervised CIR/NIR band selection with window constraints.dim-redhsilearnpretorch
 
@@ -22084,6 +22084,24 @@ def forward(
     }
 ```
 
+`WaferRoiMask`wafer_thickness[↗](https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness "Open plugin repo")transformcuvis_ai_wafer_thickness.node.wafer_roi_maskWafer mask from a fixed region of interest (circle or rectangle).maskpretorch
+
+Wafer mask from a fixed region of interest (circle or rectangle).
+
+Inputs
+
+| Port   | Dtype     | Shape              | Description                                                          |
+| ------ | --------- | ------------------ | -------------------------------------------------------------------- |
+| `cube` | `float32` | `[-1, -1, -1, -1]` | Hyperspectral cube [B, H, W, C]; only its shape and device are used. |
+
+Outputs
+
+| Port   | Dtype   | Shape          | Description                                                |
+| ------ | ------- | -------------- | ---------------------------------------------------------- |
+| `mask` | `int32` | `[-1, -1, -1]` | Fixed region mask [B, H, W]; non-zero = inside the region. |
+
+[View plugin repo (v0.4.0)](https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness/tree/v0.4.0)
+
 `WaferSegmentation`wafer_thickness[↗](https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness "Open plugin repo")transformcuvis_ai_wafer_thickness.node.wafer_segmentationSegment a wafer from a flat background by spectral contrast.hsimasknumpysegtorch
 
 Segment a wafer from a flat background by spectral contrast.
@@ -22101,7 +22119,7 @@ Outputs
 | ------ | ------- | -------------- | --------------------------------------- |
 | `mask` | `int32` | `[-1, -1, -1]` | Wafer mask [B, H, W]; non-zero = wafer. |
 
-[View plugin repo (v0.3.2)](https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness/tree/v0.3.2)
+[View plugin repo (v0.4.0)](https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness/tree/v0.4.0)
 
 `WaferThickness`wafer_thickness[↗](https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness "Open plugin repo")transformcuvis_ai_wafer_thickness.node.wafer_thicknessPer-pixel film thickness [nm] from interference-order peak positions.hsinumpyregtorch
 
@@ -22122,7 +22140,7 @@ Outputs
 | `thickness`   | `float32` | `[-1, -1, -1]` | Per-pixel film thickness [B, H, W] in nm; NaN outside mask.                                                     |
 | `uncertainty` | `float32` | `[-1, -1, -1]` | Std of per-order thickness estimates [B, H, W] in nm (lower is better; 0 for a single order); NaN outside mask. |
 
-[View plugin repo (v0.3.2)](https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness/tree/v0.3.2)
+[View plugin repo (v0.4.0)](https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness/tree/v0.4.0)
 
 `YOLOPostprocess`ultralytics[↗](https://github.com/cubert-hyperspectral/cuvis-ai-ultralytics "Open plugin repo")transformcuvis_ai_ultralytics.nodeUltralytics NMS + box scaling postprocess for YOLO raw tensors.bboxdetposttorch
 
@@ -24692,7 +24710,7 @@ Public datasets for cuvis-ai, hosted on [Hugging Face](https://huggingface.co/cu
 
 Captured 6 with a Cubert [Ultris XMR](https://cubert-hyperspectral.com/de/ultris-xmr/) (61 bands, 430–910 nm); 1 with a Cubert Ultris X4 + SWIR rig (three visible and three short-wave-infrared bands).
 
-The table is generated from the registry in cuvis-ai-core (`uv run dataset list`). `uv run dataset download <name> --data-dir data` fetches a dataset into `data/<folder>` and records a `.cuvis-dataset.json` marker beside it; `uv run dataset status --data-dir data` reports what is present. In CuvisNEXT the same list lives under Settings › Cuvis.AI › Datasets.
+The table is generated from the registry in cuvis-ai-core (`uv run dataset list`). `uv run dataset download <name> --data-dir data` fetches a dataset into `data/<folder>` and records a `.cuvis-dataset.json` marker beside it; `uv run dataset status --data-dir data` reports what is present. In CUVIS.NEXT the same list lives under Settings › CUVIS.AI › Datasets.
 
 | Dataset                                                                                                                     | Camera  | Size     | Files | Task                            | Licence    | Download                                              |
 | --------------------------------------------------------------------------------------------------------------------------- | ------- | -------- | ----- | ------------------------------- | ---------- | ----------------------------------------------------- |
@@ -26330,7 +26348,7 @@ Use YAML when you want a reproducible, shareable pipeline definition that can be
 metadata:
   name: MinimalPipeline
   description: Current YAML example
-  author: Cuvis.AI
+  author: CUVIS.AI
 
 nodes:
   - name: data_node
@@ -26362,7 +26380,7 @@ connections:
 metadata:
   name: TrackingOverlay
   description: Render overlays from tracking JSON
-  author: Cuvis.AI
+  author: CUVIS.AI
 
 nodes:
   - name: tracks
@@ -26484,9 +26502,9 @@ pipeline.save_to_file("artifacts/trained_pipeline.yaml")
 
 # Model Weights
 
-Several plugins load pretrained weights on first use: SAM3 (`sam3`), EfficientTAM (`rtsam2`) and the DINOv2 backbone (`dinomaly`). Every one of these files is served from a public Hugging Face repository under the [`cubert-gmbh`](https://huggingface.co/cubert-gmbh) organisation: byte-identical to the upstream release, pinned to a mirror commit, and sha256-verified on download. No Hugging Face account, token, or licence click-through is needed. The AdaCLIP weights are the exception; see [AdaCLIP: gated weights](#adaclip-gated-weights).
+Several plugins load pretrained weights on first use: SAM3 (`sam3`), EfficientTAM (`rtsam2`) and the DINOv2 backbone (`dinomaly`). Every one of these files is served from a public Hugging Face repository under the [`cubert-gmbh`](https://huggingface.co/cubert-gmbh) organisation: byte-identical to the upstream release, pinned to a mirror commit, and sha256-verified on download. No Hugging Face account, token, or licence click-through is needed. The AdaCLIP weights are the exception; see [AdaCLIP: gated weights](#adaclip-gated-weights). The original SteerViT checkpoint is left out too; see [SteerViT: the research-use checkpoint](#steervit-the-research-use-checkpoint).
 
-Each plugin declares its weights in its own `weights.py` (a tuple of `cuvis_ai_schemas.plugin.PluginWeightEntry` rows) and registers them with cuvis-ai-core's `ModelWeights` registry when it is imported. The plugin manifests in this repository carry the same rows in their `weights:` block, so an environment that holds cuvis-ai but not the plugins (the CuvisNEXT venv, the installer helper) reads the identical registry. Core owns one more group of rows itself: the Cubert-trained Dinomaly pipelines. There is one cache contract for all of them, and one tool, `download-model`, provisions them.
+Each plugin declares its weights in its own `weights.py` (a tuple of `cuvis_ai_schemas.plugin.PluginWeightEntry` rows) and registers them with cuvis-ai-core's `ModelWeights` registry when it is imported. The plugin manifests in this repository carry the same rows in their `weights:` block, so an environment that holds cuvis-ai but not the plugins (the CUVIS.NEXT venv, the installer helper) reads the identical registry. Core owns one more group of rows itself: the Cubert-trained Dinomaly pipelines. There is one cache contract for all of them, and one tool, `download-model`, provisions them.
 
 ## What is registered
 
@@ -26499,7 +26517,7 @@ Each plugin declares its weights in its own `weights.py` (a tuple of `cuvis_ai_s
 | `dinomaly_bedding_all6`                                                   | dinomaly (trained pipeline) | `cubert-gmbh/dinomaly-bedding-all6`                                | `dinomaly_bedding_all6.pt` (+ `.yaml`)               | 594 MB        | see the model card |
 | `dinomaly_lentils_cir`, `dinomaly_lentils_custom`, `dinomaly_lentils_rgb` | dinomaly (trained pipeline) | `cubert-gmbh/XMR_Demo_Industrial_Foreign_Object_Detection_Lentils` | `dinomaly_*_full_pipeline/dinomaly_*.pt` (+ `.yaml`) | 592 MB each   | Apache-2.0         |
 
-Rows with `kind: weights` are what a plugin's nodes need out of the box; the rtsam2 rows are picked by the node's `model_type` hyperparameter, with the `default` row used when the pipeline does not set it. Rows with `kind: trained_pipeline` are complete pipelines (checkpoint plus its pipeline YAML) that the CuvisNEXT pipeline picker's "Load trained weights" path consumes; no shipped preset requires them. Every row also carries `used_for` labels from a fixed vocabulary (`Point expansion`, `Propagation`, `Text prompts`, `Segment everything`, `Anomaly detection`, `Zero-shot`, `Backbone`, `Trained pipeline`), a plain-language `summary`, and the node hyperparameters that bypass the cache (`explicit_path_hparams`: `checkpoint_path` for sam3, `model_dir` for rtsam2).
+Rows with `kind: weights` are what a plugin's nodes need out of the box; the rtsam2 rows are picked by the node's `model_type` hyperparameter, with the `default` row used when the pipeline does not set it. Rows with `kind: trained_pipeline` are complete pipelines (checkpoint plus its pipeline YAML) that the CUVIS.NEXT pipeline picker's "Load trained weights" path consumes; no shipped preset requires them. Every row also carries `used_for` labels from a fixed vocabulary (`Point expansion`, `Propagation`, `Text prompts`, `Segment everything`, `Anomaly detection`, `Zero-shot`, `Backbone`, `Trained pipeline`), a plain-language `summary`, and the node hyperparameters that bypass the cache (`explicit_path_hparams`: `checkpoint_path` for sam3, `model_dir` for rtsam2).
 
 Each mirror repository carries the upstream `LICENSE` file verbatim (where the upstream states one) and a model card with the provenance: upstream source, upstream revision, and the sha256 of every file. The SAM License governs the SAM3 checkpoint; read it before shipping a product that embeds these weights.
 
@@ -26512,13 +26530,17 @@ uv run download-model list --json   # the machine-readable registry
 
 ## AdaCLIP: gated weights
 
-The AdaCLIP heads and their CLIP ViT-L/14 at 336 px backbone are mirrored at [`cubert-gmbh/adaclip`](https://huggingface.co/cubert-gmbh/adaclip) and [`cubert-gmbh/clip`](https://huggingface.co/cubert-gmbh/clip), but both mirrors are gated: no licence covers these weights, and the heads' training data includes MVTec AD, which is non-commercial. Registry downloads are anonymous, so the adaclip manifest leaves its rows out of the registry above, and neither `download-model download <name>` nor the CuvisNEXT weights download fetches them. With access granted on Hugging Face, provision the files by hand as the [cuvis-ai-adaclip README](https://github.com/cubert-hyperspectral/cuvis-ai-adaclip#pre-trained-weights) describes; an AdaCLIP node that finds no weights raises an error with the commands and the cache folder filled in. Because the rows are not in the manifests, `download-model status` does not list these files.
+The AdaCLIP heads and their CLIP ViT-L/14 at 336 px backbone are mirrored at [`cubert-gmbh/adaclip`](https://huggingface.co/cubert-gmbh/adaclip) and [`cubert-gmbh/clip`](https://huggingface.co/cubert-gmbh/clip), but both mirrors are gated: no licence covers these weights, and the heads' training data includes MVTec AD, which is non-commercial. Registry downloads are anonymous, so the adaclip manifest leaves its rows out of the registry above, and neither `download-model download <name>` nor the CUVIS.NEXT weights download fetches them. With access granted on Hugging Face, provision the files by hand as the [cuvis-ai-adaclip README](https://github.com/cubert-hyperspectral/cuvis-ai-adaclip#pre-trained-weights) describes; an AdaCLIP node that finds no weights raises an error with the commands and the cache folder filled in. Because the rows are not in the manifests, `download-model status` does not list these files.
+
+## SteerViT: the research-use checkpoint
+
+The steervit plugin declares the original SteerViT checkpoint, `steervit_dinov2_base`, which its upstream model card marks for research use. The steervit manifest here carries the plugin's other rows only: `scripts.regenerate_plugin_manifests` reads them through `scripts/commercial_weights_steervit.py`, which keeps the rows whose license allows commercial use (`scripts/commercial_weights.py`). So neither `download-model` nor the CUVIS.NEXT weights download offers the original, and a test fails when any third-party row in `weights.index.json` carries a license outside that list. The default, `steervit_dinov2_commercial_base`, is Apache-2.0. A pipeline that names the original still loads it where the plugin can download the file, because the plugin registers its own rows when it is imported.
 
 ## Where the files go
 
 Weights land in the Hugging Face hub cache: `HF_HUB_CACHE` if set, else `HF_HOME/hub`, else the huggingface_hub default (`~/.cache/huggingface/hub`). Every mirror gets its own folder, for example `models--cubert-gmbh--sam3/snapshots/<commit>/sam3.pt`.
 
-A weight is **present** when `<cache>/<cache_dir_name>/snapshots/<pinned revision>/<filename>` exists with the registered size and every companion file (`aux_files`) sits beside it. That is the whole contract: `download-model status`, the plugins' loaders and CuvisNEXT all apply it, a hit downloads nothing and hashes nothing, and `refs/main` is written after a download for Hugging Face's own tooling but never read. Registry downloads send no token, so an ambient `HF_TOKEN` or a stored login never reaches a mirror.
+A weight is **present** when `<cache>/<cache_dir_name>/snapshots/<pinned revision>/<filename>` exists with the registered size and every companion file (`aux_files`) sits beside it. That is the whole contract: `download-model status`, the plugins' loaders and CUVIS.NEXT all apply it, a hit downloads nothing and hashes nothing, and `refs/main` is written after a download for Hugging Face's own tooling but never read. Registry downloads send no token, so an ambient `HF_TOKEN` or a stored login never reaches a mirror.
 
 Upgrading from cuvis-ai 0.14 or earlier
 
@@ -26560,11 +26582,11 @@ uv run download-model import E:\cuvis-weights
 uv run download-model status --verify
 ```
 
-`import` copies the snapshots into a staging folder on the cache volume, verifies every file's size and sha256 there, and only then moves each model folder into place; any mismatch leaves the cache exactly as it was. Models already present are skipped. In CuvisNEXT the same action is Settings › Cuvis.AI › Model weights › Import from folder.
+`import` copies the snapshots into a staging folder on the cache volume, verifies every file's size and sha256 there, and only then moves each model folder into place; any mismatch leaves the cache exactly as it was. Models already present are skipped. In CUVIS.NEXT the same action is Settings › CUVIS.AI › Model weights › Import from folder.
 
-## CuvisNEXT
+## CUVIS.NEXT
 
-CuvisNEXT provisions through these commands. The installer offers the weights of the ticked plugins as sub-components and downloads them during installation; Settings › Cuvis.AI › Model weights lists the registry with size, licence and state per row (download, re-download, remove, import from folder), and a first launch without an installer selection offers the download once. `download-model remove NAME` (or `--dir models--…` for a folder the registry no longer knows) is what the Remove action runs, so cache content is only ever deleted inside core's cache lock.
+CUVIS.NEXT provisions through these commands. The installer offers the weights of the ticked plugins as sub-components and downloads them during installation; Settings › CUVIS.AI › Model weights lists the registry with size, licence and state per row (download, re-download, remove, import from folder), and a first launch without an installer selection offers the download once. `download-model remove NAME` (or `--dir models--…` for a folder the registry no longer knows) is what the Remove action runs, so cache content is only ever deleted inside core's cache lock.
 
 ## The gRPC child runtime is offline
 
@@ -26648,16 +26670,15 @@ ModelWeights.register(PLUGIN_NAME, WEIGHTS)
 The `weights:` block of a plugin manifest in `cuvis_ai/configs/plugins/` is a projection of the plugin's `WEIGHTS` tuple, written by cuvis-ai-core's `emit_metadata` from an environment that has the plugin installed, and `cuvis_ai/configs/plugins/weights.index.json` is the registry `download-model list --json` builds from those manifests (rows sorted by name, two-space indent). Whenever a plugin pin in a manifest changes, run before tagging cuvis-ai:
 
 ```bash
-# from a checkout / venv of the plugin at the tag the manifest pins
-uv run --with ruamel.yaml python -m scripts.emit_metadata --manifest <cuvis-ai>/cuvis_ai/configs/plugins/<plugin>.yaml
-# from cuvis-ai
+# from the cuvis-ai repository root
+uv run python -m scripts.regenerate_plugin_manifests --plugin <plugin>
 uv run python -m scripts.weights_index
 uv run pytest tests/plugins/test_weights_declarations.py
 ```
 
-The adaclip manifest is the exception (see [AdaCLIP: gated weights](#adaclip-gated-weights)): `uv run python -m scripts.regenerate_plugin_manifests --plugin adaclip` passes it `--weights-module cuvis_ai_adaclip.manifest_omits_weights`, a module the plugin does not have, so the regeneration leaves the `weights:` block out and `--check` compares the node metadata only. A direct `emit_metadata` run without that override writes the block back; delete it again before regenerating the index.
+The helper installs the plugin at the pinned tag into a scratch environment and runs `emit_metadata` there. Run it rather than `emit_metadata` from a plugin checkout: two manifests need the module it passes with `--weights-module`, and a direct run writes back rows they leave out on purpose. The adaclip manifest is one (see [AdaCLIP: gated weights](#adaclip-gated-weights)): `uv run python -m scripts.regenerate_plugin_manifests --plugin adaclip` passes it `--weights-module cuvis_ai_adaclip.manifest_omits_weights`, a module the plugin does not have, so the regeneration leaves the `weights:` block out and `--check` compares the node metadata only. A direct `emit_metadata` run without that override writes the block back; delete it again before regenerating the index. The steervit manifest passes `--weights-module scripts.commercial_weights_steervit` instead, a module of this repository that emit_metadata finds when it runs from the repository root, so the block keeps every row but the research-use one (see [SteerViT: the research-use checkpoint](#steervit-the-research-use-checkpoint)).
 
-`emit_metadata --check` reports a drifted field without writing; the `Weights Compatibility` workflow runs it for every weight-bearing manifest whenever a manifest changes and on manual dispatch, and the test suite fails when the committed index is stale. CuvisNEXT's installer generator reads the index with CMake's `string(JSON)`, so the file is a contract, not a cache.
+`emit_metadata --check` reports a drifted field without writing; the `Weights Compatibility` workflow runs it for every weight-bearing manifest whenever a manifest changes and on manual dispatch, and the test suite fails when the committed index is stale. The CUVIS.NEXT installer generator reads the index with CMake's `string(JSON)`, so the file is a contract, not a cache.
 
 Status: Needs Review
 
@@ -26671,7 +26692,7 @@ Monitor training progress and visualize results using TensorBoard integration, m
 
 ## Overview
 
-Cuvis.AI provides comprehensive monitoring and visualization capabilities:
+CUVIS.AI provides comprehensive monitoring and visualization capabilities:
 
 - **TensorBoard Integration**: Centralized logging with the [Visualization Nodes](https://docs.cuvis.ai/latest/catalogs/nodes/#category=visualizer) (TensorBoardMonitorNode and siblings)
 - **Metrics Tracking**: Performance evaluation with specialized metric nodes
@@ -28029,7 +28050,7 @@ ______________________________________________________________________
 
 ## Overview
 
-Cuvis.AI includes **opt-in, manual profiling** that wraps each `node.forward()` call with high-resolution timers (`time.perf_counter_ns()`). Profiling is configured on the pipeline object and works transparently with both `Predictor` (inference) and `GradientTrainer` (training), since both call `pipeline.forward()` internally. Since cuvis-ai-core 0.18.1, `restore-pipeline` and `Predictor` also time the batch loop around the nodes: the fetch from the DataModule, the copy to the device and the whole iteration (see [Profiling the data load](#profiling-the-data-load)).
+CUVIS.AI includes **opt-in, manual profiling** that wraps each `node.forward()` call with high-resolution timers (`time.perf_counter_ns()`). Profiling is configured on the pipeline object and works transparently with both `Predictor` (inference) and `GradientTrainer` (training), since both call `pipeline.forward()` internally. Since cuvis-ai-core 0.18.1, `restore-pipeline` and `Predictor` also time the batch loop around the nodes: the fetch from the DataModule, the copy to the device and the whole iteration (see [Profiling the data load](#profiling-the-data-load)).
 
 **Key characteristics:**
 
@@ -28201,7 +28222,7 @@ The counted forward computes exactly what an uncounted one does: every op runs u
 
 GFLOP/s is a throughput only when the time under it is the node's own. For GPU nodes that needs `synchronize_cuda=True` (`restore-pipeline --profile-sync`); otherwise the node's time is the host's queueing time, the rate reads high, and the table prints `Node times are host wall time (no CUDA synchronize): GFLOP/s of GPU nodes reads high.` under the node block.
 
-A formula that fails on an input leaves that node's count empty (an empty `GFLOP` cell, `flops_per_call` is `None`) and logs one warning naming the node and the op. `CUVIS_PROFILE_FLOPS=0` (also `false`, `no` or `off`) in the environment turns the counting off for every pipeline of the process while the timing stays on; the variable is read whenever profiling is switched on. A server that another program starts, such as the backend CuvisNEXT launches, inherits that program's environment, so set the variable before starting the program (on Windows as a user or system environment variable) when a plugin node misbehaves under the counting mode.
+A formula that fails on an input leaves that node's count empty (an empty `GFLOP` cell, `flops_per_call` is `None`) and logs one warning naming the node and the op. `CUVIS_PROFILE_FLOPS=0` (also `false`, `no` or `off`) in the environment turns the counting off for every pipeline of the process while the timing stays on; the variable is read whenever profiling is switched on. A server that another program starts, such as the backend CUVIS.NEXT launches, inherits that program's environment, so set the variable before starting the program (on Windows as a user or system environment variable) when a plugin node misbehaves under the counting mode.
 
 ______________________________________________________________________
 
@@ -29003,7 +29024,7 @@ ______________________________________________________________________
 
 ## Loading External Plugins
 
-The Cuvis.AI framework supports loading external plugin nodes that extend pipeline capabilities. When loading plugins, **dependencies are automatically installed** to ensure plugins work out of the box.
+The CUVIS.AI framework supports loading external plugin nodes that extend pipeline capabilities. When loading plugins, **dependencies are automatically installed** to ensure plugins work out of the box.
 
 ### Plugin Configuration
 

@@ -4,7 +4,7 @@ Every node available in cuvis-ai pipelines, in one place. Built-in nodes ship wi
 
 CategoryTagsSource
 
-233 items
+234 items
 
 Clear
 
@@ -6005,7 +6005,7 @@ Outputs
 | `scores`        | `float32` | `[-1, -1, -1, 1]`  | Zero-shot prompted anomaly map \[B, H, W, 1\]: activation of the segmentation logits averaged over `prompts`, bilinearly upsampled to the input size.                    |
 | `anomaly_score` | `float32` | `[-1]`             | Image-level score \[B\]: mean of the top topk_frac pixels of `scores`.                                                                                                   |
 
-[View plugin repo (v0.4.0)](https://github.com/cubert-hyperspectral/cuvis-ai-steervit/tree/v0.4.0)
+[View plugin repo (v0.5.1)](https://github.com/cubert-hyperspectral/cuvis-ai-steervit/tree/v0.5.1)
 
 `SupervisedCIRSelector`modelcuvis_ai.node.channel_selectorSupervised CIR/NIR band selection with window constraints.dim-redhsilearnpretorch
 
@@ -18794,6 +18794,24 @@ def forward(
     }
 ```
 
+`WaferRoiMask`wafer_thickness[↗](https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness "Open plugin repo")transformcuvis_ai_wafer_thickness.node.wafer_roi_maskWafer mask from a fixed region of interest (circle or rectangle).maskpretorch
+
+Wafer mask from a fixed region of interest (circle or rectangle).
+
+Inputs
+
+| Port   | Dtype     | Shape              | Description                                                          |
+| ------ | --------- | ------------------ | -------------------------------------------------------------------- |
+| `cube` | `float32` | `[-1, -1, -1, -1]` | Hyperspectral cube [B, H, W, C]; only its shape and device are used. |
+
+Outputs
+
+| Port   | Dtype   | Shape          | Description                                                |
+| ------ | ------- | -------------- | ---------------------------------------------------------- |
+| `mask` | `int32` | `[-1, -1, -1]` | Fixed region mask [B, H, W]; non-zero = inside the region. |
+
+[View plugin repo (v0.4.0)](https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness/tree/v0.4.0)
+
 `WaferSegmentation`wafer_thickness[↗](https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness "Open plugin repo")transformcuvis_ai_wafer_thickness.node.wafer_segmentationSegment a wafer from a flat background by spectral contrast.hsimasknumpysegtorch
 
 Segment a wafer from a flat background by spectral contrast.
@@ -18811,7 +18829,7 @@ Outputs
 | ------ | ------- | -------------- | --------------------------------------- |
 | `mask` | `int32` | `[-1, -1, -1]` | Wafer mask [B, H, W]; non-zero = wafer. |
 
-[View plugin repo (v0.3.2)](https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness/tree/v0.3.2)
+[View plugin repo (v0.4.0)](https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness/tree/v0.4.0)
 
 `WaferThickness`wafer_thickness[↗](https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness "Open plugin repo")transformcuvis_ai_wafer_thickness.node.wafer_thicknessPer-pixel film thickness [nm] from interference-order peak positions.hsinumpyregtorch
 
@@ -18832,7 +18850,7 @@ Outputs
 | `thickness`   | `float32` | `[-1, -1, -1]` | Per-pixel film thickness [B, H, W] in nm; NaN outside mask.                                                     |
 | `uncertainty` | `float32` | `[-1, -1, -1]` | Std of per-order thickness estimates [B, H, W] in nm (lower is better; 0 for a single order); NaN outside mask. |
 
-[View plugin repo (v0.3.2)](https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness/tree/v0.3.2)
+[View plugin repo (v0.4.0)](https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness/tree/v0.4.0)
 
 `YOLOPostprocess`ultralytics[↗](https://github.com/cubert-hyperspectral/cuvis-ai-ultralytics "Open plugin repo")transformcuvis_ai_ultralytics.nodeUltralytics NMS + box scaling postprocess for YOLO raw tensors.bboxdetposttorch
 

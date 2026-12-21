@@ -4,7 +4,7 @@ Public datasets for cuvis-ai, hosted on [Hugging Face](https://huggingface.co/cu
 
 Captured 6 with a Cubert [Ultris XMR](https://cubert-hyperspectral.com/de/ultris-xmr/) (61 bands, 430–910 nm); 1 with a Cubert Ultris X4 + SWIR rig (three visible and three short-wave-infrared bands).
 
-The table is generated from the registry in cuvis-ai-core (`uv run dataset list`). `uv run dataset download <name> --data-dir data` fetches a dataset into `data/<folder>` and records a `.cuvis-dataset.json` marker beside it; `uv run dataset status --data-dir data` reports what is present. In CuvisNEXT the same list lives under Settings › Cuvis.AI › Datasets.
+The table is generated from the registry in cuvis-ai-core (`uv run dataset list`). `uv run dataset download <name> --data-dir data` fetches a dataset into `data/<folder>` and records a `.cuvis-dataset.json` marker beside it; `uv run dataset status --data-dir data` reports what is present. In CUVIS.NEXT the same list lives under Settings › CUVIS.AI › Datasets.
 
 | Dataset                                                                                                                     | Camera  | Size     | Files | Task                            | Licence    | Download                                              |
 | --------------------------------------------------------------------------------------------------------------------------- | ------- | -------- | ----- | ------------------------------- | ---------- | ----------------------------------------------------- |

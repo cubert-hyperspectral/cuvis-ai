@@ -14,7 +14,7 @@ Use YAML when you want a reproducible, shareable pipeline definition that can be
 metadata:
   name: MinimalPipeline
   description: Current YAML example
-  author: Cuvis.AI
+  author: CUVIS.AI
 
 nodes:
   - name: data_node
@@ -46,7 +46,7 @@ connections:
 metadata:
   name: TrackingOverlay
   description: Render overlays from tracking JSON
-  author: Cuvis.AI
+  author: CUVIS.AI
 
 nodes:
   - name: tracks

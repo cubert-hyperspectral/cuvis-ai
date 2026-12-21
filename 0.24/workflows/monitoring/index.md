@@ -10,7 +10,7 @@ Monitor training progress and visualize results using TensorBoard integration, m
 
 ## Overview
 
-Cuvis.AI provides comprehensive monitoring and visualization capabilities:
+CUVIS.AI provides comprehensive monitoring and visualization capabilities:
 
 - **TensorBoard Integration**: Centralized logging with the [Visualization Nodes](https://docs.cuvis.ai/latest/catalogs/nodes/#category=visualizer) (TensorBoardMonitorNode and siblings)
 - **Metrics Tracking**: Performance evaluation with specialized metric nodes
