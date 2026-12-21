@@ -183,18 +183,18 @@ capabilities:
       dtype: float32
       shape: [-1, -1, -1, -1]
       optional: false
-      description: Scores of every pixel [B, H, W, K]
+      description: Component scores of every pixel [B, H, W, K]
     reconstructed:
       dtype: float32
       shape: [-1, -1, -1, -1]
       optional: false
-      description: Cube rebuilt from the scores [B, H, W, C]
+      description: Cube rebuilt from the component scores [B, H, W, C]
   output_specs:
     score_distance:
       dtype: float32
       shape: [-1, -1, -1, 1]
       optional: false
-      description: Squared Mahalanobis distance of the scores, Hotelling T2 for PCA [B, H, W, 1]
+      description: Squared Mahalanobis distance of the component scores, Hotelling T2 for PCA [B, H, W, 1]
     orthogonal_distance:
       dtype: float32
       shape: [-1, -1, -1, 1]

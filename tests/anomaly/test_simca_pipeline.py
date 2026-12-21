@@ -107,9 +107,10 @@ def test_the_trainer_fits_the_three_nodes_in_order(fitted) -> None:
             assert node._statistically_initialized is True, node.name
 
 
-def test_the_scores_of_the_fit_frames_are_centred_and_uncorrelated(fitted) -> None:
-    """The trainer fits every node on the same frames, so on those frames the PCA scores have
-    zero mean and the eigenvalues as their covariance. T2 as a sum over components rests on it.
+def test_the_component_scores_of_the_fit_frames_are_centered_and_uncorrelated(fitted) -> None:
+    """The trainer fits every node on the same frames, so on those frames the component scores
+    have zero mean and the eigenvalues as their covariance. T2 as a sum over components rests
+    on it.
     """
     pipeline, datamodule = fitted
     pca = next(node for node in pipeline.nodes() if node.name == "pca")

@@ -43,7 +43,7 @@ def pixels_of(cubes: list[torch.Tensor]) -> np.ndarray:
 
 
 def pca_model(pixels: np.ndarray, n_components: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """PCA by SVD of the centred pixels: mean [C], components [K, C], eigenvalues [K] (n - 1)."""
+    """PCA by SVD of the centered pixels: mean [C], components [K, C], eigenvalues [K] (n - 1)."""
     mean = pixels.mean(axis=0)
     _, singular, vt = np.linalg.svd(pixels - mean, full_matrices=False)
     eigenvalues = singular[:n_components] ** 2 / (pixels.shape[0] - 1)

@@ -1,7 +1,7 @@
 metadata:
   name: SIMCA_Statistical
   description: 'SIMCA anomaly detection on spectra: PCA model of normal, score and
-    orthogonal distance, DD-SIMCA decision (statistical training)'
+    orthogonal distance, DD-SIMCA decision (statistical initialization)'
   created: ''
   tags:
   - statistical

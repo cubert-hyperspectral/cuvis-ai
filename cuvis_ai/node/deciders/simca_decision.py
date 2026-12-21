@@ -1,4 +1,4 @@
-"""DD-SIMCA decision: two distances in, one calibrated anomaly score and a decision out."""
+"""DD-SIMCA decision: two distances in, the combined distance and a decision out."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def _valid_alpha(value: float) -> float:
 class SIMCADecision(Node):
     """Combine a score distance and an orthogonal distance into one decision (DD-SIMCA).
 
-    Each distance ``u`` of normal data is modelled as a scaled chi-square variable,
+    Each distance ``u`` of normal data is modeled as a scaled chi-square variable,
     ``N u / u0 ~ chi2(N)``. The statistical fit estimates both parameters per distance by the
     method of moments: ``u0`` is the mean and ``N = 2 (u0 / sd)^2``, rounded and kept within
     1 to 250. The combined distance
@@ -45,8 +45,8 @@ class SIMCADecision(Node):
     normal pixel in a hundred is flagged.
 
     ``combined_distance`` is the anomaly score (larger is more anomalous) and works without
-    the limit, for a ranking metric or for a fixed threshold from calibration data
-    (``ScoreThreshold`` on ``combined_distance`` in place of ``decisions``).
+    the limit, for a ranking metric or for an empirical limit read from normal frames the fit
+    has not seen (``ScoreThreshold`` on ``combined_distance`` in place of ``decisions``).
 
     The node takes any two non-negative distances, so a different model of normal can supply
     either. The fit must see normal data only. The limit is recomputed from ``alpha`` whenever

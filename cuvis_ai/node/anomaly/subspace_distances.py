@@ -18,20 +18,21 @@ from cuvis_ai_core.node import Node
 class SubspaceDistances(Node):
     """Score distance and orthogonal distance of every pixel to a fitted subspace model.
 
-    A reduction node such as ``TrainablePCA`` describes normal data by a few scores per pixel
-    and a reconstruction of the pixel from them. This node measures how far a pixel lies from
+    A reduction node such as ``TrainablePCA`` describes normal data by a few component scores
+    per pixel (its coordinates in the kept components) and a reconstruction of the pixel from
+    them. This node measures how far a pixel lies from
     that description in the two ways SIMCA uses:
 
-    - ``score_distance``: the squared Mahalanobis distance of the scores to the scores of the
-      fit data, ``(t - m)^T S^-1 (t - m)``. For PCA scores this is Hotelling's T2.
+    - ``score_distance``: the squared Mahalanobis distance of the component scores to those
+      of the fit data, ``(t - m)^T S^-1 (t - m)``. For PCA this is Hotelling's T2.
 
     - ``orthogonal_distance``: the squared residual between the pixel and its reconstruction,
       ``sum((x - x_hat)^2)`` over the channels, known as Q.
 
-    The node reads scores and reconstruction from its inputs and knows nothing about the
-    reduction that made them, so any node with a ``projected`` and a ``reconstructed`` output
-    can feed it. The statistical fit learns the mean and the covariance of the scores and must
-    see normal data only.
+    The node reads component scores and reconstruction from its inputs and knows nothing about
+    the reduction that made them, so any node with a ``projected`` and a ``reconstructed``
+    output can feed it. The statistical fit learns the mean and the covariance of the component
+    scores and must see normal data only.
 
     The fit keeps its statistics in float64 and turns the covariance into a whitening matrix
     ``W`` with ``W^T W = S^-1``, through the eigen-decomposition of the correlation matrix; the
@@ -70,12 +71,12 @@ class SubspaceDistances(Node):
         "projected": PortSpec(
             dtype=torch.float32,
             shape=(-1, -1, -1, "n_components"),
-            description="Scores of every pixel [B, H, W, K]",
+            description="Component scores of every pixel [B, H, W, K]",
         ),
         "reconstructed": PortSpec(
             dtype=torch.float32,
             shape=(-1, -1, -1, -1),
-            description="Cube rebuilt from the scores [B, H, W, C]",
+            description="Cube rebuilt from the component scores [B, H, W, C]",
         ),
     }
 
@@ -83,8 +84,8 @@ class SubspaceDistances(Node):
         "score_distance": PortSpec(
             dtype=torch.float32,
             shape=(-1, -1, -1, 1),
-            description="Squared Mahalanobis distance of the scores, Hotelling T2 for PCA "
-            "[B, H, W, 1]",
+            description="Squared Mahalanobis distance of the component scores, Hotelling T2 "
+            "for PCA [B, H, W, 1]",
         ),
         "orthogonal_distance": PortSpec(
             dtype=torch.float32,
@@ -105,7 +106,7 @@ class SubspaceDistances(Node):
         self.register_buffer("score_whitening", torch.eye(self.n_components, dtype=torch.float32))
 
     def statistical_initialization(self, input_stream: InputStream) -> None:
-        """Learn the mean and the whitening matrix of the scores from normal data.
+        """Learn the mean and the whitening matrix of the component scores from normal data.
 
         Parameters
         ----------
@@ -116,7 +117,7 @@ class SubspaceDistances(Node):
         ------
         ValueError
             The stream holds no pixels, ``projected`` does not have ``n_components``
-            components, the scores are not finite, or a score component has no variance.
+            components, the component scores are not finite, or one of them has no variance.
         """
         accumulator: WelfordAccumulator | None = None
         for batch in input_stream:
@@ -148,7 +149,7 @@ class SubspaceDistances(Node):
         covariance = accumulator.cov
         if not (torch.isfinite(mean).all() and torch.isfinite(covariance).all()):
             raise ValueError(
-                "SubspaceDistances found non-finite scores in the fit data; check the cube and "
+                "SubspaceDistances found non-finite component scores in the fit data; check the cube and "
                 "the reduction node for NaN or inf."
             )
 
@@ -191,9 +192,9 @@ class SubspaceDistances(Node):
         data : Tensor
             Cube the reduction node was given [B, H, W, C].
         projected : Tensor
-            Scores [B, H, W, K].
+            Component scores [B, H, W, K].
         reconstructed : Tensor
-            Cube rebuilt from the scores [B, H, W, C].
+            Cube rebuilt from the component scores [B, H, W, C].
 
         Returns
         -------

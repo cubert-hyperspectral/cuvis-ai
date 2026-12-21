@@ -8,9 +8,9 @@ class is the product, the material passes [3].
 
 A class model describes one class and leaves the rest of the space unassigned. A pixel is
 rejected because it does not resemble the product, without anyone having recorded what it is
-instead. SIMCA (soft independent modelling of class analogy [1]) is the best-known class model
-in chemometrics. In cuvis.AI it is a chain of three nodes, fitted with
-[statistical training](../../concepts/training.md) on normal data only.
+instead. SIMCA (soft independent modeling of class analogy [1]) is the best-known class model
+in chemometrics. In CUVIS.AI it is a chain of three nodes, fitted by
+[statistical initialization](../../concepts/training.md) on normal data only.
 
 **Run the example:**
 
@@ -30,10 +30,10 @@ pair runs on new recordings with `restore-pipeline`; see
 
 ## What SIMCA measures
 
-A PCA fitted on normal spectra keeps a few components. Every pixel then has two distances to
-that model:
+A PCA fitted on normal spectra keeps a few components, and every pixel gets its component
+scores: its coordinates in those components. Every pixel then has two distances to that model:
 
-- The score distance (Hotelling T2) says how unusual the pixel is inside the model: its scores lie far from the scores of normal pixels.
+- The score distance (Hotelling T2) says how unusual the pixel is inside the model: its component scores lie far from those of normal pixels.
 - The orthogonal distance (Q) says how much of the pixel the model cannot describe. It is the squared residual between the spectrum and its reconstruction from the components.
 
 A foreign material usually shows in Q, because its spectrum has a shape the normal components
@@ -45,7 +45,7 @@ T2. The decision combines both.
 | Node | Inputs | Outputs | The fit learns |
 |---|---|---|---|
 | `TrainablePCA` | `data` | `projected`, `reconstructed` | mean and components |
-| `SubspaceDistances` | `data`, `projected`, `reconstructed` | `score_distance`, `orthogonal_distance` | mean and covariance of the scores |
+| `SubspaceDistances` | `data`, `projected`, `reconstructed` | `score_distance`, `orthogonal_distance` | mean and covariance of the component scores |
 | `SIMCADecision` | `score_distance`, `orthogonal_distance` | `combined_distance`, `decisions` | scale and degrees of freedom of each distance |
 
 The wiring has one fan-out to keep in mind: `SubspaceDistances.data` takes the same cube the
@@ -81,34 +81,49 @@ f = N_h * h / h0 + N_q * q / q0
 ```
 
 is the anomaly score: larger means less like the product. A pixel is flagged when `f` exceeds
-the `1 - alpha` quantile of the chi-square distribution with `N_h + N_q` degrees of freedom.
+the limit, the `1 - alpha` quantile of the chi-square distribution with `N_h + N_q` degrees of
+freedom.
 
 `alpha` is the share of normal pixels the limit gives up. At the pixel level that adds up
 quickly: with `alpha: 0.01`, a frame of 100,000 normal pixels has about 1,000 flagged ones.
-For imaging, expect to use a much smaller `alpha`, or a minimum-area filter after the decision.
-`alpha` can be changed in a saved pipeline without a new fit; the limit is derived from it when
-the weights are loaded.
+Do not lower `alpha` on the chi-square limit to get fewer: below 0.01 the limit gave far more
+false alarms than `alpha` on lentils (see below). For a smaller share, read an empirical limit
+from normal frames, as described under [Swapping the parts](#swapping-the-parts), or filter the
+decisions by a minimum area. `alpha` can be changed in a saved pipeline without a new fit; the
+limit is derived from it when the weights are loaded.
 
 ## Swapping the parts
 
 The two new nodes do not depend on each other's internals, so each can be replaced.
 
-`SubspaceDistances` only needs scores and a reconstruction. Any reduction node with a
-`projected` and a `reconstructed` output can feed it in place of the PCA.
+`SubspaceDistances` only needs component scores and a reconstruction. Any reduction node with
+a `projected` and a `reconstructed` output can feed it in place of the PCA.
 
-`combined_distance` is a plain score map. To use a fixed limit taken from calibration frames
-in place of the chi-square limit, connect it to `ScoreThreshold` (`keep: above`) and use that
-node's `decisions`. `QuantileBinaryDecider` does not work for this: it flags the same share
-of every frame, with or without an anomaly in it.
+`combined_distance` is a plain score map. To use an empirical limit in place of the chi-square
+limit, take the `1 - alpha` quantile of `combined_distance` over normal frames the fit has not
+seen, connect `combined_distance` to `ScoreThreshold` (`keep: above`) with that value as its
+threshold, and use that node's `decisions`. `QuantileBinaryDecider` does not work for this: it
+flags the same share of every frame, with or without an anomaly in it.
 
 `SIMCADecision` accepts any two non-negative distances, so a different model of normal can
 supply either one.
 
+## Measured on the lentils dataset
+
+The nodes were run on the lentils dataset: frames of 1000 x 1080 pixels with 61 bands, every
+scene recorded under four lamp configurations. Three results set the defaults of the packaged
+pipeline and the advice on this page.
+
+- **Components.** A rule fixed before the first run chose the count: the smallest one that keeps 99 % of the variance of the fit frames, after a residual criterion that never fired up to 30 components. It gave 4 components on the train frames of the dataset's split (99.26 % of the variance) and 3 on the fit frames of a split by recording. The packaged pipeline uses 3.
+- **The chi-square limit.** Fitted on the train frames with 4 components and checked on 64 normal frames the fit had not seen, it flagged 8.6 % of the normal pixels at `alpha` 0.1, 1.42 % at 0.01 and 0.42 % at 0.001, 4.2 times `alpha`. Fitted with 3 components on the split by recording, it flagged 0.78 % at 0.01 and 0.27 % at 0.001. The limit holds to 0.01 and not below, so the packaged pipeline uses `alpha: 0.01`.
+- **Lighting.** The level of the combined distance on normal pixels follows the lamp configuration. With one threshold set for `alpha` 0.01 over all four configurations, 3.3 % of the normal test pixels of one configuration lay above it and 0.11 % of another. A threshold per configuration, each read from normal frames of that configuration, gave 1.1 % to 1.3 % in all four.
+
 ## What to keep in mind
 
 - Fit on normal data only. Every node in the chain learns what normal looks like, so foreign material in the train split widens the limits, and nothing warns about it.
-- Check the limit on normal frames the fit has not seen. The chi-square limit assumes that the two distances are independent and follow the fitted shape. Count the share of flagged pixels on those frames and compare it with `alpha`; if the two disagree, use a fixed limit from the same frames.
-- Keep `n_components` small. Every component the PCA keeps is taken out of the residual, so with too many of them the orthogonal distance has nothing left to show; on the lentils demo recording it separates stones with 3 components and no longer does with 10. Choose the number on normal frames the fit has not seen.
+- Check the limit on normal frames the fit has not seen. The chi-square limit assumes that the two distances are independent and follow the fitted shape. Count the share of flagged pixels on those frames and compare it with `alpha`; if the two disagree, use an empirical limit from the same frames.
+- Fit and check on every lighting the line will see. The share of false alarms can differ by a factor of 30 between lamp configurations at one limit; check it per configuration, and use a limit per configuration where it differs.
+- Keep `n_components` small. Every component the PCA keeps is taken out of the residual, so with too many of them the orthogonal distance has little left to show. Choose the number on normal frames, for example with the variance rule above.
 - Keep `n_components` below the rank of the data. The fit rejects a component without variance, because neither distance would see a deviation along it.
 - For ranking metrics, read `combined_distance` directly. The `logits` input of `AnomalyDetectionMetrics` passes its values through a sigmoid, which saturates on a distance, so do not connect the two.
 

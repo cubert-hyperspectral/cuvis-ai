@@ -66,9 +66,9 @@ def test_score_distance_is_the_squared_mahalanobis_distance_of_the_scores() -> N
     node.statistical_initialization(iter(_score_stream(torch.from_numpy(scores).float())))
 
     flat = scores.reshape(-1, N_COMPONENTS)
-    centred = flat - flat.mean(axis=0)
+    centered = flat - flat.mean(axis=0)
     precision = np.linalg.inv(np.cov(flat, rowvar=False))
-    expected = np.einsum("nk,kl,nl->n", centred, precision, centred)
+    expected = np.einsum("nk,kl,nl->n", centered, precision, centered)
 
     out = node.forward(**_score_stream(torch.from_numpy(scores).float())[0])
     assert np.allclose(out["score_distance"].numpy().reshape(-1), expected, rtol=1e-3, atol=1e-4)
@@ -243,8 +243,8 @@ def test_nearly_collinear_scores_keep_a_large_outlier_distance() -> None:
     distance = node.forward(data=pixel, projected=outlier, reconstructed=pixel)["score_distance"]
 
     points = fit.reshape(-1, 2).double().numpy()
-    centred = np.array([0.0, 1.0]) - points.mean(axis=0)
-    expected = centred @ np.linalg.inv(np.cov(points, rowvar=False)) @ centred
+    centered = np.array([0.0, 1.0]) - points.mean(axis=0)
+    expected = centered @ np.linalg.inv(np.cov(points, rowvar=False)) @ centered
     assert expected > 1e6
     assert distance.item() == pytest.approx(expected, rel=1e-2)
 
@@ -258,9 +258,9 @@ def test_exactly_collinear_scores_leave_out_the_direction_they_do_not_span() -> 
     node.statistical_initialization(iter(_score_stream(scores)))
 
     flat = scores.reshape(-1, 3).double().numpy()
-    centred = flat - flat.mean(axis=0)
+    centered = flat - flat.mean(axis=0)
     precision = np.linalg.pinv(np.cov(flat, rowvar=False))
-    expected = np.einsum("nk,kl,nl->n", centred, precision, centred)
+    expected = np.einsum("nk,kl,nl->n", centered, precision, centered)
     out = node.forward(**_score_stream(scores)[0])["score_distance"].numpy().reshape(-1)
     assert np.isfinite(out).all()
     assert np.allclose(out, expected, rtol=1e-3, atol=1e-4)
