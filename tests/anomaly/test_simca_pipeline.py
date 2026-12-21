@@ -4,17 +4,21 @@ through a save and reload."""
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 import torch
 from cuvis_ai_schemas.enums import ExecutionStage
 from torch.utils.data import DataLoader
 
+import cuvis_ai
 from cuvis_ai.node.anomaly.subspace_distances import SubspaceDistances
 from cuvis_ai.node.data import AnomalyDataNode
 from cuvis_ai.node.deciders.simca_decision import SIMCADecision
 from cuvis_ai.node.dimensionality_reduction import TrainablePCA
 from cuvis_ai_core.data.datamodule import BaseCuvisAIDataModule
+from cuvis_ai_core.pipeline.factory import PipelineBuilder
 from cuvis_ai_core.pipeline.pipeline import CuvisPipeline
 from cuvis_ai_core.training.trainers import StatisticalTrainer
 from tests.fixtures import simca_reference as ref
@@ -28,34 +32,46 @@ ALPHA = 0.05
 SHAPE = (2, 16, 16)
 TRAIN_BATCHES = 6
 PLANTED = (slice(None), slice(2, 5), slice(3, 7))  # a 3 x 4 patch in every evaluation frame
+SHIPPED_PIPELINE = (
+    Path(cuvis_ai.__file__).resolve().parent
+    / "configs"
+    / "pipeline"
+    / "anomaly"
+    / "simca"
+    / "simca_statistical.yaml"
+)
+SHIPPED_CHANNELS = 61  # num_channels of the shipped TrainablePCA
 
 
-def _draws() -> tuple[torch.Tensor, torch.Tensor]:
+def _draws(n_channels: int = N_CHANNELS) -> tuple[torch.Tensor, torch.Tensor]:
     """Fit cubes and separate evaluation cubes from one low-rank normal model, float32."""
-    cubes = ref.low_rank_cubes(seed=0, n_batches=TRAIN_BATCHES + 4, shape=SHAPE)
+    scales = (9.0, 4.0, 2.0) + (0.3, 0.2, 0.1) + (0.05,) * (n_channels - 6)
+    cubes = ref.low_rank_cubes(
+        seed=0, n_batches=TRAIN_BATCHES + 4, shape=SHAPE, n_channels=n_channels, scales=scales
+    )
     return torch.cat(cubes[:TRAIN_BATCHES]), torch.cat(cubes[TRAIN_BATCHES:])
 
 
-def _plant(evaluation: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+def _plant(evaluation: torch.Tensor, label: int = 1) -> tuple[torch.Tensor, torch.Tensor]:
     """Push a patch of every evaluation frame off the model; return the cubes and the mask."""
-    offset = torch.from_numpy(np.random.default_rng(9).normal(size=N_CHANNELS)).float()
+    offset = torch.from_numpy(np.random.default_rng(9).normal(size=evaluation.shape[-1])).float()
     cubes = evaluation.clone()
     cubes[PLANTED] += 10.0 * offset / offset.norm()
     mask = torch.zeros(evaluation.shape[:3], dtype=torch.int32)
-    mask[PLANTED] = 1
+    mask[PLANTED] = label
     return cubes, mask
 
 
 class _NormalFitDataModule(BaseCuvisAIDataModule):
     """Train: normal frames only. Val: fresh normal frames with a planted patch and its mask."""
 
-    def __init__(self) -> None:
+    def __init__(self, n_channels: int = N_CHANNELS, label: int = 1) -> None:
         super().__init__()
-        train, evaluation = _draws()
-        wavelengths = _make_wavelengths_np(N_CHANNELS, (430.0, 910.0))
+        train, evaluation = _draws(n_channels)
+        wavelengths = _make_wavelengths_np(n_channels, (430.0, 910.0))
         normal = torch.zeros(train.shape[:3], dtype=torch.int32)
         self._train = _SyntheticDictDataset(train, normal, wavelengths)
-        self._val = _SyntheticDictDataset(*_plant(evaluation), wavelengths)
+        self._val = _SyntheticDictDataset(*_plant(evaluation, label), wavelengths)
 
     def prepare_data(self) -> None:
         pass
@@ -188,3 +204,20 @@ def test_a_component_count_that_differs_from_the_pca_is_refused() -> None:
     distances = SubspaceDistances(n_components=N_COMPONENTS + 1, name="distances")
     with pytest.raises(Exception, match="(?i)shape|dimension|incompatible|n_components"):
         pipeline.connect((pca.outputs.projected, distances.inputs.projected))
+
+
+def test_the_shipped_pipeline_builds_fits_and_flags_a_planted_patch(tmp_path, monkeypatch) -> None:
+    """The packaged YAML builds with its own hparams and connections, the statistical trainer
+    fits it on normal frames of its 61 channels, and its decisions flag a patch pushed off the
+    normal model. Category id 2 is not in the YAML's ``normal_class_ids``, so the patch is a
+    target too."""
+    monkeypatch.chdir(tmp_path)  # the YAML's TensorBoard monitor writes below outputs/
+    pipeline = PipelineBuilder().build_from_config(str(SHIPPED_PIPELINE))
+    datamodule = _NormalFitDataModule(n_channels=SHIPPED_CHANNELS, label=2)
+    StatisticalTrainer(pipeline=pipeline, datamodule=datamodule).fit()
+
+    outputs = _evaluate(pipeline, datamodule)
+    decisions = outputs[("SIMCADecision", "decisions")]
+    assert decisions.dtype == torch.bool and decisions.shape[1:] == (*SHAPE[1:], 1)
+    assert decisions[PLANTED].all()
+    assert decisions[..., 0].float().mean() < 0.2
