@@ -20,7 +20,7 @@ sit on gated Hugging Face mirrors, so they are not downloaded automatically: req
 provision them first, as
 [Model Weights](../../docs/workflows/model-weights.md#adaclip-gated-weights) describes.
 
-Seven of the eight notebooks read `.cu3s` sessions, so they need the
+Eight of the nine notebooks read `.cu3s` sessions, so they need the
 **`cuvis-ai-dataloader` plugin** (the cu3s reader + the CUVIS.SDK binding);
 `metal_scrap_classification` reads SWIR TIFFs through the same plugin's `[tiff]`
 extra. It is **not** a dependency of `cuvis-ai`: builtin/RGB pipelines pull no SDK,
