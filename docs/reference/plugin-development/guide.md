@@ -149,7 +149,7 @@ cuvis-ai-core 0.18.1). cuvis-ai ships it as `cuvis_ai/configs/plugins/rfdetr_ten
 # the same package as the plain `rfdetr` manifest, one node, one extra
 name: rfdetr_tensorrt
 repo: "https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr.git"
-tag: "v0.7.0"
+tag: "v0.7.1"
 package_name: "cuvis-ai-rfdetr"   # a git variant needs it: the composer merges manifests by package
 extras: [tensorrt]
 capabilities:
@@ -176,7 +176,7 @@ To see what a pipeline will install before any compose:
 
 ```bash
 uv run provision --pipeline-path my_pipeline.yaml --plugins-dir configs/plugins
-# uv pip install 'cuvis-ai-rfdetr[tensorrt] @ git+https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr.git@v0.7.0'
+# uv pip install 'cuvis-ai-rfdetr[tensorrt] @ git+https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr.git@v0.7.1'
 ```
 
 The server logs the same merged requirement when it composes (`Composing for cuvis-ai-rfdetr[tensorrt]`),
