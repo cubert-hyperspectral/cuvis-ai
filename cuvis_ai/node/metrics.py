@@ -411,7 +411,7 @@ class RegressionMetrics(Node):
 
     The mean of the map over the frame is the value compared with the target, as in
     :class:`~cuvis_ai.node.losses.RegressionMSELoss`. Connect the mask that chose the pixels of
-    the fit, and the score covers the same pixels.
+    the fit to ``pixel_mask``, and the score covers the same pixels.
 
     All values are pooled: every frame of a validation or test pass counts the same, whatever
     the batch size. With several targets, ``rmse``, ``r2`` and ``mae`` are the plain mean of the
@@ -445,7 +445,7 @@ class RegressionMetrics(Node):
             shape=(-1, -1),
             description="Reference values per frame [B, T]",
         ),
-        "mask": PortSpec(
+        "pixel_mask": PortSpec(
             dtype=torch.int32,
             shape=(-1, -1, -1),
             description="Pixels above 0 enter the frame mean [B, H, W]; all without it",
@@ -500,7 +500,7 @@ class RegressionMetrics(Node):
         self,
         prediction: Tensor,
         target: Tensor,
-        mask: Tensor | None = None,
+        pixel_mask: Tensor | None = None,
         context: Context | None = None,
         **_: Any,
     ) -> dict[str, Any]:
@@ -514,7 +514,7 @@ class RegressionMetrics(Node):
             Predicted values per pixel [B, H, W, T]
         target : Tensor
             Reference values per frame [B, T]
-        mask : Tensor or None, optional
+        pixel_mask : Tensor or None, optional
             Pixels above 0 enter the frame mean [B, H, W]
         context : Context or None, optional
             Execution context with stage, epoch, batch_idx
@@ -530,7 +530,7 @@ class RegressionMetrics(Node):
                 f"{self.name}: target_names has {len(self.target_names)} names, but 'target' "
                 f"holds {target.shape[-1]} values per frame"
             )
-        per_frame = frame_prediction(self.name, prediction, target, mask)
+        per_frame = frame_prediction(self.name, prediction, target, pixel_mask)
         if context is None:
             context = Context(stage=ExecutionStage.VAL)
         elif context.batch_idx == 0:

@@ -70,7 +70,7 @@ class _Samples(Dataset):
             "target": self.target[index],
             "fold": self.fold[index],
             "fit_mask": self.mask[index],
-            "mask": self.mask[index],
+            "pixel_mask": self.mask[index],
         }
 
 

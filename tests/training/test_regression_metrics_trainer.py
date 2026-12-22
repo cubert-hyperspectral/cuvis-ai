@@ -108,6 +108,28 @@ def test_evaluate_split_finds_the_node_and_reports_the_pooled_values(sizes) -> N
     assert summary.metrics == pytest.approx(expected, rel=1e-5)
 
 
+@pytest.mark.parametrize("batch_mask", [0, 1])
+def test_the_mask_of_a_data_module_does_not_reach_the_nodes(batch_mask) -> None:
+    """A batch key fills every port of its name. cu3s batches always hold a ``mask``: class
+    labels, or zeros for a recording without a labels file."""
+    from cuvis_ai_schemas.execution import Context
+
+    prediction, target = _frames(9)
+    pipe, _, _ = _pipeline()
+    labels = torch.zeros(9, 3, 4, dtype=torch.int32)
+    labels[:, 0, 0] = batch_mask
+
+    out = pipe.forward(
+        batch={"map": prediction, "target": target, "mask": labels},
+        context=Context(stage=ExecutionStage.TEST),
+    )
+
+    values = {metric.name: metric.value for metric in out[("score", "metrics")]}
+    assert values == pytest.approx(_expected(prediction, target, NAMES), rel=1e-5)
+    error = (prediction.mean(dim=(1, 2)) - target).square().mean()
+    assert float(out[("loss", "loss")]) == pytest.approx(float(error), rel=1e-5)
+
+
 def test_the_trainer_logs_the_pooled_values(tmp_path) -> None:
     prediction, target = _frames(9)
     pipe, score, loss = _pipeline()

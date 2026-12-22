@@ -2728,7 +2728,7 @@ capabilities:
       shape: [-1, -1]
       optional: false
       description: Reference values per frame [B, T]
-    mask:
+    pixel_mask:
       dtype: int32
       shape: [-1, -1, -1]
       optional: true
@@ -5096,7 +5096,7 @@ capabilities:
       shape: [-1, -1]
       optional: false
       description: Reference values per frame [B, T]
-    mask:
+    pixel_mask:
       dtype: int32
       shape: [-1, -1, -1]
       optional: true

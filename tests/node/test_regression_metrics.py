@@ -206,7 +206,7 @@ def test_the_mask_limits_the_frame_mean() -> None:
     prediction, target, mask, kept = _masked(6)
     node = RegressionMetrics()
 
-    _run(node, prediction, target, (4, 2), mask=mask)
+    _run(node, prediction, target, (4, 2), pixel_mask=mask)
 
     assert node.compute() == pytest.approx(_expected(kept, target), rel=1e-5)
 
@@ -216,8 +216,8 @@ def test_a_frame_without_a_mask_pixel_is_an_error(node) -> None:
     prediction, target, mask, _ = _masked(4)
     mask[2] = 0
 
-    with pytest.raises(ValueError, match=r"score: .*'mask'.*\[2\]"):
-        node.forward(prediction, target, mask=mask)
+    with pytest.raises(ValueError, match=r"score: .*'pixel_mask'.*\[2\]"):
+        node.forward(prediction, target, pixel_mask=mask)
 
 
 @pytest.mark.parametrize("node", [RegressionMetrics(name="score"), RegressionMSELoss(name="score")])
@@ -226,8 +226,8 @@ def test_a_mask_of_another_size_is_an_error(node, shape) -> None:
     """[4, 1, 1] would broadcast over the map and divide its sum by one pixel."""
     prediction, target = _frames(4)
 
-    with pytest.raises(ValueError, match=r"score: 'mask' .*\[4, 3, 4\]"):
-        node.forward(prediction, target, mask=torch.ones(shape, dtype=torch.int32))
+    with pytest.raises(ValueError, match=r"score: 'pixel_mask' .*\[4, 3, 4\]"):
+        node.forward(prediction, target, pixel_mask=torch.ones(shape, dtype=torch.int32))
 
 
 @pytest.mark.parametrize("node", [RegressionMetrics(name="score"), RegressionMSELoss(name="score")])
@@ -236,7 +236,7 @@ def test_a_half_precision_map_does_not_overflow(node) -> None:
     prediction = torch.full((2, 128, 128, 1), 12.0, dtype=torch.float16)
     target, mask = torch.full((2, 1), 11.0), torch.ones(2, 128, 128, dtype=torch.int32)
 
-    out = node.forward(prediction, target, mask=mask)
+    out = node.forward(prediction, target, pixel_mask=mask)
 
     value = out["loss"] if "loss" in out else {m.name: m.value for m in out["metrics"]}["rmse"]
     assert float(value) == pytest.approx(1.0)
@@ -279,7 +279,7 @@ def test_the_loss_reaches_only_the_mask_pixels() -> None:
     prediction, target, mask, kept = _masked(4)
     prediction.requires_grad_()
 
-    loss = RegressionMSELoss().forward(prediction, target, mask=mask)["loss"]
+    loss = RegressionMSELoss().forward(prediction, target, pixel_mask=mask)["loss"]
     loss.backward()
 
     expected = (kept.mean(dim=(1, 2)) - target).square().mean()
