@@ -5,7 +5,7 @@
 
 # gRPC API Deployment Guide
 
-This guide covers running the Cuvis.AI gRPC service in local, containerized, and clustered environments.
+This guide covers running the CUVIS.AI gRPC service in local, containerized, and clustered environments.
 
 ## Prerequisites
 

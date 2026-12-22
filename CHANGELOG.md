@@ -14,6 +14,7 @@
 - `SavitzkyGolay` takes `mode="interp"`, the default edge handling of `scipy.signal.savgol_filter`: the polynomial of the first and the last full window gives the bands at the edges, with nothing padded. The other modes are unchanged.
 - `cuvis_ai_builtin.yaml` lists the six nodes and the new mode, generated with `emit_metadata`.
 - `GLOSSARY.md` adds Reference value, Fold and Latent component.
+- Product names in capitals (CUVIS.AI, CUVIS.NEXT, CUVIS.SDK) in the docs pages, docstrings and comments that still had the old spelling; identifiers keep theirs.
 
 ## 0.24.5 - 2026-12-22
 

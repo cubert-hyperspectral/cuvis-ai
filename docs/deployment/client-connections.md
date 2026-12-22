@@ -5,13 +5,13 @@
 
 # Client Connections & Sessions
 
-Common patterns and best practices for building robust gRPC clients for Cuvis.AI.
+Common patterns and best practices for building robust gRPC clients for CUVIS.AI.
 
 ---
 
 ## Overview
 
-This guide documents proven patterns for Cuvis.AI gRPC clients, extracted from the checked-in
+This guide documents proven patterns for CUVIS.AI gRPC clients, extracted from the checked-in
 example client set. These patterns cover connection management, session lifecycle, configuration,
 training, inference, error handling, and production deployment.
 

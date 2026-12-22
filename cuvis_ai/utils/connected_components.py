@@ -1,6 +1,6 @@
 """Shared connected-components labeling helper.
 
-cuvis.ai has no native torch connected-component labeling (CCL) op, so nodes
+CUVIS.AI has no native torch connected-component labeling (CCL) op, so nodes
 that need instance labels round-trip a single 2-D frame through OpenCV's
 ``cv2.connectedComponents``.  Centralizing that here keeps the
 CPU round-trip in one place and lets ``MaskRobustifier`` and ``ShapeMorphology``

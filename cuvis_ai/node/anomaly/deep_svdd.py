@@ -1,4 +1,4 @@
-"""Deep SVDD encoder for the port-based cuvis.ai stack."""
+"""Deep SVDD encoder for the port-based CUVIS.AI stack."""
 
 from __future__ import annotations
 

@@ -17,7 +17,7 @@ deploy/
 ```
 
 The deploy yaml is an ordinary pipeline. `restore-pipeline`, the gRPC `LoadPipeline` and
-CuvisNEXT load it like any other; its `plugins:` list carries `cuvis_ai_onnx`, the
+CUVIS.NEXT load it like any other; its `plugins:` list carries `cuvis_ai_onnx`, the
 manifest that brings ONNX Runtime into a composed environment (the `onnx` extra of this
 package). The canonical yaml and `.pt` are untouched: training and weight reloads stay on
 them, and a change there means exporting again.
@@ -175,7 +175,7 @@ subprocess, no composed venv) over an exported deploy folder: `LoadPipeline`,
 pass, and a load with no `CUVIS_AI_DEPLOY_DIR` configured and no pipeline-file folder
 (gRPC passes the pipeline as bytes, not a path) fails with a message naming the three
 places `ExportedSpan` can resolve the ONNX file from. It is the reference for a client
-that loads a deploy folder the same way CuvisNEXT does: register every manifest the
+that loads a deploy folder the same way CUVIS.NEXT does: register every manifest the
 deploy yaml names with `LoadPlugin`, then `LoadPipeline` with the yaml as JSON bytes,
 `LoadPipelineWeights` with the sibling `.pt`, and `Inference` with `CUVIS_AI_DEPLOY_DIR`
 set to the deploy folder.

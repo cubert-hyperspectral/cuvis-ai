@@ -1,6 +1,6 @@
 # Quickstart Guide
 
-Get up and running with Cuvis.AI in 5 minutes.
+Get up and running with CUVIS.AI in 5 minutes.
 
 ## Installation
 
@@ -25,7 +25,7 @@ Reading `.cu3s` recordings goes through the `cuvis-ai-dataloader` plugin, which 
 uv run provision --pipeline-path cuvis_ai/configs/pipeline/anomaly/rx/rx_statistical.yaml --plugins-dir cuvis_ai/configs/plugins --data-module cu3s --apply
 ```
 
-This resolves to `cuvis-ai-dataloader[cu3s,coco]` and installs it into the project environment. The `cu3s` extra wraps the system-wide C++ Cuvis SDK, which is a separate install; see the [Installation Guide](installation.md) (Cuvis SDK section). Re-run the command after any later `uv sync`: syncing removes plugins that are not listed in `pyproject.toml`.
+This resolves to `cuvis-ai-dataloader[cu3s,coco]` and installs it into the project environment. The `cu3s` extra wraps the system-wide C++ CUVIS.SDK, which is a separate install; see the [Installation Guide](installation.md) (CUVIS.SDK section). Re-run the command after any later `uv sync`: syncing removes plugins that are not listed in `pyproject.toml`.
 
 ## Download Sample Data
 

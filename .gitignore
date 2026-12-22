@@ -224,7 +224,7 @@ notebooks/**/channel_examples/
 /pipeline_renders/
 .gstack/
 
-# Managed model weights cache (written when this checkout serves as the CuvisNEXT AI directory)
+# Managed model weights cache (written when this checkout serves as the CUVIS.NEXT AI directory)
 model-cache/
 # pyprojects fetched for the registry audit (scripts/fetch_plugin_pyprojects.py)
 .plugin_pyprojects/

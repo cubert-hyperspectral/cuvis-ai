@@ -5,7 +5,7 @@
 
 # Client Workflows & Error Handling
 
-Configuration, training, inference, and error handling patterns for Cuvis.AI gRPC clients.
+Configuration, training, inference, and error handling patterns for CUVIS.AI gRPC clients.
 
 ---
 
@@ -466,7 +466,7 @@ stub = build_stub("localhost:50051", max_msg_size=600*1024*1024)
 
 ## Plugin Management
 
-Cuvis.AI supports a plugin system for extending functionality. Plugins can be loaded dynamically at runtime to add custom nodes, data sources, or processing capabilities.
+CUVIS.AI supports a plugin system for extending functionality. Plugins can be loaded dynamically at runtime to add custom nodes, data sources, or processing capabilities.
 
 For comprehensive plugin system documentation, see:
 

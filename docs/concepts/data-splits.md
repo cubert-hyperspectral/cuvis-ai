@@ -1,6 +1,6 @@
 # Data Splits
 
-*How Cuvis.AI decides which samples are train, which are validation, and which are test:
+*How CUVIS.AI decides which samples are train, which are validation, and which are test:
 a small selector language over an explicit sample universe, resolved into a reproducible,
 committable `splits.json`.*
 
@@ -210,7 +210,7 @@ Both modes emit concrete `file_indices` selectors built from the enumerated univ
 `cu3s -> npz` converter emits the same baked form as a side effect of conversion.
 
 !!! note "There is no author-then-lower step"
-    Cuvis.AI does not ship a transform that takes a hand-authored `dir_indices` / `glob` file and
+    CUVIS.AI does not ship a transform that takes a hand-authored `dir_indices` / `glob` file and
     "lowers" it into a `file_indices` file in place. A rule-form `splits.json` resolves fine at
     training time, but to freeze it you regenerate with `resolve-splits`. Author with live selectors
     for convenience, generate a baked file to commit.

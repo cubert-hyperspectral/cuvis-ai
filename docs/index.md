@@ -1,9 +1,9 @@
-# Cuvis.AI Documentation
+# CUVIS.AI Documentation
 
-Cuvis.AI is an open, extensible framework for computer vision, designed for AI workloads at video rate with full spatial and spectral fidelity.
+CUVIS.AI is an open, extensible framework for computer vision, designed for AI workloads at video rate with full spatial and spectral fidelity.
 It is developed at [Cubert GmbH](https://cubert-hyperspectral.com/de/), the leader in video spectroscopy and snapshot hyperspectral imaging.
 
-Cuvis.AI works by reduction: every pipeline is assembled from reusable, atomic nodes. Process data, train models, interpret results, and deploy to production, all from the same modular toolkit. Extend it with custom plugins or integrate it into existing systems.
+CUVIS.AI works by reduction: every pipeline is assembled from reusable, atomic nodes. Process data, train models, interpret results, and deploy to production, all from the same modular toolkit. Extend it with custom plugins or integrate it into existing systems.
 
 One framework, from sensor to shipped application.
 

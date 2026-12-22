@@ -1,4 +1,4 @@
-"""Utility functions and helpers for cuvis.ai."""
+"""Utility functions and helpers for CUVIS.AI."""
 
 from cuvis_ai.utils.cli_helpers import (
     append_tracking_metrics,
