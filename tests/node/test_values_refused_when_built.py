@@ -198,6 +198,8 @@ REFUSED = [
     (KMeansClusterer, {"n_init": 0}, "n_init"),
     (KMeansClusterer, {"max_iter": 0}, "max_iter"),
     (KMeansClusterer, {"random_state": -1}, "random_state"),
+    # a negative cap dropped that many pixels of the draw instead of limiting it
+    (KMeansClusterer, {"max_fit_pixels": -1}, "max_fit_pixels"),
     (KMeansClusterer, {"random_state": SEED_MAX + 1}, "random_state"),
     (GaussianMixtureClusterer, {"n_components": 0}, "n_components"),
     (GaussianMixtureClusterer, {"reg_covar": -1.0}, "reg_covar"),

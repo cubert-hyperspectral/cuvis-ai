@@ -1,6 +1,6 @@
-"""Guards on the presets and trainruns CuvisNEXT starts a training run from.
+"""Guards on the presets and trainruns CUVIS.NEXT starts a training run from.
 
-CuvisNEXT saves a training run's pipeline yaml verbatim and its picker renders only the
+CUVIS.NEXT saves a training run's pipeline yaml verbatim and its picker renders only the
 hparam keys present in that yaml. For the operator to set the image gate (and a calibrated
 pixel threshold) after training without editing files, the training preset itself must carry
 ``image_threshold: null`` and ``pixel_threshold: null`` on a ``TwoStageBinaryDecider``.
@@ -9,7 +9,7 @@ Two more settings are pinned here. The Dinomaly presets set no ``pixel_stride`` 
 ``AnomalyDetectionMetrics`` node, so the evaluation's pixel precision and recall count the
 pixels the decider calibration counted and a precision or recall target set in the app reads
 the same on the results tab; their AUROC node keeps ``pixel_stride: 2`` (a speed choice, its
-200-bin histogram holds no per-pixel state). Every CuvisNEXT trainrun opts into releasing the
+200-bin histogram holds no per-pixel state). Every CUVIS.NEXT trainrun opts into releasing the
 CUDA cache around validation.
 """
 

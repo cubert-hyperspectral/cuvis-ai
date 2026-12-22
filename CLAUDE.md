@@ -1,11 +1,11 @@
 # cuvis-ai
 
-The **node library** of the Cuvis.AI ecosystem, built on `cuvis-ai-core`. Ships the
+The **node library** of the CUVIS.AI ecosystem, built on `cuvis-ai-core`. Ships the
 concrete processing nodes (channel selectors/mixers, false-RGB, normalization, anomaly
 detectors, spectral angle mapper, conversion/decision nodes, mask/compositing ops, video and
 JSON writers, visualization helpers) plus ready-to-run pipeline and plugin configs.
 
-## Part of the Cuvis.AI ecosystem
+## Part of the CUVIS.AI ecosystem
 
 `cuvis-ai-schemas` (contracts) → `cuvis-ai-core` (framework) → **`cuvis-ai`** (this repo:
 nodes + CLIs) → plugins. Datasets live on Hugging Face

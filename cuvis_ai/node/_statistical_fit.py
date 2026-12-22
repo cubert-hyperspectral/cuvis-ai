@@ -18,8 +18,8 @@ The leading underscore keeps the class out of the generated node manifest and
 the node registry (same convention as ``_NormalizedDifferenceIndexBase``), so
 it is never offered as a usable pipeline node.
 
-``_collect_pixels`` gathers the stream into one subsampled ``[N, C]`` matrix (used by the
-sklearn-fit nodes: KMeans, GMM, NMF, one-class SVM).
+``_collect_pixels`` gathers the stream into one ``[N, C]`` matrix with the seeded draw of
+``_fit_samples`` (used by the sklearn-fit nodes: KMeans, GMM, NMF, one-class SVM).
 
 The fitted ``_initialized`` flag is a **persistent buffer**, so a node reloaded
 from a checkpoint keeps its initialized state (a plain attribute would reset to
@@ -35,6 +35,8 @@ from cuvis_ai_schemas.enums import NodeCategory, NodeTag
 from cuvis_ai_schemas.execution import InputStream
 from cuvis_ai_schemas.pipeline import PortSpec
 
+from cuvis_ai.node._checks import require_int
+from cuvis_ai.node._fit_samples import collect_pixels
 from cuvis_ai_core.node import Node
 
 # scikit-learn takes a seed of 32 bits and checks it only when the estimator is fitted.
@@ -66,6 +68,8 @@ class _StatisticalFitNode(Node):
         )
     }
 
+    HPARAM_SPECS = {"max_fit_pixels": {"min": 0}}
+
     #: Minimum number of training samples required to fit.
     _MIN_FIT_SAMPLES = 2
 
@@ -79,10 +83,10 @@ class _StatisticalFitNode(Node):
             ``0`` disables subsampling. Bounds memory and keeps sklearn fits
             tractable on full hyperspectral frames (default: 20000).
         fit_seed : int, optional
-            Seed for the subsample permutation, for reproducible fits
-            (default: 0).
+            Seed for the random draw of the training pixels, for
+            reproducible fits (default: 0).
         """
-        self.max_fit_pixels = int(max_fit_pixels)
+        self.max_fit_pixels = require_int("max_fit_pixels", max_fit_pixels, 0)
         self.fit_seed = int(fit_seed)
         super().__init__(max_fit_pixels=self.max_fit_pixels, fit_seed=self.fit_seed, **kwargs)
         self.register_buffer("_initialized", torch.zeros(1, dtype=torch.bool))
@@ -105,7 +109,7 @@ class _StatisticalFitNode(Node):
         self._initialized.fill_(True)
 
     def _reject_if_insufficient(self, n_samples: int) -> None:
-        """Stay uninitialized and raise when too few training samples arrived.
+        """Raise when too few training samples arrived.
 
         Parameters
         ----------
@@ -113,19 +117,18 @@ class _StatisticalFitNode(Node):
             Number of accumulated training samples.
         """
         if n_samples < self._MIN_FIT_SAMPLES:
-            self._initialized.fill_(False)
             raise RuntimeError(
                 f"{type(self).__name__}.statistical_initialization received "
                 f"{n_samples} sample(s); need at least {self._MIN_FIT_SAMPLES}."
             )
 
-    @torch.no_grad()
     def _collect_pixels(self, input_stream: InputStream) -> torch.Tensor:
         """Gather a stream of BHWC batches into one ``[N, C]`` matrix.
 
-        Concatenates the flattened pixels from every batch on ``"cube"`` and,
-        when ``max_fit_pixels`` is set and exceeded, draws a seeded random
-        subsample so the returned matrix never exceeds the budget.
+        Takes the pixels of every batch on ``"cube"``, or a seeded random draw
+        of ``max_fit_pixels`` of them when there are more. The draw keeps only
+        the drawn pixels of the batches it has read, so the length of the
+        stream does not add to its memory.
 
         When a batch also carries ``"fit_mask"`` (a ``[B, H, W]`` foreground
         mask), only pixels where the mask is non-zero are kept, so a node that
@@ -142,29 +145,17 @@ class _StatisticalFitNode(Node):
         Returns
         -------
         torch.Tensor
-            ``[N, C]`` float32 pixel matrix; ``[0]``-length when no samples.
+            ``[N, C]`` float32 pixel matrix, in stream order.
         """
-        chunks: list[torch.Tensor] = []
-        for batch in input_stream:
-            x = batch.get("cube")
-            if x is None:
-                continue
-            flat = x.reshape(-1, x.shape[-1]).to(torch.float32)
-            mask = batch.get("fit_mask")
-            if mask is not None:
-                flat = flat[mask.reshape(-1) > 0]
-            chunks.append(flat)
-        if not chunks:
-            return torch.zeros(0)
-        pixels = torch.cat(chunks, dim=0)
-        if self.max_fit_pixels and pixels.shape[0] > self.max_fit_pixels:
-            gen = torch.Generator(device="cpu").manual_seed(self.fit_seed)
-            idx = torch.randperm(pixels.shape[0], generator=gen)[: self.max_fit_pixels]
-            pixels = pixels[idx]
-        return pixels
+        with_cube = (batch for batch in input_stream if batch.get("cube") is not None)
+        return collect_pixels(
+            self, with_cube, max_samples=self.max_fit_pixels, seed=self.fit_seed
+        ).x
 
     def statistical_initialization(self, input_stream: InputStream) -> None:
         """Collect training pixels, reject empties, fit, and mark initialized.
+
+        A fit that raises leaves the node uninitialized, also one that was fitted before.
 
         Subclasses that fit from a raw ``[N, C]`` matrix implement ``_fit``;
         streaming-moment subclasses override this method instead.
@@ -174,6 +165,7 @@ class _StatisticalFitNode(Node):
         input_stream : InputStream
             Iterable of port-keyed batch dicts matching ``INPUT_SPECS``.
         """
+        self._initialized.fill_(False)
         pixels = self._collect_pixels(input_stream)
         self._reject_if_insufficient(pixels.shape[0])
         self._fit(pixels)

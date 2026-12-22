@@ -128,7 +128,7 @@ def test_two_stage_decider_calibrate_gate_and_pixel():
 
 
 def test_two_stage_decider_default_gate_off_gets_calibrated():
-    """The CuvisNEXT training presets ship both thresholds as null; calibration fills them."""
+    """The CUVIS.NEXT training presets ship both thresholds as null; calibration fills them."""
     scores, targets = _frame_level_split()
     decider = TwoStageBinaryDecider()
     report = decider.calibrate(scores, targets)

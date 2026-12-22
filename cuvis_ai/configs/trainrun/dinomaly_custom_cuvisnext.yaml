@@ -1,5 +1,5 @@
 # Flat serialized TrainRunConfig (no Hydra defaults): consumed verbatim by the
-# gRPC RestoreTrainRun path, which is how CuvisNEXT starts a training run. The
+# gRPC RestoreTrainRun path, which is how CUVIS.NEXT starts a training run. The
 # GUI fills the two empty data fields (data_dir + splits.splits_path); with its
 # Advanced step enabled it also edits epochs, optimizer and callbacks through
 # SetTrainRunConfig, otherwise the values below are the run.
@@ -19,7 +19,7 @@ data:
     splits_path: ''
   params:
     # Absolute path of the cu3s dataset folder; filled in by the caller. A fallback:
-    # the caller also fills `files` with the recordings its split assigns (CuvisNEXT
+    # the caller also fills `files` with the recordings its split assigns (CUVIS.NEXT
     # does), and the data module reads that list instead of searching this folder, so
     # a recording the split does not assign is never opened. Needs
     # cuvis-ai-dataloader >= 0.6.3; without a list, a split whose selectors all name

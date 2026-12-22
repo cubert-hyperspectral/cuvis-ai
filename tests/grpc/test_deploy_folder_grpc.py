@@ -7,7 +7,7 @@ every manifest the deploy yaml names, ``LoadPipeline``, ``LoadPipelineWeights`` 
 ``Inference``. The in-memory orchestrator (``install_in_memory_orchestrator``) routes
 ``LoadPipeline`` / ``Inference`` through a ``RunRuntimeServicer`` in this process, the
 same code path production uses minus the composed venv and the subprocess, so this is a
-model for CuvisNEXT's own deploy-folder loading over gRPC.
+model for the way CUVIS.NEXT loads its deploy folder over gRPC.
 
 Fast: a 4x4 cube, one frame, CPU only.
 """
