@@ -158,6 +158,20 @@ class _ClassMetrics(nn.Module):
         return [cast(BinaryJaccardIndex, metric) for metric in self.iou]
 
 
+def require_one_process(node: Node) -> None:
+    """Raise ``RuntimeError`` in a run with more than one process (module docstring)."""
+    if dist.is_available() and dist.is_initialized() and dist.get_world_size() > 1:
+        kind = type(node).__name__
+        raise RuntimeError(
+            f"{node.name}: {kind} runs in one process only, but this run has "
+            f"{dist.get_world_size()} processes (torch.distributed). Which pooled metrics "
+            "are logged and computed is decided on each process, by pooled_metrics() of this "
+            "node and by cuvis-ai-core's evaluate_split, so the processes could wait for each "
+            f"other forever. Fit, validate and test with devices=1, or take {kind} out of "
+            "the graph for a fit on several devices and evaluate on one device afterwards."
+        )
+
+
 class SegMetrics(Node):
     """Foreground, class-wise and false-alarm segmentation metrics over per-pixel class logits.
 
@@ -419,7 +433,7 @@ class SegMetrics(Node):
             When the logits have one channel. With ``num_classes`` set, also when the logits
             do not have K channels or a target id lies outside 0 to K-1.
         """
-        self._check_one_process()
+        require_one_process(self)
         if logits.shape[-1] == 1:
             raise ValueError(
                 "SegMetrics needs multiclass logits [B, H, W, K>=2]; the argmax over a single "
@@ -453,18 +467,6 @@ class SegMetrics(Node):
                 if not math.isnan(v)
             ]
         }
-
-    def _check_one_process(self) -> None:
-        """Raise ``RuntimeError`` in a run with more than one process (module docstring)."""
-        if dist.is_available() and dist.is_initialized() and dist.get_world_size() > 1:
-            raise RuntimeError(
-                f"{self.name}: SegMetrics runs in one process only, but this run has "
-                f"{dist.get_world_size()} processes (torch.distributed). Which pooled metrics "
-                "are logged and computed is decided on each process, by pooled_metrics() of this "
-                "node and by cuvis-ai-core's evaluate_split, so the processes could wait for each "
-                "other forever. Fit, validate and test with devices=1, or take SegMetrics out of "
-                "the graph for a fit on several devices and evaluate on one device afterwards."
-            )
 
     def _check_class_ids(self, k: int, logits: Tensor, targets: Tensor) -> None:
         """Raise ``ValueError`` unless the logits have K channels and the ids lie in 0 to K-1."""

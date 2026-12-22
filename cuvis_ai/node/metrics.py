@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+from collections.abc import Callable, Sequence
 from typing import Any, ClassVar
 
 import torch
@@ -17,8 +19,11 @@ from torchmetrics.classification import (
     BinaryPrecision,
     BinaryRecall,
 )
+from torchmetrics.utilities import dim_zero_cat
 
 from cuvis_ai.node._checks import require_eps
+from cuvis_ai.node.losses import frame_prediction
+from cuvis_ai.node.segmentation_metrics import require_one_process
 from cuvis_ai_core.node.metric_utils import subsample_hw, warn_below_vectorized_cutoff
 from cuvis_ai_core.node.node import Node
 
@@ -343,6 +348,226 @@ class AnomalyDetectionMetrics(Node):
         if self._ap_last_key is not None:
             pooled["average_precision"] = self.average_precision_metric
         return pooled
+
+
+def _rmse(prediction: Tensor, target: Tensor) -> Tensor:
+    """Root mean squared error per target."""
+    return (prediction - target).square().mean(dim=0).sqrt()
+
+
+def _r2(prediction: Tensor, target: Tensor) -> Tensor:
+    """R2 per target: NaN for fewer than two frames, and scikit-learn's rule without variance."""
+    if target.shape[0] < 2:
+        return target.new_full(target.shape[1:], float("nan"))
+    # Taken from the first frame, equal targets have a variance of exactly zero.
+    shifted = target - target[0]
+    total = (shifted - shifted.mean(dim=0)).square().sum(dim=0)
+    residual = (prediction - target).square().sum(dim=0)
+    without_variance = torch.where(residual == 0, 1.0, 0.0)
+    return torch.where(total == 0, without_variance, 1.0 - residual / total)
+
+
+def _mae(prediction: Tensor, target: Tensor) -> Tensor:
+    """Mean absolute error per target."""
+    return (prediction - target).abs().mean(dim=0)
+
+
+_REGRESSION_SCORES = {"rmse": _rmse, "r2": _r2, "mae": _mae}
+
+
+class _FrameScore(TorchMetric):
+    """One score over the frames of a pass, for one target or as the mean over the targets.
+
+    It keeps the frame values and not running sums: a pass has few frames, and R2 from float32
+    sums of squares loses the variance of a target that lies far from zero.
+    """
+
+    full_state_update = False
+
+    def __init__(
+        self, score: Callable[[Tensor, Tensor], Tensor], column: int | None = None
+    ) -> None:
+        super().__init__()
+        self.score = score
+        self.column = column
+        self.add_state("prediction", default=[], dist_reduce_fx="cat")
+        self.add_state("target", default=[], dist_reduce_fx="cat")
+
+    def update(self, prediction: Tensor, target: Tensor) -> None:
+        """Add the frame values ``[B, T]`` of one batch, or only those of the own target."""
+        if self.column is not None:
+            prediction, target = prediction[:, [self.column]], target[:, [self.column]]
+        # Copies: a loader may refill the tensors of a batch for the next one.
+        self.prediction.append(prediction.detach().to(torch.float32, copy=True))
+        self.target.append(target.detach().to(torch.float32, copy=True))
+
+    def compute(self) -> Tensor:
+        """Return the score over all frames added so far."""
+        return self.score(dim_zero_cat(self.prediction), dim_zero_cat(self.target)).mean()
+
+
+class RegressionMetrics(Node):
+    """RMSE, R2 and MAE of predicted maps against one reference value per frame.
+
+    The mean of the map over the frame is the value compared with the target, as in
+    :class:`~cuvis_ai.node.losses.RegressionMSELoss`. Connect the mask that chose the pixels of
+    the fit, and the score covers the same pixels.
+
+    All values are pooled: every frame of a validation or test pass counts the same, whatever
+    the batch size. With several targets, ``rmse``, ``r2`` and ``mae`` are the plain mean of the
+    values per target, the ``uniform_average`` of scikit-learn. ``target_names`` adds the values
+    per target, which is what to read when the targets have different units.
+
+    The ``metrics`` port carries each batch's own values. R2 needs two frames: a batch of one
+    frame leaves it out, and a pass of one frame gives NaN.
+
+    The node runs in one process only, as ``SegMetrics`` does; ``forward`` raises in a run with
+    more.
+
+    Parameters
+    ----------
+    target_names : list of str or None, optional
+        One name per target, in the order of the ``target`` port. Adds ``rmse_<name>``,
+        ``r2_<name>`` and ``mae_<name>`` (default: None)
+    """
+
+    _category = NodeCategory.METRIC
+    _tags = frozenset({NodeTag.EVALUATION, NodeTag.REGRESSION})
+
+    INPUT_SPECS = {
+        "prediction": PortSpec(
+            dtype=torch.float32,
+            shape=(-1, -1, -1, -1),
+            description="Predicted values per pixel [B, H, W, T]",
+        ),
+        "target": PortSpec(
+            dtype=torch.float32,
+            shape=(-1, -1),
+            description="Reference values per frame [B, T]",
+        ),
+        "mask": PortSpec(
+            dtype=torch.int32,
+            shape=(-1, -1, -1),
+            description="Pixels above 0 enter the frame mean [B, H, W]; all without it",
+            optional=True,
+        ),
+    }
+
+    OUTPUT_SPECS = {"metrics": PortSpec(dtype=list, shape=(), description="List of Metric objects")}
+
+    EXECUTION_STAGES = {ExecutionStage.VAL, ExecutionStage.TEST}
+
+    # The names the trainer and evaluate_split pool over a pass through pooled_metrics();
+    # __init__ adds the values per target.
+    POOLED_METRIC_NAMES: frozenset[str] = frozenset(_REGRESSION_SCORES)
+
+    def __init__(self, target_names: list[str] | None = None, **kwargs: Any) -> None:
+        if target_names is not None:
+            if (
+                isinstance(target_names, str)
+                or not isinstance(target_names, Sequence)
+                or not target_names
+                or not all(isinstance(name, str) and name for name in target_names)
+                or len(set(target_names)) != len(target_names)
+            ):
+                raise ValueError(
+                    "target_names must be a list of distinct, non-empty names in the order of "
+                    f"the targets, got {target_names!r}"
+                )
+            target_names = list(target_names)
+        super().__init__(target_names=target_names, **kwargs)
+        self.target_names = target_names
+        columns = [("", None)]
+        columns += [(f"_{name}", column) for column, name in enumerate(target_names or [])]
+        # A name can hold any text, a module name no dot, so the names stay beside the list.
+        self._score_names = [
+            f"{kind}{suffix}" for suffix, _ in columns for kind in _REGRESSION_SCORES
+        ]
+        self._scores = torch.nn.ModuleList(
+            _FrameScore(score, column)
+            for _, column in columns
+            for score in _REGRESSION_SCORES.values()
+        )
+        self.POOLED_METRIC_NAMES = frozenset(self._score_names)
+
+    def reset(self) -> None:
+        """Clear the frames of the pass."""
+        for score in self._scores:
+            score.reset()
+
+    @torch.no_grad()
+    def forward(
+        self,
+        prediction: Tensor,
+        target: Tensor,
+        mask: Tensor | None = None,
+        context: Context | None = None,
+        **_: Any,
+    ) -> dict[str, Any]:
+        """Score one batch and add its frames to the pass.
+
+        Batch 0 of a context starts a new pass; calls without a context pool until ``reset()``.
+
+        Parameters
+        ----------
+        prediction : Tensor
+            Predicted values per pixel [B, H, W, T]
+        target : Tensor
+            Reference values per frame [B, T]
+        mask : Tensor or None, optional
+            Pixels above 0 enter the frame mean [B, H, W]
+        context : Context or None, optional
+            Execution context with stage, epoch, batch_idx
+
+        Returns
+        -------
+        dict[str, Any]
+            Dictionary with "metrics" key containing list of Metric objects
+        """
+        require_one_process(self)
+        if self.target_names is not None and len(self.target_names) != target.shape[-1]:
+            raise ValueError(
+                f"{self.name}: target_names has {len(self.target_names)} names, but 'target' "
+                f"holds {target.shape[-1]} values per frame"
+            )
+        per_frame = frame_prediction(self.name, prediction, target, mask)
+        if context is None:
+            context = Context(stage=ExecutionStage.VAL)
+        elif context.batch_idx == 0:
+            self.reset()
+        values = [float(score(per_frame, target)) for score in self._scores]
+        return {
+            "metrics": [
+                Metric(
+                    name=name,
+                    value=value,
+                    stage=context.stage,
+                    epoch=context.epoch,
+                    batch_idx=context.batch_idx,
+                )
+                for name, value in zip(self._score_names, values, strict=True)
+                if not math.isnan(value)
+            ]
+        }
+
+    def pooled_metrics(self) -> dict[str, TorchMetric]:
+        """Live torchmetrics objects keyed by name; empty until the pass has seen a batch.
+
+        The trainer logs each with ``on_epoch=True``, so Lightning computes one value over the
+        epoch and resets it; ``evaluate_split`` computes them once after its pass.
+        """
+        return {
+            name: score
+            for name, score in zip(self._score_names, self._scores, strict=True)
+            if score.update_count > 0
+        }
+
+    def compute(self) -> dict[str, float]:
+        """Return every value over the frames of the pass, NaN before the first batch."""
+        return {
+            name: float(score.compute()) if score.update_count > 0 else float("nan")
+            for name, score in zip(self._score_names, self._scores, strict=True)
+        }
 
 
 class ScoreStatisticsMetric(Node):
