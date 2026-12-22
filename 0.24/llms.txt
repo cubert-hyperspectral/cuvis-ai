@@ -1,13 +1,13 @@
-# Cuvis.AI Documentation
+# CUVIS.AI Documentation
 
-> Cuvis.AI is an open-source framework for building modular, extensible AI pipelines for real-time hyperspectral video processing, analysis, and deployment.
+> CUVIS.AI is an open-source framework for building modular, extensible AI pipelines for real-time hyperspectral video processing, analysis, and deployment.
 
-Cuvis.AI is an open-source, extensible framework for building AI-powered
+CUVIS.AI is an open-source, extensible framework for building AI-powered
 processing pipelines for hyperspectral video data. It lets you process
 and structure spectral data, train and apply machine learning models,
 visualize and interpret results, and deploy applications in real-time
 environments. Pipelines are built from reusable modular nodes and can
-be extended with custom plugins or external integrations. Cuvis.AI
+be extended with custom plugins or external integrations. CUVIS.AI
 bridges the gap between hyperspectral hardware and real-world
 applications, enabling faster development, testing, and deployment of
 new solutions.
@@ -38,6 +38,7 @@ new solutions.
 - [Blood Perfusion](https://docs.cuvis.ai/latest/tutorials/statistical/blood-perfusion/index.md)
 - [Channel Selector](https://docs.cuvis.ai/latest/tutorials/statistical/channel-selector/index.md)
 - [RX Anomaly](https://docs.cuvis.ai/latest/tutorials/statistical/rx-anomaly/index.md)
+- [SIMCA Anomaly](https://docs.cuvis.ai/latest/tutorials/statistical/simca-anomaly/index.md)
 
 ## Catalogs
 

@@ -1632,31 +1632,41 @@ and a pairwise algorithm for computing sample variances."
 #### WelfordAccumulator
 
 ```python
-WelfordAccumulator(n_features, *, track_covariance=False)
+WelfordAccumulator(
+    n_features, *, track_covariance=False, dtype=float32
+)
 ```
 
 Bases: `Module`
 
 Numerically stable streaming mean / variance / covariance.
 
-All internal accumulation happens in **float64** for numerical stability. Property getters return **float32** tensors.
+All internal accumulation happens in **float64** for numerical stability. Property getters return **float32** tensors by default; pass `dtype=torch.float64` to read the statistics without that rounding, for example before inverting a covariance matrix.
 
 The buffers are registered with `persistent=False` so they are **excluded** from `state_dict()` — only the parent node's own buffers (`mu`, `cov`, …) are serialised. This is correct because the accumulator is transient training state that is consumed by `finalize()` inside `statistical_initialization()`.
 
 Parameters:
 
-| Name               | Type   | Description                                                                                                                                                 | Default    |
-| ------------------ | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| `n_features`       | `int`  | Number of features (channels) per sample.                                                                                                                   | *required* |
-| `track_covariance` | `bool` | If True, maintain the full (C, C) covariance matrix (O(C²) memory and compute per update). If False (default), only per-feature variance is tracked (O(C)). | `False`    |
+| Name               | Type    | Description                                                                                                                                                 | Default    |
+| ------------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| `n_features`       | `int`   | Number of features (channels) per sample.                                                                                                                   | *required* |
+| `track_covariance` | `bool`  | If True, maintain the full (C, C) covariance matrix (O(C²) memory and compute per update). If False (default), only per-feature variance is tracked (O(C)). | `False`    |
+| `dtype`            | `dtype` | Floating-point type of the tensors the getters return (default torch.float32). The accumulation itself is always float64.                                   | `float32`  |
 
 Source code in `cuvis_ai/utils/welford.py`
 
 ```python
-def __init__(self, n_features: int, *, track_covariance: bool = False) -> None:
+def __init__(
+    self,
+    n_features: int,
+    *,
+    track_covariance: bool = False,
+    dtype: torch.dtype = torch.float32,
+) -> None:
     super().__init__()
     self._n_features = n_features
     self._track_cov = track_covariance
+    self._dtype = dtype
 
     self.register_buffer("_n", torch.tensor(0, dtype=torch.long), persistent=False)
     self.register_buffer(
@@ -1688,7 +1698,7 @@ Number of features (channels) per sample.
 mean
 ```
 
-Per-feature mean, shape `(C,)`, float32.
+Per-feature mean, shape `(C,)`, in the getter dtype (float32 by default).
 
 ##### var
 
@@ -1696,7 +1706,7 @@ Per-feature mean, shape `(C,)`, float32.
 var
 ```
 
-Per-feature sample variance, shape `(C,)`, float32.
+Per-feature sample variance, shape `(C,)`, in the getter dtype.
 
 ##### std
 
@@ -1704,7 +1714,7 @@ Per-feature sample variance, shape `(C,)`, float32.
 std
 ```
 
-Per-feature standard deviation, shape `(C,)`, float32.
+Per-feature standard deviation, shape `(C,)`, in the getter dtype.
 
 ##### cov
 
@@ -1712,7 +1722,7 @@ Per-feature standard deviation, shape `(C,)`, float32.
 cov
 ```
 
-Sample covariance matrix, shape `(C, C)`, float32.
+Sample covariance matrix, shape `(C, C)`, in the getter dtype.
 
 Raises:
 
@@ -1726,7 +1736,7 @@ Raises:
 corr
 ```
 
-Absolute correlation matrix, shape `(C, C)`, float32.
+Absolute correlation matrix, shape `(C, C)`, in the getter dtype.
 
 Raises:
 

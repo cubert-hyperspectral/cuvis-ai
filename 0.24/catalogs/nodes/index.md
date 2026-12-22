@@ -4,7 +4,7 @@ Every node available in cuvis-ai pipelines, in one place. Built-in nodes ship wi
 
 CategoryTagsSource
 
-235 items
+237 items
 
 Clear
 
@@ -6027,6 +6027,238 @@ Outputs
 
 [View plugin repo (v0.5.1)](https://github.com/cubert-hyperspectral/cuvis-ai-steervit/tree/v0.5.1)
 
+`SubspaceDistances`modelcuvis_ai.node.anomaly.subspace_distancesScore distance and orthogonal distance of every pixel to a fitted subspace model.anomhsionnxstatefultorch
+
+#### SubspaceDistances
+
+```python
+SubspaceDistances(n_components, **kwargs)
+```
+
+Bases: `Node`
+
+Score distance and orthogonal distance of every pixel to a fitted subspace model.
+
+A reduction node such as `TrainablePCA` describes normal data by a few component scores per pixel (its coordinates in the kept components) and a reconstruction of the pixel from them. This node measures how far a pixel lies from that description in the two ways SIMCA uses:
+
+- `score_distance`: the squared Mahalanobis distance of the component scores to those of the fit data, `(t - m)^T S^-1 (t - m)`. For PCA this is Hotelling's T2.
+- `orthogonal_distance`: the squared residual between the pixel and its reconstruction, `sum((x - x_hat)^2)` over the channels, known as Q.
+
+The node reads component scores and reconstruction from its inputs and knows nothing about the reduction that made them, so any node with a `projected` and a `reconstructed` output can feed it. The statistical fit learns the mean and the covariance of the component scores and must see normal data only.
+
+The fit keeps its statistics in float64 and turns the covariance into a whitening matrix `W` with `W^T W = S^-1`, through the eigen-decomposition of the correlation matrix; the score distance is the squared length of `W (t - m)`. Working on the correlation matrix makes the result independent of the scale of each component (a whitened PCA gives the same value), however far apart the component variances lie, and the whitening form keeps the distance non-negative in float32. A component without any variance on the fit data, and components that are exactly collinear there, are an error: they leave a direction of the score space that the fit data does not span, and a pixel that departs along it would have no score distance.
+
+Parameters:
+
+| Name           | Type  | Description                                                                                                                                                        | Default    |
+| -------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
+| `n_components` | `int` | Number of score components K, the last dimension of projected. It must equal the component count of the reduction node; port validation and the fit both check it. | *required* |
+
+Source code in `cuvis_ai/node/anomaly/subspace_distances.py`
+
+```python
+def __init__(self, n_components: int, **kwargs: Any) -> None:
+    self.n_components = require_int("n_components", n_components, 1)
+
+    super().__init__(n_components=self.n_components, **kwargs)
+
+    self.register_buffer("score_mean", torch.zeros(self.n_components, dtype=torch.float32))
+    self.register_buffer("score_whitening", torch.eye(self.n_components, dtype=torch.float32))
+```
+
+##### statistical_initialization
+
+```python
+statistical_initialization(input_stream)
+```
+
+Learn the mean and the whitening matrix of the component scores from normal data.
+
+Parameters:
+
+| Name           | Type          | Description                                                      | Default    |
+| -------------- | ------------- | ---------------------------------------------------------------- | ---------- |
+| `input_stream` | `InputStream` | Batches keyed by input port name; only projected enters the fit. | *required* |
+
+Raises:
+
+| Type         | Description                                                                                                                                                                    |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ValueError` | The stream holds no pixels, projected does not have n_components components, the component scores are not finite, one of them has no variance, or they are linearly dependent. |
+
+Source code in `cuvis_ai/node/anomaly/subspace_distances.py`
+
+```python
+def statistical_initialization(self, input_stream: InputStream) -> None:
+    """Learn the mean and the whitening matrix of the component scores from normal data.
+
+    Parameters
+    ----------
+    input_stream : InputStream
+        Batches keyed by input port name; only ``projected`` enters the fit.
+
+    Raises
+    ------
+    ValueError
+        The stream holds no pixels, ``projected`` does not have ``n_components``
+        components, the component scores are not finite, one of them has no variance, or
+        they are linearly dependent.
+    """
+    # A refit that raises must not leave the earlier whitening in use.
+    self._statistically_initialized = False
+    accumulator: WelfordAccumulator | None = None
+    for batch in input_stream:
+        scores = batch.get("projected")
+        if scores is None:
+            continue
+        if scores.shape[-1] != self.n_components:
+            raise ValueError(
+                f"SubspaceDistances was built with n_components={self.n_components}, but "
+                f"`projected` carries {scores.shape[-1]} components. Give both nodes the "
+                "same number."
+            )
+        flat = scores.reshape(-1, self.n_components)
+        if accumulator is None:
+            # On the stream's device: the accumulator merges each batch into its own
+            # buffers. float64 getters: a covariance rounded to float32 can stop being
+            # positive definite when score components are strongly correlated.
+            accumulator = WelfordAccumulator(
+                self.n_components, track_covariance=True, dtype=torch.float64
+            ).to(flat.device)
+        accumulator.update(flat)
+
+    if accumulator is None or accumulator.count < 2:
+        raise ValueError(
+            "SubspaceDistances received no pixels to fit on (it needs at least two)."
+        )
+
+    mean = accumulator.mean
+    covariance = accumulator.cov
+    if not (torch.isfinite(mean).all() and torch.isfinite(covariance).all()):
+        raise ValueError(
+            "SubspaceDistances found non-finite component scores in the fit data; check the cube and "
+            "the reduction node for NaN or inf."
+        )
+
+    variance = covariance.diagonal()
+    flat_components = torch.nonzero(variance <= 0).flatten().tolist()
+    if flat_components:
+        raise ValueError(
+            f"Score component(s) {flat_components} have no variance on the fit data, so "
+            "their distance is undefined. Lower n_components of the reduction node and of "
+            "SubspaceDistances."
+        )
+
+    # Decompose the correlation matrix, which does not depend on the scale of a component,
+    # so a whitened and an unwhitened reduction give the same T2.
+    inverse_std = variance.rsqrt()
+    correlation = covariance * torch.outer(inverse_std, inverse_std)
+    eigenvalues, eigenvectors = torch.linalg.eigh(correlation)
+    # A direction the fit data does not span (exactly collinear components) has an
+    # eigenvalue at round-off level, possibly below zero. Leaving it out would score a
+    # departure along it at zero, so it is refused like a component without variance.
+    tolerance = eigenvalues.max() * self.n_components * torch.finfo(eigenvalues.dtype).eps
+    if (eigenvalues <= tolerance).any():
+        raise ValueError(
+            "SubspaceDistances: the component scores are linearly dependent on the fit "
+            "data (some components are exact combinations of others), so a pixel that "
+            "departs along the direction they leave out has no score distance. Lower "
+            "n_components of the reduction node and of SubspaceDistances."
+        )
+    # Row i of the whitening matrix is eigenvector i, scaled to unit variance. Checked in
+    # the float32 it is stored in: scores near 1e-39 have a variance above zero in the
+    # float64 statistics and a whitening that overflows.
+    whitening = ((eigenvectors * eigenvalues.rsqrt()).T * inverse_std).to(
+        self.score_whitening.dtype
+    )
+    if not torch.isfinite(whitening).all():
+        raise ValueError(
+            "SubspaceDistances: the component scores are too small for float32 (variance "
+            f"down to {variance.min().item():.3g}), so their whitening overflows. Rescale "
+            "the cube or the output of the reduction node."
+        )
+
+    self.score_mean.copy_(mean.to(self.score_mean.dtype))
+    self.score_whitening.copy_(whitening)
+    self._statistically_initialized = True
+```
+
+##### forward
+
+```python
+forward(data, projected, reconstructed, **_)
+```
+
+Return the score distance and the orthogonal distance of every pixel.
+
+Parameters:
+
+| Name            | Type     | Description                                          | Default    |
+| --------------- | -------- | ---------------------------------------------------- | ---------- |
+| `data`          | `Tensor` | Cube the reduction node was given [B, H, W, C].      | *required* |
+| `projected`     | `Tensor` | Component scores [B, H, W, K].                       | *required* |
+| `reconstructed` | `Tensor` | Cube rebuilt from the component scores [B, H, W, C]. | *required* |
+
+Returns:
+
+| Type                | Description                                                |
+| ------------------- | ---------------------------------------------------------- |
+| `dict[str, Tensor]` | score_distance and orthogonal_distance, each [B, H, W, 1]. |
+
+Source code in `cuvis_ai/node/anomaly/subspace_distances.py`
+
+```python
+def forward(
+    self, data: Tensor, projected: Tensor, reconstructed: Tensor, **_: Any
+) -> dict[str, Tensor]:
+    """Return the score distance and the orthogonal distance of every pixel.
+
+    Parameters
+    ----------
+    data : Tensor
+        Cube the reduction node was given [B, H, W, C].
+    projected : Tensor
+        Component scores [B, H, W, K].
+    reconstructed : Tensor
+        Cube rebuilt from the component scores [B, H, W, C].
+
+    Returns
+    -------
+    dict[str, Tensor]
+        ``score_distance`` and ``orthogonal_distance``, each [B, H, W, 1].
+    """
+    if not self._statistically_initialized:
+        raise RuntimeError(
+            "SubspaceDistances is not fitted. Run statistical_initialization() on normal "
+            "data first."
+        )
+
+    # The component count too: one score per pixel would broadcast against the fitted mean.
+    if (
+        data.shape != reconstructed.shape
+        or projected.shape[:-1] != data.shape[:-1]
+        or projected.shape[-1] != self.n_components
+    ):
+        raise ValueError(
+            f"SubspaceDistances: `data` {tuple(data.shape)}, `reconstructed` "
+            f"{tuple(reconstructed.shape)} and `projected` {tuple(projected.shape)} must "
+            "have the same pixel grid, `data` and `reconstructed` the same shape, and "
+            f"`projected` {self.n_components} components (n_components)."
+        )
+
+    # In float32 on the input's device and with autocast off: a 16-bit matrix product
+    # overflows the score distance when component variances are small.
+    with torch.autocast(device_type=projected.device.type, enabled=False):
+        mean = self.score_mean.to(device=projected.device)
+        whitening = self.score_whitening.to(device=projected.device)
+        whitened = torch.einsum("bhwk,lk->bhwl", projected.float() - mean, whitening)
+        residual = data.float() - reconstructed.float()
+        return {
+            "score_distance": (whitened * whitened).sum(dim=-1, keepdim=True),
+            "orthogonal_distance": (residual * residual).sum(dim=-1, keepdim=True),
+        }
+```
+
 `SupervisedCIRSelector`modelcuvis_ai.node.channel_selectorSupervised CIR/NIR band selection with window constraints.dim-redhsilearnpretorch
 
 #### SupervisedCIRSelector
@@ -6466,13 +6698,17 @@ Source code in `cuvis_ai/node/dimensionality_reduction.py`
 ```python
 def statistical_initialization(self, input_stream: InputStream) -> None:
     """Initialize PCA components from data using covariance eigen decomposition."""
+    # A refit that raises must not leave the earlier components in use.
+    self._statistically_initialized = False
     acc = None
     for batch_data in input_stream:
         x = batch_data["data"]
         if x is not None:
             flat = x.reshape(-1, x.shape[-1])  # [B*H*W, C]
             if acc is None:
-                acc = WelfordAccumulator(flat.shape[1], track_covariance=True)
+                # On the stream's device: the accumulator merges each batch into its own
+                # buffers, so a CPU accumulator fails on the second CUDA batch.
+                acc = WelfordAccumulator(flat.shape[1], track_covariance=True).to(flat.device)
             acc.update(flat)
 
     if acc is None or acc.count == 0:
@@ -6499,34 +6735,21 @@ def statistical_initialization(self, input_stream: InputStream) -> None:
 forward(data, **_)
 ```
 
-Project data onto statistically initialized global components.
+Project data onto the fitted global components.
+
+`reconstructed` is the cube rebuilt from the retained components, the mean plus the unwhitened scores times the components; the squared difference to `data` is the residual a subspace detector scores.
 
 Source code in `cuvis_ai/node/dimensionality_reduction.py`
 
 ```python
 def forward(self, data: Tensor, **_: Any) -> dict[str, Tensor]:
-    """Project data onto statistically initialized global components."""
-    if not self._statistically_initialized:
-        raise RuntimeError("PCA not initialized. Call statistical_initialization() first.")
+    """Project data onto the fitted global components.
 
-    if data.ndim != 4:
-        raise ValueError(f"Expected data with shape [B, H, W, C], got {tuple(data.shape)}")
-
-    batch_size, height, width, channels = data.shape
-    flat = data.reshape(-1, channels)
-
-    projected = self._project(flat, self._mean, self._components)
-
-    if self.whiten:
-        explained_variance = self._explained_variance.to(
-            device=data.device, dtype=projected.dtype
-        )
-        scale = 1.0 / torch.sqrt(explained_variance + self.eps)
-        projected = projected * scale
-
-    outputs = {
-        "projected": projected.reshape(batch_size, height, width, self.n_components),
-    }
+    ``reconstructed`` is the cube rebuilt from the retained components, the mean plus the
+    unwhitened scores times the components; the squared difference to ``data`` is the
+    residual a subspace detector scores.
+    """
+    outputs = self._project_cube(data, reconstruct=True)
 
     if self._explained_variance.numel() > 0:
         outputs["explained_variance_ratio"] = self._variance_ratio(self._explained_variance).to(
@@ -11447,8 +11670,9 @@ def forward(self, data: Tensor, **_: Any) -> dict[str, Tensor]:
     """Min-max the cube (optional), project it, apply the fixed scaling and the clamp."""
     if self.input_global_minmax:
         data = self._global_minmax(data)
-    out = super().forward(data=data)
-    p = out["projected"]
+    # The parent's projection without its reconstruction: this node returns ``projected``
+    # only, and the reconstruction is a product of the cube's size.
+    p = self._project_cube(data, reconstruct=False)["projected"]
     if self.scale_to_unit:
         # A component whose range is empty (hi == lo) is shifted but not scaled.
         span = self._hi - self._lo
@@ -15837,6 +16061,197 @@ index_name
 ```
 
 Canonical SAVI strategy name.
+
+`SIMCADecision`transformcuvis_ai.node.deciders.simca_decisionCombine a score distance and an orthogonal distance into one decision (DD-SIMCA).anomclassonnxpoststatefultorch
+
+#### SIMCADecision
+
+```python
+SIMCADecision(alpha=0.01, **kwargs)
+```
+
+Bases: `Node`
+
+Combine a score distance and an orthogonal distance into one decision (DD-SIMCA).
+
+Each distance `u` of normal data is modeled as a scaled chi-square variable, `N u / u0 ~ chi2(N)`. The statistical fit estimates both parameters per distance by the method of moments: `u0` is the mean and `N = 2 (u0 / sd)^2`, rounded and kept within 1 to 250. The combined distance
+
+```text
+``f = N_h h / h0 + N_q q / q0``
+```
+
+then follows `chi2(N_h + N_q)` for normal pixels, as far as the two distances are independent, and a pixel is flagged when `f` exceeds the `1 - alpha` quantile of that distribution. `alpha` is the share of normal pixels the limit gives up: at 0.01 one normal pixel in a hundred is flagged.
+
+`combined_distance` is the anomaly score (larger is more anomalous) and works without the limit, for a ranking metric or for an empirical limit read from normal frames the fit has not seen (`ScoreThreshold` on `combined_distance` in place of `decisions`).
+
+The node takes any two non-negative distances, so a different model of normal can supply either. The fit must see normal data only. The limit is recomputed from `alpha` whenever weights are loaded, so changing `alpha` in a saved pipeline changes the decisions without a new fit.
+
+Parameters:
+
+| Name    | Type    | Description                                                  | Default |
+| ------- | ------- | ------------------------------------------------------------ | ------- |
+| `alpha` | `float` | Significance level, strictly between 0 and 1 (default 0.01). | `0.01`  |
+
+References
+
+Pomerantsev, A. L., and Rodionova, O. Ye. (2014). Concept and role of extreme objects in PCA/SIMCA. Journal of Chemometrics, 28, 429-438.
+
+Source code in `cuvis_ai/node/deciders/simca_decision.py`
+
+```python
+def __init__(self, alpha: float = 0.01, **kwargs: Any) -> None:
+    self.alpha = _valid_alpha(alpha)
+
+    super().__init__(alpha=self.alpha, **kwargs)
+
+    for name in ("h0", "n_h", "q0", "n_q", "threshold"):
+        self.register_buffer(name, torch.ones((), dtype=torch.float32))
+```
+
+##### statistical_initialization
+
+```python
+statistical_initialization(input_stream)
+```
+
+Fit the scaled chi-square parameters of both distances on normal data.
+
+Parameters:
+
+| Name           | Type          | Description                                                     | Default    |
+| -------------- | ------------- | --------------------------------------------------------------- | ---------- |
+| `input_stream` | `InputStream` | Batches keyed by input port name, each carrying both distances. | *required* |
+
+Raises:
+
+| Type         | Description                                                                                     |
+| ------------ | ----------------------------------------------------------------------------------------------- |
+| `ValueError` | The stream holds no pixels, a distance is not finite, or a distance is not positive on average. |
+
+Source code in `cuvis_ai/node/deciders/simca_decision.py`
+
+```python
+def statistical_initialization(self, input_stream: InputStream) -> None:
+    """Fit the scaled chi-square parameters of both distances on normal data.
+
+    Parameters
+    ----------
+    input_stream : InputStream
+        Batches keyed by input port name, each carrying both distances.
+
+    Raises
+    ------
+    ValueError
+        The stream holds no pixels, a distance is not finite, or a distance is not
+        positive on average.
+    """
+    # A refit that raises must not leave the earlier limits in use.
+    self._statistically_initialized = False
+    accumulator: WelfordAccumulator | None = None
+    for batch in input_stream:
+        score = batch.get("score_distance")
+        orthogonal = batch.get("orthogonal_distance")
+        if score is None or orthogonal is None:
+            continue
+        _require_same_shape(score, orthogonal)
+        pair = torch.stack((score.reshape(-1), orthogonal.reshape(-1)), dim=1)
+        if accumulator is None:
+            # On the stream's device: the accumulator merges each batch into its own buffers.
+            accumulator = WelfordAccumulator(2, dtype=torch.float64).to(pair.device)
+        accumulator.update(pair)
+
+    if accumulator is None or accumulator.count < 2:
+        raise ValueError("SIMCADecision received no pixels to fit on (it needs at least two).")
+
+    mean = accumulator.mean
+    variance = accumulator.var
+    if not (torch.isfinite(mean).all() and torch.isfinite(variance).all()):
+        raise ValueError(
+            "SIMCADecision found non-finite distances in the fit data; check the upstream "
+            "nodes for NaN or inf."
+        )
+    # The node stores the means in float32 and divides by them: a mean above zero in the
+    # float64 statistics can be zero there.
+    scale = mean.to(self.h0.dtype)
+    for index, port in enumerate(_DISTANCE_PORTS):
+        if scale[index] <= 0:
+            raise ValueError(
+                f"SIMCADecision: `{port}` is not positive in float32 on the fit data (mean "
+                f"{mean[index].item():.3g}), so it cannot be scaled. A residual that is "
+                "zero everywhere usually means the subspace spans the whole data space; "
+                "lower the number of components."
+            )
+
+    # No spread gives an infinite estimate, which the reference convention sets to 1.
+    dof = 2.0 * mean.square() / variance
+    dof = torch.where(torch.isfinite(dof), dof, torch.ones_like(dof))
+    dof = dof.round().clamp(_MIN_DOF, _MAX_DOF)
+
+    self.h0.copy_(scale[0])
+    self.q0.copy_(scale[1])
+    self.n_h.copy_(dof[0].to(self.n_h.dtype))
+    self.n_q.copy_(dof[1].to(self.n_q.dtype))
+    self._refresh_threshold()
+    self._statistically_initialized = True
+```
+
+##### forward
+
+```python
+forward(score_distance, orthogonal_distance, **_)
+```
+
+Return the combined distance and the decision at `alpha`.
+
+Parameters:
+
+| Name                  | Type     | Description                                       | Default    |
+| --------------------- | -------- | ------------------------------------------------- | ---------- |
+| `score_distance`      | `Tensor` | Distance inside the model of normal [B, H, W, 1]. | *required* |
+| `orthogonal_distance` | `Tensor` | Distance off the model of normal [B, H, W, 1].    | *required* |
+
+Returns:
+
+| Type                | Description                                                          |
+| ------------------- | -------------------------------------------------------------------- |
+| `dict[str, Tensor]` | combined_distance (float32) and decisions (bool), each [B, H, W, 1]. |
+
+Source code in `cuvis_ai/node/deciders/simca_decision.py`
+
+```python
+def forward(
+    self, score_distance: Tensor, orthogonal_distance: Tensor, **_: Any
+) -> dict[str, Tensor]:
+    """Return the combined distance and the decision at ``alpha``.
+
+    Parameters
+    ----------
+    score_distance : Tensor
+        Distance inside the model of normal [B, H, W, 1].
+    orthogonal_distance : Tensor
+        Distance off the model of normal [B, H, W, 1].
+
+    Returns
+    -------
+    dict[str, Tensor]
+        ``combined_distance`` (float32) and ``decisions`` (bool), each [B, H, W, 1].
+    """
+    if not self._statistically_initialized:
+        raise RuntimeError(
+            "SIMCADecision is not fitted. Run statistical_initialization() on normal data "
+            "first."
+        )
+
+    _require_same_shape(score_distance, orthogonal_distance)
+    # Divided by the fitted mean first, so a large distance cannot overflow float32 before
+    # its scale cancels.
+    score_term = score_distance.float() / self.h0 * self.n_h
+    combined = score_term + orthogonal_distance.float() / self.q0 * self.n_q
+    # Only a finite distance at or below the limit passes: NaN and infinity of either sign
+    # say nothing about resemblance to the product.
+    accepted = torch.isfinite(combined) & (combined <= self.threshold)
+    return {"combined_distance": combined, "decisions": ~accepted}
+```
 
 `SamShellGate`rfdetr[↗](https://github.com/cubert-hyperspectral/cuvis-ai-rfdetr "Open plugin repo")transformcuvis_ai_rfdetr.node.sam_shell_gateKeep score-map pixels only where the spectral angle to the reference is \<= threshold_deg.hsisegtorch
 
