@@ -10,6 +10,7 @@ import torch
 from cuvis_ai_schemas.enums import ExecutionStage
 from torch.utils.data import DataLoader, Dataset
 
+from cuvis_ai.node.dimensionality_reduction import DatasetPCA
 from cuvis_ai.node.metrics import RegressionMetrics
 from cuvis_ai.node.pretreatments import Logarithm, SavitzkyGolay, SpectralBinning
 from cuvis_ai.node.regression import PLSRegression, RidgeRegression
@@ -141,6 +142,17 @@ def test_fit_evaluate_save_and_reload(model, device, tmp_path) -> None:
         path, weights_path=path.with_suffix(".pt"), device=device
     )
     assert _evaluate(reloaded, data) == metrics
+
+
+@pytest.mark.parametrize("node_class", [PLSRegression, RidgeRegression, DatasetPCA])
+def test_a_channel_count_that_does_not_match_is_refused_when_connected(node_class) -> None:
+    arguments = {"n_components": 2} if node_class is DatasetPCA else {}
+    pca = DatasetPCA(CHANNELS, n_components=4, name="pca")
+    pipeline = CuvisPipeline("mismatch")
+
+    with pytest.raises(Exception, match="(?i)shape|dimension|incompatible"):
+        pipeline.connect((pca.outputs.cube, node_class(5, name="next", **arguments).inputs.cube))
+    pipeline.connect((pca.outputs.cube, node_class(4, name="next", **arguments).inputs.cube))
 
 
 @pytest.mark.gpu

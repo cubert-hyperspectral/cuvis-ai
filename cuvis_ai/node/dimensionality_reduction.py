@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any, Literal
 
 import numpy as np
@@ -11,9 +12,16 @@ from cuvis_ai_schemas.execution import InputStream
 from cuvis_ai_schemas.pipeline import PortSpec
 from torch import Tensor
 
-from cuvis_ai.node._checks import require_eps
+from cuvis_ai.node._checks import (
+    require_eps,
+    require_fold_ids,
+    require_input_channels,
+    require_int,
+)
+from cuvis_ai.node._dtypes import keep_dtype
 from cuvis_ai.utils.welford import WelfordAccumulator
 from cuvis_ai_core.node import Node
+from cuvis_ai_core.node.fit_utils import require_fitted
 
 ## This node is not approved
 # missing tutorial examples and approved documentation
@@ -441,3 +449,168 @@ class FixedPCAProjection(TrainablePCA):
 
 
 __all__ = ["PCA", "FixedPCAProjection", "TrainablePCA"]
+
+
+class DatasetPCA(Node):
+    """Project spectra onto principal components fitted once on the training split.
+
+    One mean and one set of components for all frames, so the component scores of two frames can
+    be compared; :class:`PCA` fits every frame anew. Each component has a fixed sign, its entry
+    of largest size is positive, so two fits on the same data give the same component scores.
+
+    The explained variance ratio is the share of the total variance of all channels, as in
+    scikit-learn.
+
+    Parameters
+    ----------
+    input_channels : int
+        Number of channels C of the cube.
+    n_components : int
+        Number of components to keep, at most ``input_channels``.
+    exclude_folds : list of int or None, optional
+        Folds whose frames stay out of the fit; needs the ``fold`` port. Use it when a node
+        behind this one chooses its hyperparameters on held-out folds, so that these folds
+        stay unseen here too (default: None).
+    """
+
+    _category = NodeCategory.TRANSFORM
+    _tags = frozenset(
+        {
+            NodeTag.ONNX,
+            NodeTag.HYPERSPECTRAL,
+            NodeTag.DIM_REDUCTION,
+            NodeTag.PREPROCESSING,
+            NodeTag.STATEFUL,
+            NodeTag.TORCH,
+        }
+    )
+
+    INPUT_SPECS = {
+        "cube": PortSpec(
+            dtype=torch.float32,
+            shape=(-1, -1, -1, "input_channels"),
+            description="Input hyperspectral cube [B, H, W, C]",
+        ),
+        "fold": PortSpec(
+            dtype=torch.int32,
+            shape=(-1,),
+            description="Fold id per frame [B]; a fit with exclude_folds needs it",
+            optional=True,
+        ),
+    }
+
+    OUTPUT_SPECS = {
+        "cube": PortSpec(
+            dtype=torch.float32,
+            shape=(-1, -1, -1, "n_components"),
+            description="Component scores [B, H, W, n_components]",
+        ),
+        "explained_variance_ratio": PortSpec(
+            dtype=torch.float32,
+            shape=("n_components",),
+            description="Share of the total variance per component",
+        ),
+    }
+
+    # Enforced by `require_int` below.
+    HPARAM_SPECS = {"input_channels": {"min": 1}, "n_components": {"min": 1}}
+
+    def __init__(
+        self,
+        input_channels: int,
+        n_components: int,
+        exclude_folds: list[int] | None = None,
+        **kwargs: Any,
+    ) -> None:
+        self.input_channels = require_int("input_channels", input_channels, 1)
+        self.n_components = require_int("n_components", n_components, 1)
+        if self.n_components > self.input_channels:
+            raise ValueError(
+                f"n_components={self.n_components} is more than "
+                f"input_channels={self.input_channels}"
+            )
+        self.exclude_folds = (
+            None if exclude_folds is None else require_fold_ids("exclude_folds", exclude_folds)
+        )
+        super().__init__(
+            input_channels=self.input_channels,
+            n_components=self.n_components,
+            exclude_folds=self.exclude_folds,
+            **kwargs,
+        )
+        # Private names: Node resolves "explained_variance_ratio" to the output port.
+        channels, kept = self.input_channels, self.n_components
+        self.register_buffer("_mean", torch.zeros(channels, dtype=torch.float32))
+        self.register_buffer("_components", torch.zeros(kept, channels, dtype=torch.float32))
+        self.register_buffer("_explained_variance_ratio", torch.zeros(kept, dtype=torch.float32))
+
+    @torch.no_grad()
+    def statistical_initialization(self, input_stream: InputStream) -> None:
+        """Fit mean and components on every pixel of the frames that are not excluded.
+
+        Parameters
+        ----------
+        input_stream : InputStream
+            Batches with ``cube``, and with ``fold`` when ``exclude_folds`` is set
+        """
+        self._statistically_initialized = False
+        moments = WelfordAccumulator(
+            self.input_channels, track_covariance=True, dtype=torch.float64
+        ).to(self._mean.device)
+        for batch in input_stream:
+            cube = batch["cube"]
+            require_input_channels(self.name, self.input_channels, cube.shape[-1])
+            moments = moments.to(cube.device)
+            moments.update(self._kept_frames(cube, batch.get("fold")).flatten(0, 2))
+        if moments.count < 2:
+            raise RuntimeError(f"{self.name}: the fit needs at least 2 pixels, got {moments.count}")
+        covariance = moments.cov
+        if not bool(torch.isfinite(covariance).all()):
+            raise ValueError(f"{self.name}: port 'cube' holds a value that is not finite")
+
+        # eigh sorts upwards and gives the vectors as columns with an arbitrary sign.
+        eigenvalues, eigenvectors = torch.linalg.eigh(covariance)
+        components = eigenvectors.flip(1)[:, : self.n_components].T
+        largest = components.gather(1, components.abs().argmax(dim=1, keepdim=True))
+        variances = eigenvalues.flip(0)[: self.n_components].clamp(min=0.0)
+        total = covariance.trace()
+        self._mean.copy_(moments.mean)
+        self._components.copy_(components * largest.sign())
+        self._explained_variance_ratio.copy_(variances / total if total > 0 else variances)
+        self._statistically_initialized = True
+
+    def _kept_frames(self, cube: Tensor, fold: Tensor | None) -> Tensor:
+        """Return the frames whose fold is not excluded."""
+        if self.exclude_folds is None:
+            return cube
+        if fold is None:
+            raise RuntimeError(
+                f"{self.name}: exclude_folds needs the port 'fold' in every batch of the fit"
+            )
+        excluded = torch.tensor(self.exclude_folds, dtype=fold.dtype, device=fold.device)
+        return cube[~torch.isin(fold, excluded)]
+
+    def forward(self, cube: Tensor, **_: Any) -> dict[str, Tensor]:
+        """Center the spectra and project them onto the components.
+
+        Parameters
+        ----------
+        cube : Tensor
+            Input cube [B, H, W, C]
+
+        Returns
+        -------
+        dict[str, Tensor]
+            ``cube`` with the component scores [B, H, W, n_components], and
+            ``explained_variance_ratio``
+        """
+        require_fitted(self)
+        require_input_channels(self.name, self.input_channels, cube.shape[-1])
+        # In float32 also under autocast: a 16-bit product rounds away the small components.
+        with torch.autocast(device_type=cube.device.type, enabled=False):
+            scores = (cube - self._mean) @ self._components.T
+        return {"cube": scores, "explained_variance_ratio": self._explained_variance_ratio}
+
+    def _apply(self, fn: Callable[[Tensor], Tensor], recurse: bool = True) -> DatasetPCA:
+        """Move the fitted mean and components with the module, but keep them in float32."""
+        return super()._apply(keep_dtype(fn), recurse)
