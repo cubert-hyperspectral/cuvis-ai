@@ -74,6 +74,20 @@ def _build_inputs(node: Any) -> dict[str, torch.Tensor | list[torch.Tensor]]:
     return kwargs
 
 
+def _fit_batch(node: Any, kwargs: dict[str, Any]) -> dict[str, Any]:
+    """The batch a node is fitted on: the export inputs, or labeled frames.
+
+    A supervised node takes its labels through an optional ``target`` port, which the export
+    leaves out, and one frame is too few to fit on.
+    """
+    if "target" not in node.INPUT_SPECS:
+        return dict(kwargs)
+    frames = 6
+    spec = node.INPUT_SPECS["target"]
+    target = torch.rand(frames, getattr(node, "n_targets", 1)).to(spec.dtype)
+    return {"cube": torch.rand(frames, H, W, C), "target": target}
+
+
 def _accepts_context(fn: Any) -> bool:
     params = inspect.signature(fn).parameters
     return "context" in params or any(
@@ -156,7 +170,7 @@ def _export_and_check(class_name: str) -> float:
         pytest.skip(f"{class_name} has no tensor inputs")
 
     if getattr(node, "requires_initial_fit", False):
-        node.statistical_initialization(iter([dict(kwargs)]))
+        node.statistical_initialization(iter([_fit_batch(node, kwargs)]))
 
     probe = _Probe(node, kwargs).eval()
     args = probe.flat(kwargs)
