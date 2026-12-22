@@ -328,3 +328,29 @@ def test_the_decision_does_not_depend_on_the_scale_of_a_distance() -> None:
     assert torch.isfinite(scaled["combined_distance"]).all()
     assert torch.allclose(scaled["combined_distance"], reference["combined_distance"], rtol=1e-5)
     assert torch.equal(scaled["decisions"], reference["decisions"])
+
+
+def test_restoring_with_assign_leaves_the_source_model_alone() -> None:
+    """``load_state_dict(..., assign=True)`` hands the restored node the tensors of the state
+    dict. Writing the limit of another alpha into that tensor changed the decisions of the
+    model the state came from."""
+    fitted = _fitted(_scaled_chi_square(42, 2000, 3.0, 4), _scaled_chi_square(43, 2000, 0.5, 7))
+    limit = float(fitted.threshold)
+
+    restored = SIMCADecision(alpha=0.001)
+    restored.load_state_dict(fitted.state_dict(), assign=True)
+
+    assert float(fitted.threshold) == limit
+    assert float(restored.threshold) > limit
+
+
+def test_fit_rejects_a_distance_whose_mean_is_zero_in_float32() -> None:
+    """The node divides by the mean it stores in float32. A mean of 1e-47 is above zero in the
+    float64 statistics and zero once stored, so every combined distance would be infinite."""
+    h = torch.ones(1, 100, 1, 1)
+    q = torch.zeros(1, 100, 1, 1)
+    q[0, 0, 0, 0] = 1e-45
+    node = SIMCADecision()
+    with pytest.raises(ValueError, match="orthogonal_distance"):
+        node.statistical_initialization(iter([_batch(h, q)]))
+    assert node._statistically_initialized is False

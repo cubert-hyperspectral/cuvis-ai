@@ -295,6 +295,9 @@ REFUSED = [
     (SIMCADecision, {"alpha": 1.0}, "alpha"),
     (SIMCADecision, {"alpha": True}, "alpha"),
     (SIMCADecision, {"alpha": float("nan")}, "alpha"),
+    # no number at all: the conversion raised a TypeError, or a ValueError without the name
+    (SIMCADecision, {"alpha": None}, "alpha"),
+    (SIMCADecision, {"alpha": "abc"}, "alpha"),
 ]
 
 

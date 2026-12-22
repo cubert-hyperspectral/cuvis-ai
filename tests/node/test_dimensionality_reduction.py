@@ -260,3 +260,23 @@ def test_trainable_pca_a_failed_refit_leaves_the_node_unfitted() -> None:
         node.statistical_initialization(iter([]))
     with pytest.raises(RuntimeError, match="not initialized"):
         node.forward(cubes[0])
+
+
+def test_trainable_pca_keeps_float32_products_under_autocast() -> None:
+    """Autocast runs matrix products in a 16-bit type. With residuals near 1e-5 a 16-bit
+    projection costs more than the residual, so the orthogonal distance a detector reads from
+    ``reconstructed`` grows by orders of magnitude."""
+    rng = np.random.default_rng(8)
+    basis = np.linalg.qr(rng.normal(size=(N_CHANNELS, N_CHANNELS)))[0]
+    scales = np.array([0.2, 0.1, 0.05, 1e-5, 1e-5, 1e-5])
+    pixels = (rng.normal(size=(2 * 8 * 8, N_CHANNELS)) * scales) @ basis.T + 0.5
+    cube = torch.from_numpy(pixels.astype(np.float32)).reshape(2, 8, 8, N_CHANNELS)
+    node = _fitted_pca([cube])
+    expected = node.forward(cube)
+
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        outputs = node.forward(cube)
+
+    for key in ("projected", "reconstructed"):
+        assert outputs[key].dtype == torch.float32, key
+        assert torch.allclose(outputs[key], expected[key], atol=1e-6), key

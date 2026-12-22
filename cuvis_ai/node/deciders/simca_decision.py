@@ -64,9 +64,12 @@ def _chi2_upper_quantile(alpha: float, dof: float) -> float:
     return float((low + high) / 2.0)
 
 
-def _valid_alpha(value: float) -> float:
-    """Return ``alpha`` as a float, or raise when it is not strictly between 0 and 1."""
-    alpha = float(value)
+def _valid_alpha(value: Any) -> float:
+    """Return ``alpha`` as a float, or raise when it is no number strictly between 0 and 1."""
+    try:
+        alpha = float(value)
+    except (TypeError, ValueError, OverflowError):
+        alpha = math.nan
     if not (math.isfinite(alpha) and 0.0 < alpha < 1.0):
         raise ValueError(f"SIMCADecision: alpha must lie strictly between 0 and 1, got {value!r}.")
     return alpha
@@ -195,10 +198,13 @@ class SIMCADecision(Node):
                 "SIMCADecision found non-finite distances in the fit data; check the upstream "
                 "nodes for NaN or inf."
             )
+        # The node stores the means in float32 and divides by them: a mean above zero in the
+        # float64 statistics can be zero there.
+        scale = mean.to(self.h0.dtype)
         for index, port in enumerate(_DISTANCE_PORTS):
-            if mean[index] <= 0:
+            if scale[index] <= 0:
                 raise ValueError(
-                    f"SIMCADecision: `{port}` is not positive on the fit data (mean "
+                    f"SIMCADecision: `{port}` is not positive in float32 on the fit data (mean "
                     f"{mean[index].item():.3g}), so it cannot be scaled. A residual that is "
                     "zero everywhere usually means the subspace spans the whole data space; "
                     "lower the number of components."
@@ -209,8 +215,8 @@ class SIMCADecision(Node):
         dof = torch.where(torch.isfinite(dof), dof, torch.ones_like(dof))
         dof = dof.round().clamp(_MIN_DOF, _MAX_DOF)
 
-        self.h0.copy_(mean[0].to(self.h0.dtype))
-        self.q0.copy_(mean[1].to(self.q0.dtype))
+        self.h0.copy_(scale[0])
+        self.q0.copy_(scale[1])
         self.n_h.copy_(dof[0].to(self.n_h.dtype))
         self.n_q.copy_(dof[1].to(self.n_q.dtype))
         self._refresh_threshold()
@@ -220,7 +226,9 @@ class SIMCADecision(Node):
         """Set the limit to the ``1 - alpha`` quantile of ``chi2(N_h + N_q)``, read from the
         upper tail by :func:`_chi2_upper_quantile`."""
         dof = float(self.n_h) + float(self.n_q)
-        self.threshold.fill_(_chi2_upper_quantile(self.alpha, dof))
+        # A new tensor, not a write into the old one: after ``load_state_dict(assign=True)``
+        # the buffer is the tensor of the state dict, which another model may still hold.
+        self.threshold = torch.full_like(self.h0, _chi2_upper_quantile(self.alpha, dof))
 
     def _load_from_state_dict(
         self,

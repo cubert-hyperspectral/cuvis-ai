@@ -255,25 +255,34 @@ class TrainablePCA(PCA):
 
         batch_size, height, width, channels = data.shape
         flat = data.reshape(-1, channels)
+        if flat.dtype in (torch.float16, torch.bfloat16):
+            flat = flat.float()
 
-        scores = self._project(flat, self._mean, self._components)
+        # In float32 or wider and with autocast off: a 16-bit matrix product rounds the scores
+        # by more than a small residual, and the reconstruction would carry that error into
+        # the orthogonal distance of a subspace detector.
+        with torch.autocast(device_type=data.device.type, enabled=False):
+            scores = self._project(flat, self._mean, self._components)
 
-        projected = scores
-        if self.whiten:
-            explained_variance = self._explained_variance.to(
-                device=data.device, dtype=projected.dtype
-            )
-            scale = 1.0 / torch.sqrt(explained_variance + self.eps)
-            projected = projected * scale
+            projected = scores
+            if self.whiten:
+                explained_variance = self._explained_variance.to(
+                    device=data.device, dtype=projected.dtype
+                )
+                scale = 1.0 / torch.sqrt(explained_variance + self.eps)
+                projected = projected * scale
 
-        outputs = {"projected": projected.reshape(batch_size, height, width, self.n_components)}
-        if reconstruct:
-            # Rebuilt from the unwhitened scores, so it is the same with and without whiten, with
-            # the buffers on the input's device and dtype, as ``_project`` uses them.
-            mean = self._mean.to(device=flat.device, dtype=flat.dtype)
-            components = self._components.to(device=flat.device, dtype=flat.dtype)
-            reconstructed = scores @ components + mean
-            outputs["reconstructed"] = reconstructed.reshape(batch_size, height, width, channels)
+            outputs = {"projected": projected.reshape(batch_size, height, width, self.n_components)}
+            if reconstruct:
+                # Rebuilt from the unwhitened scores, so it is the same with and without
+                # whiten, with the buffers on the input's device and dtype, as ``_project``
+                # uses them.
+                mean = self._mean.to(device=flat.device, dtype=flat.dtype)
+                components = self._components.to(device=flat.device, dtype=flat.dtype)
+                reconstructed = scores @ components + mean
+                outputs["reconstructed"] = reconstructed.reshape(
+                    batch_size, height, width, channels
+                )
         return outputs
 
     def forward(self, data: Tensor, **_: Any) -> dict[str, Tensor]:

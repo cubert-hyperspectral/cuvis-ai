@@ -288,6 +288,27 @@ def test_inputs_of_different_pixel_grids_are_refused() -> None:
         node.forward(data=cube, projected=scores[:, :1], reconstructed=cube)
 
 
+def test_component_scores_of_another_width_are_refused() -> None:
+    """One score per pixel would broadcast against the fitted mean of three and give a
+    plausible distance; any other width fails inside torch with a message about tensor sizes."""
+    node = SubspaceDistances(n_components=N_COMPONENTS)
+    node.statistical_initialization(iter(_score_stream(torch.randn(1, 8, 8, N_COMPONENTS))))
+    cube = torch.rand(1, 4, 4, N_CHANNELS)
+    for width in (1, N_COMPONENTS + 1):
+        with pytest.raises(ValueError, match="n_components"):
+            node.forward(data=cube, projected=torch.randn(1, 4, 4, width), reconstructed=cube)
+
+
+def test_fit_rejects_scores_too_small_for_float32() -> None:
+    """The statistics are float64 and the stored whitening is float32: scores near 1e-39 have
+    a variance above zero and a whitening that overflows, so every distance would be NaN."""
+    scores = (torch.randn(1, 8, 8, N_COMPONENTS, dtype=torch.float64) * 1e-39).float()
+    node = SubspaceDistances(n_components=N_COMPONENTS)
+    with pytest.raises(ValueError, match="float32"):
+        node.statistical_initialization(iter(_score_stream(scores)))
+    assert node._statistically_initialized is False
+
+
 def test_the_distances_stay_float32_under_autocast() -> None:
     """Autocast runs matrix products in a 16-bit type; with component variances near 1e-10
     the score distance has to keep float32 precision (float16 overflows to infinity)."""

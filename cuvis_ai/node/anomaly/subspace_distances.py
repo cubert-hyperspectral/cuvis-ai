@@ -183,11 +183,21 @@ class SubspaceDistances(Node):
                 "departs along the direction they leave out has no score distance. Lower "
                 "n_components of the reduction node and of SubspaceDistances."
             )
-        # Row i of the whitening matrix is eigenvector i, scaled to unit variance.
-        whitening = (eigenvectors * eigenvalues.rsqrt()).T * inverse_std
+        # Row i of the whitening matrix is eigenvector i, scaled to unit variance. Checked in
+        # the float32 it is stored in: scores near 1e-39 have a variance above zero in the
+        # float64 statistics and a whitening that overflows.
+        whitening = ((eigenvectors * eigenvalues.rsqrt()).T * inverse_std).to(
+            self.score_whitening.dtype
+        )
+        if not torch.isfinite(whitening).all():
+            raise ValueError(
+                "SubspaceDistances: the component scores are too small for float32 (variance "
+                f"down to {variance.min().item():.3g}), so their whitening overflows. Rescale "
+                "the cube or the output of the reduction node."
+            )
 
         self.score_mean.copy_(mean.to(self.score_mean.dtype))
-        self.score_whitening.copy_(whitening.to(self.score_whitening.dtype))
+        self.score_whitening.copy_(whitening)
         self._statistically_initialized = True
 
     def forward(
@@ -215,11 +225,17 @@ class SubspaceDistances(Node):
                 "data first."
             )
 
-        if data.shape != reconstructed.shape or projected.shape[:-1] != data.shape[:-1]:
+        # The component count too: one score per pixel would broadcast against the fitted mean.
+        if (
+            data.shape != reconstructed.shape
+            or projected.shape[:-1] != data.shape[:-1]
+            or projected.shape[-1] != self.n_components
+        ):
             raise ValueError(
                 f"SubspaceDistances: `data` {tuple(data.shape)}, `reconstructed` "
                 f"{tuple(reconstructed.shape)} and `projected` {tuple(projected.shape)} must "
-                "have the same pixel grid, and `data` and `reconstructed` the same shape."
+                "have the same pixel grid, `data` and `reconstructed` the same shape, and "
+                f"`projected` {self.n_components} components (n_components)."
             )
 
         # In float32 on the input's device and with autocast off: a 16-bit matrix product
