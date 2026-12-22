@@ -129,6 +129,7 @@ the test split, and at a false-alarm rate of 1e-3 it flagged practically none of
 - Fit and check on every lighting the line will see. The share of false alarms can differ by a factor of 30 between lamp configurations at one limit; check it per configuration, and use a limit per configuration where it differs.
 - Keep `n_components` small. Every component the PCA keeps is taken out of the residual, so with too many of them the orthogonal distance has little left to show. Choose the number on normal frames, for example with the variance rule above.
 - Keep `n_components` below the rank of the data. The fit rejects a component without variance, because neither distance would see a deviation along it.
+- Run the chain in float32. Mixed precision is safe: under autocast the three nodes still compute in float32. A pipeline converted to half precision is not: the cube and the fitted mean and components of the PCA are rounded to 16 bit, which adds a residual of about 1e-8 per channel at values around 0.5 and hides any residual below that.
 - For ranking metrics, read `combined_distance` directly. The `logits` input of `AnomalyDetectionMetrics` passes its values through a sigmoid, which saturates on a distance, so do not connect the two.
 
 ## References

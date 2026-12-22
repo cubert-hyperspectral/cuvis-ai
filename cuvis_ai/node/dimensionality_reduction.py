@@ -255,12 +255,11 @@ class TrainablePCA(PCA):
 
         batch_size, height, width, channels = data.shape
         flat = data.reshape(-1, channels)
-        if flat.dtype in (torch.float16, torch.bfloat16):
-            flat = flat.float()
 
-        # In float32 or wider and with autocast off: a 16-bit matrix product rounds the scores
-        # by more than a small residual, and the reconstruction would carry that error into
-        # the orthogonal distance of a subspace detector.
+        # With autocast off, so a float32 cube is projected in float32: a 16-bit matrix
+        # product rounds the scores by more than a small residual, and the reconstruction
+        # would carry that error into the orthogonal distance of a subspace detector. The
+        # outputs still follow the dtype of the cube, also for a cube given in half precision.
         with torch.autocast(device_type=data.device.type, enabled=False):
             scores = self._project(flat, self._mean, self._components)
 
