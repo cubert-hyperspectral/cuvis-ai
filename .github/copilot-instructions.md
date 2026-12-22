@@ -1,8 +1,8 @@
-# Copilot Coding Agent Instructions for cuvis.ai
+# Copilot Coding Agent Instructions for CUVIS.AI
 
 ## Project Overview
 
-Cuvis.AI is an open-source framework for building AI-powered processing pipelines for hyperspectral video data. It is split across **three repositories** — this repo is the **node catalog**, not the framework:
+CUVIS.AI is an open-source framework for building AI-powered processing pipelines for hyperspectral video data. It is split across **three repositories** — this repo is the **node catalog**, not the framework:
 
 | Repository | Role |
 |---|---|

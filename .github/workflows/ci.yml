@@ -125,7 +125,14 @@ jobs:
           # GHSA-xmj3-9gf7-h52w (setuptools): fixed in 84.1.0, but the torch 2.11.0+cu128 wheel requires
           # setuptools<82, so the cap lifts with the next torch line; the flaw is in building packages,
           # not in the runtime.
-          uv run pip-audit --desc on --skip-editable --ignore-vuln PYSEC-2022-42969 --ignore-vuln CVE-2025-71176 --ignore-vuln PYSEC-2026-3447 --ignore-vuln GHSA-xmj3-9gf7-h52w
+          # CVE-2026-137940 (pillow): an ImageMath divide or modulo of INT32_MIN by -1 crashes the
+          # process. No pillow release carries a fix yet, and cuvis-ai uses Image, ImageDraw and
+          # ImageFont but no ImageMath, so it is ignored until a fixed pillow is out.
+          # CVE-2026-145808 (transformers): the `transformers serve` command lets a client load
+          # models its pin should refuse. Fixed in 5.25.0, which needs huggingface-hub 2, and the
+          # floor audit would then raise both floors of the package. cuvis-ai imports nothing from
+          # transformers and starts no serve command, so it is ignored until the floors move.
+          uv run pip-audit --desc on --skip-editable --ignore-vuln PYSEC-2022-42969 --ignore-vuln CVE-2025-71176 --ignore-vuln PYSEC-2026-3447 --ignore-vuln GHSA-xmj3-9gf7-h52w --ignore-vuln CVE-2026-137940 --ignore-vuln CVE-2026-145808
 
       - name: Run detect-secrets
         run: |
