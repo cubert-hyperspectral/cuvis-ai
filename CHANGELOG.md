@@ -4,6 +4,7 @@
 
 - Lock: docutils 0.22.4 to 0.23.2 (CVE-2026-144963, CVE-2026-144966), two of the four advisories pip-audit started flagging after the 0.24.4 release. docutils comes in through `twine` (`dev` extra) and `pytest-check-links` (`docs` extra) only. No other entry of `uv.lock` changes.
 - CI: the pip-audit step of Security Scanning ignores the other two advisories, each with its reason in the workflow. CVE-2026-137940 (pillow 13.0.0, an ImageMath divide or modulo of `INT32_MIN` by -1) has no fixed release yet, and cuvis-ai uses no ImageMath. CVE-2026-145808 (the `serve` command of transformers before 5.25.0) is fixed in a release that needs huggingface-hub 2, so the lock would move a major line and the `transformers` and `huggingface-hub` floors of the package would follow it; cuvis-ai imports nothing from transformers and starts no serve command.
+- `.github/copilot-instructions.md` writes the product name as CUVIS.AI.
 
 ## 0.24.4 - 2026-12-21
 
