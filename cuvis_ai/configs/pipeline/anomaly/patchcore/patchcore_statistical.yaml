@@ -1,0 +1,42 @@
+metadata:
+  name: PatchCore_Statistical
+  description: 'PatchCore anomaly detection on spectra: a memory bank of normal patches,
+    scored by the distance to the nearest entry (statistical initialization)'
+  created: ''
+  tags:
+  - statistical
+  - patchcore
+  - anomaly
+  author: cuvis.ai
+  cuvis_ai_version: 0.15.1
+plugins:
+- patchcore
+- cuvis_ai_builtin
+nodes:
+- name: AnomalyDataNode
+  class_name: cuvis_ai.node.data.AnomalyDataNode
+  hparams:
+    normal_class_ids:
+    - 0
+    anomaly_class_ids: null
+- name: PatchCoreDetector
+  class_name: cuvis_ai_patchcore.node.patchcore.PatchCoreDetector
+  hparams:
+    input_channels: 61
+    coreset_size: 8000
+    stride: 4
+    bank_stride: 10
+    pool_size: 3
+    max_bank_size: 80000
+    topk_frac: 0.001
+    chunk_size: 4096
+    autocast_dtype: null
+    tf32: false
+    standardize: true
+    seed: 0
+    eps: 1.0e-06
+    coreset_projection: null
+    projection_eps: 0.9
+connections:
+- source: AnomalyDataNode.outputs.cube
+  target: PatchCoreDetector.inputs.cube

@@ -17,6 +17,7 @@ from cuvis_ai_schemas.execution import Context
 from huggingface_hub import hf_hub_download
 from IPython.display import Markdown, display
 from loguru import logger
+from matplotlib.patches import Rectangle
 
 from cuvis_ai_core.pipeline.pipeline import CuvisPipeline
 from cuvis_ai_core.utils.graph_helper import restructure_output_to_node_dict
@@ -535,3 +536,206 @@ def display_records_table(
     if title:
         markdown = f"**{title}**\n\n{markdown}"
     display(Markdown(markdown))
+
+
+# Figures of lentils_simca: frames, picked spectra and score maps with close views.
+
+_POINT_COLORS = ("#1b6ca8", "#6a994e", "#c8553d", "#7b2d8e", "#b8860b", "#444444")
+
+
+def _outline_mask(axis: Any, mask: np.ndarray | None, color: str = "magenta") -> None:
+    """Outline the annotated (non-zero) pixels of *mask* on *axis*."""
+    if mask is not None and np.any(mask):
+        axis.contour(np.asarray(mask) != 0, levels=[0.5], colors=color, linewidths=0.9)
+
+
+def window_around(
+    point: tuple[int, int], half: int = 65, shape: tuple[int, int] = (1000, 1080)
+) -> tuple[int, int, int, int]:
+    """A square window (row0, row1, col0, col1) around a pixel, kept inside the frame."""
+    row, col = point
+    row0 = int(np.clip(row - half, 0, shape[0] - 2 * half))
+    col0 = int(np.clip(col - half, 0, shape[1] - 2 * half))
+    return row0, row0 + 2 * half, col0, col0 + 2 * half
+
+
+def show_frames(
+    images: list[np.ndarray],
+    titles: list[str],
+    masks: list[np.ndarray | None] | None = None,
+    size: float = 4.2,
+) -> None:
+    """Frames side by side; the annotated pixels of a mask are outlined in magenta."""
+    figure, axes = plt.subplots(1, len(images), figsize=(size * len(images), size))
+    for i, axis in enumerate(np.atleast_1d(axes)):
+        axis.imshow(np.clip(images[i], 0.0, 1.0))
+        _outline_mask(axis, None if masks is None else masks[i])
+        axis.set_title(titles[i], fontsize=10)
+        axis.axis("off")
+    figure.tight_layout()
+    plt.show()
+
+
+def plot_point_spectra(
+    wavelengths: np.ndarray,
+    image: np.ndarray,
+    mask: np.ndarray | None,
+    points: dict[str, tuple[int, int]],
+    spectra: dict[str, np.ndarray],
+    half: int = 30,
+) -> None:
+    """Where the picked pixels lie (whole frame, then a close view of each) and their spectra.
+
+    *points* maps a name to (row, column); *spectra* maps the same names to a spectrum.
+    """
+    names = list(points)
+    figure = plt.figure(figsize=(14, 8.4))
+    grid = figure.add_gridspec(2, 2 * len(names), height_ratios=[2.2, 1.0])
+    frame = figure.add_subplot(grid[0, : len(names)])
+    lines = figure.add_subplot(grid[0, len(names) :])
+    frame.imshow(np.clip(image, 0.0, 1.0))
+    _outline_mask(frame, mask)
+    for color, name in zip(_POINT_COLORS, names, strict=False):
+        row, col = points[name]
+        frame.plot(
+            col,
+            row,
+            marker="o",
+            markersize=13,
+            markerfacecolor="none",
+            markeredgecolor=color,
+            markeredgewidth=2.2,
+        )
+        frame.annotate(
+            name,
+            (col, row),
+            xytext=(12, -12),
+            textcoords="offset points",
+            fontsize=9,
+            color=color,
+            bbox={"facecolor": "white", "edgecolor": "none", "alpha": 0.8, "pad": 1.5},
+        )
+        lines.plot(wavelengths, spectra[name], color=color, label=name, linewidth=1.8)
+    frame.set_title("where the spectra are taken (annotated objects outlined)", fontsize=10)
+    frame.axis("off")
+    lines.set_xlabel("wavelength (nm)")
+    lines.set_ylabel("reflectance as the reader delivers it")
+    lines.set_title("mean spectrum of the 5 x 5 pixels around each point", fontsize=10)
+    lines.grid(alpha=0.3)
+    lines.legend(fontsize=9)
+    for i, (color, name) in enumerate(zip(_POINT_COLORS, names, strict=False)):
+        row0, row1, col0, col1 = window_around(points[name], half, image.shape[:2])
+        axis = figure.add_subplot(grid[1, 2 * i : 2 * i + 2])
+        axis.imshow(np.clip(image[row0:row1, col0:col1], 0.0, 1.0))
+        _outline_mask(axis, None if mask is None else mask[row0:row1, col0:col1])
+        axis.plot(
+            points[name][1] - col0,
+            points[name][0] - row0,
+            marker="s",
+            markersize=9,
+            markerfacecolor="none",
+            markeredgecolor=color,
+            markeredgewidth=2,
+        )
+        axis.set_title(name, fontsize=10, color=color)
+        axis.axis("off")
+    figure.tight_layout()
+    plt.show()
+
+
+def plot_reconstruction(wavelengths: np.ndarray, pixels: list[dict[str, Any]]) -> None:
+    """A normalized spectrum next to its reconstruction from the components, one panel per pixel.
+
+    Each entry of *pixels* has ``name``, ``spectrum``, ``reconstruction``, ``t2`` and ``q``. The
+    shaded gap is the residual; Q is the sum of its squares over the bands.
+    """
+    figure, axes = plt.subplots(1, len(pixels), figsize=(4.7 * len(pixels), 4.2), sharey=True)
+    axes = np.atleast_1d(axes)
+    for axis, pixel in zip(axes, pixels, strict=True):
+        axis.plot(
+            wavelengths, pixel["spectrum"], color=_POINT_COLORS[0], linewidth=1.8, label="spectrum"
+        )
+        axis.plot(
+            wavelengths,
+            pixel["reconstruction"],
+            color=_POINT_COLORS[2],
+            linewidth=1.5,
+            linestyle="--",
+            label="reconstruction",
+        )
+        axis.fill_between(
+            wavelengths,
+            pixel["spectrum"],
+            pixel["reconstruction"],
+            color=_POINT_COLORS[2],
+            alpha=0.25,
+            label="residual",
+        )
+        axis.set_title(
+            f"{pixel['name']}: $T^2$ = {pixel['t2']:.3g}, $Q$ = {pixel['q']:.3g}", fontsize=10
+        )
+        axis.set_xlabel("wavelength (nm)")
+        axis.grid(alpha=0.3)
+    axes[0].set_ylabel("value after min-max normalization")
+    axes[0].legend(fontsize=9)
+    figure.tight_layout()
+    plt.show()
+
+
+def show_score_maps(
+    image: np.ndarray,
+    mask: np.ndarray | None,
+    maps: dict[str, np.ndarray],
+    windows: Iterable[tuple[int, int, int, int]] = (),
+    size: float = 3.5,
+) -> None:
+    """The false-RGB image and one map per name: the whole frame, then one row per window.
+
+    Every score map has its own color range, from its 1st to its 99.9th percentile over the
+    whole frame, and keeps that range in the close views (row0, row1, col0, col1). Colors are
+    therefore comparable inside a column, not between columns. A map of decisions (bool) is
+    drawn in black and white. Annotated pixels are outlined.
+    """
+    windows = list(windows)
+    limits = {
+        name: (0.0, 1.0) if scores.dtype == bool else tuple(np.percentile(scores, [1.0, 99.9]))
+        for name, scores in maps.items()
+    }
+    views = [(0, image.shape[0], 0, image.shape[1]), *windows]
+    figure, axes = plt.subplots(
+        len(views),
+        len(maps) + 1,
+        figsize=(size * (len(maps) + 1), size * len(views)),
+        squeeze=False,
+    )
+    for row, (row0, row1, col0, col1) in enumerate(views):
+        part = None if mask is None else mask[row0:row1, col0:col1]
+        axes[row, 0].imshow(np.clip(image[row0:row1, col0:col1], 0.0, 1.0))
+        _outline_mask(axes[row, 0], part)
+        axes[row, 0].set_title("false RGB" if row == 0 else f"close view {row}", fontsize=10)
+        if row == 0:
+            for number, (w0, w1, c0, c1) in enumerate(windows, start=1):
+                axes[0, 0].add_patch(
+                    Rectangle(
+                        (c0, w0), c1 - c0, w1 - w0, fill=False, edgecolor="white", linewidth=1.2
+                    )
+                )
+                axes[0, 0].text(
+                    c0, w0 - 8, str(number), color="white", fontsize=10, fontweight="bold"
+                )
+        for column, (name, scores) in enumerate(maps.items(), start=1):
+            low, high = limits[name]
+            axes[row, column].imshow(
+                scores[row0:row1, col0:col1],
+                cmap="gray" if scores.dtype == bool else "magma",
+                vmin=low,
+                vmax=high,
+                interpolation="nearest",
+            )
+            _outline_mask(axes[row, column], part, color="cyan")
+            if row == 0:
+                axes[row, column].set_title(name, fontsize=10)
+    for axis in axes.ravel():
+        axis.axis("off")
+    figure.tight_layout()
+    plt.show()
