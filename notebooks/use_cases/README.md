@@ -1,6 +1,6 @@
 # Use-case notebooks
 
-End-to-end Cuvis.AI walkthroughs on real hyperspectral sessions. Each notebook
+End-to-end CUVIS.AI walkthroughs on real hyperspectral sessions. Each notebook
 builds a pipeline, runs it on a Hugging Face dataset, and renders a result
 (video or anomaly overlays).
 
@@ -21,7 +21,7 @@ provision them first, as
 [Model Weights](../../docs/workflows/model-weights.md#adaclip-gated-weights) describes.
 
 Seven of the eight notebooks read `.cu3s` sessions, so they need the
-**`cuvis-ai-dataloader` plugin** (the cu3s reader + the cuvis SDK binding);
+**`cuvis-ai-dataloader` plugin** (the cu3s reader + the CUVIS.SDK binding);
 `metal_scrap_classification` reads SWIR TIFFs through the same plugin's `[tiff]`
 extra. It is **not** a dependency of `cuvis-ai`: builtin/RGB pipelines pull no SDK,
 and the data layer is a plugin that each notebook's provisioning cell installs when
@@ -41,8 +41,8 @@ uv run jupyter lab
 Open a notebook and run the cells top to bottom. The cell right after the Colab
 bootstrap **provisions the notebook's plugins**: it runs `uv run provision` against
 the plugin manifests packaged with cuvis-ai (`cuvis_ai/configs/plugins/<name>.yaml`),
-so the data module (`cuvis-ai-dataloader[cu3s,coco]`: the cu3s reader plus the cuvis
-SDK binding) and the model plugins (`cuvis-ai-dinomaly`, `cuvis-ai-sam3`,
+so the data module (`cuvis-ai-dataloader[cu3s,coco]`: the cu3s reader plus the
+CUVIS.SDK binding) and the model plugins (`cuvis-ai-dinomaly`, `cuvis-ai-sam3`,
 `cuvis-ai-adaclip`, ... none of them on PyPI) are installed from their pinned
 release tags, and nothing already importable is installed twice. Restart the kernel
 once after a fresh install. The same command works from a terminal at the repo root,

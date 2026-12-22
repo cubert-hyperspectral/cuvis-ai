@@ -11,6 +11,7 @@
 - New notebook `notebooks/use_cases/lentils_simca.ipynb`: SIMCA built from `TrainablePCA`, `SubspaceDistances` and `SIMCADecision` on the lentils dataset, next to RX, a one-class SVM and PatchCore. Each model is wired in the cells, fitted on eight normal frames and shown on one frame with two stones, and a cell counts the pixels above the chi-square limit on normal frames for three values of `alpha`. The notebook explains what each score means; it does not rank the methods. `notebooks/use_cases/utils.py` gains the figure helpers it uses.
 - New packaged pipeline `anomaly/patchcore/patchcore_statistical.yaml` (plugin `patchcore`): `AnomalyDataNode` and `PatchCoreDetector` with the plugin's defaults. `provision` reads the PatchCore pin off it, which the new notebook does.
 - The SIMCA tutorial links to the notebook. Its section on the lentils dataset keeps the numbers on false alarms and drops the two detection rates, which depend on the foreign material at hand.
+- Product names in capitals (CUVIS.AI, CUVIS.SDK) in the use-case notebooks and their README: cell texts and comments only, no output changed; identifiers keep their spelling.
 
 ## 0.24.5 - 2026-12-22
 
