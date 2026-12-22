@@ -43,6 +43,11 @@ _Avoid_: data loader, dataset (for the reader)
 **Sample**:
 One item a data module serves: a frame or a whole file, with its labels when it has them.
 
+**Reference value**:
+A quantity measured for a sample by another method, such as the protein content from the laboratory, that a
+regression learns to predict. A sample can have several. In code it arrives on the port `target`.
+_Avoid_: label, ground truth, target (in prose)
+
 **Universe**:
 Every sample a data module lists, before any split.
 _Avoid_: dataset (for the sample set), pool
@@ -57,6 +62,11 @@ A rule that picks samples from the universe, for example by file index or tag. A
 **Baked split**:
 A split written out as the concrete files or samples it picked, so it no longer depends on the rule that
 chose them.
+
+**Fold**:
+A numbered part of the training split. A fit that chooses a hyperparameter holds folds out, one after the other
+or a fixed set, and compares the candidates on them.
+_Avoid_: split (for a part of the training split)
 
 ### Pipelines and nodes
 
@@ -163,6 +173,11 @@ Statistical initialization followed by gradient training.
 Fitting the statistical state of nodes from the training data, node by node in pipeline order and without
 gradients.
 _Avoid_: statistical training, fit (in prose), phase 1
+
+**Latent component**:
+A weighted sum of the channels that partial least squares builds for its covariance with the reference values; the
+regression then runs on a few of them instead of on every channel.
+_Avoid_: latent variable, factor, principal component (built for the variance of the spectra alone)
 
 **Gradient training**:
 Training the trainable parameters of a pipeline by gradient descent on its loss nodes.

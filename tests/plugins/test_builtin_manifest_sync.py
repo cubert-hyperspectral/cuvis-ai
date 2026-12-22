@@ -308,6 +308,10 @@ COMPANION_VALUES: dict[tuple[str, str, object], dict[str, object]] = {
     (_PERCENTILE, "max_fit_values", "min"): _POOLED,
     (_OBJECT_MASK, "otsu_floor_deg", "max"): {"otsu_ceiling_deg": 180.0},
     (_OBJECT_MASK, "otsu_ceiling_deg", "min"): {"otsu_floor_deg": 0.0},
+    ("cuvis_ai.node.regression.PLSRegression", "max_components", "min"): {"holdout_folds": "each"},
+    ("cuvis_ai.node.dimensionality_reduction.DatasetPCA", "input_channels", "min"): {
+        "n_components": 1
+    },
 }
 
 # A value a spec admits that the constructor still refuses, because no bound and no choice
@@ -335,6 +339,10 @@ REFUSED_WITHIN_SPEC: dict[tuple[str, str], str] = {
     ("SoftChannelSelector", "temperature_min"): _OPEN,
     ("OneClassSVMDetector", "nu"): _OPEN,
     ("SIMCADecision", "alpha"): _OPEN,
+    ("RidgeRegression", "alpha"): _OPEN,
+    ("RidgeRegression", "alphas"): "needs holdout_folds, and an open bound on every item",
+    ("PLSRegression", "max_components"): _JOINT,
+    ("DatasetPCA", "input_channels"): _JOINT,
     ("ScalarHSVColormapNode", "value_min"): _JOINT,
     ("ScalarHSVColormapNode", "value_max"): _JOINT,
     ("NDVISelector", "colormap_min"): _JOINT,

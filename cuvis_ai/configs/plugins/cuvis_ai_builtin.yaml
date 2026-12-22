@@ -2074,6 +2074,37 @@ capabilities:
     n_components: {type: int, required: true, min: 0.0}
     whiten: {type: bool, default: false}
     eps: {type: float, default: 1.0e-06, min: 0.0}
+- class_name: cuvis_ai.node.dimensionality_reduction.DatasetPCA
+  category: transform
+  tags: [dim_reduction, hyperspectral, onnx, preprocessing, stateful, torch]
+  icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
+  input_specs:
+    cube:
+      dtype: float32
+      shape: [-1, -1, -1, -1]
+      optional: false
+      description: Input hyperspectral cube [B, H, W, C]
+    fold:
+      dtype: int32
+      shape: [-1]
+      optional: true
+      description: Fold id per frame [B]; a fit with exclude_folds needs it
+  output_specs:
+    cube:
+      dtype: float32
+      shape: [-1, -1, -1, -1]
+      optional: false
+      description: Component scores [B, H, W, n_components]
+    explained_variance_ratio:
+      dtype: float32
+      shape: [-1]
+      optional: false
+      description: Share of the total variance per component
+  doc_summary: Project spectra onto principal components fitted once on the training split.
+  hparams:
+    input_channels: {type: int, required: true, min: 1.0, description: Number of channels C of the cube.}
+    n_components: {type: int, required: true, min: 1.0, description: 'Number of components to keep, at most ``input_channels``.'}
+    exclude_folds: {type: int, list: true, nullable: true, description: 'Folds whose frames stay out of the fit; needs the ``fold`` port. Use it when a node behind this one chooses its hyperparameters on held-out folds, so that these folds stay unseen here too (default: None).'}
 - class_name: cuvis_ai.node.fusion.ScoreMapFusion
   category: transform
   tags: [anomaly, differentiable, onnx, postprocessing, torch]
@@ -2682,6 +2713,40 @@ capabilities:
     weight: {type: float, default: 0.01, description: 'Weight for entropy regularization (default: 0.01) Positive weight encourages exploration (maximizes entropy) Negative weight encourages exploitation (minimizes entropy)'}
     target_entropy: {type: float, nullable: true, description: 'Target entropy for regularization (default: None, no target) If set, uses squared error: (entropy - target)^2'}
     eps: {type: float, default: 1.0e-06, min: 0.0, description: 'Small constant for numerical stability (default: 1e-6)'}
+- class_name: cuvis_ai.node.losses.RegressionMSELoss
+  category: loss
+  tags: [differentiable, regression, torch, training]
+  icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#9A5DD4\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M10 14v40h44\"/>\n  <path d=\"M14 18c8 0 12 8 18 18s12 14 22 14\"/>\n  <path d=\"M48 44l6 6-6 6\" transform=\"translate(0 -6)\"/>\n</svg>\n"
+  input_specs:
+    prediction:
+      dtype: float32
+      shape: [-1, -1, -1, -1]
+      optional: false
+      description: Predicted values per pixel [B, H, W, T]
+    target:
+      dtype: float32
+      shape: [-1, -1]
+      optional: false
+      description: Reference values per frame [B, T]
+    mask:
+      dtype: int32
+      shape: [-1, -1, -1]
+      optional: true
+      description: Pixels above 0 enter the frame mean [B, H, W]; all without it
+  output_specs:
+    loss:
+      dtype: float32
+      shape: []
+      optional: false
+      description: Scalar MSE loss value
+  doc_summary: Mean squared error between predicted maps and one reference value per frame.
+  hparams:
+    weight: {type: float, default: 1.0, description: 'Weight for this loss component (default: 1.0)'}
+    reduction:
+      type: enum
+      default: mean
+      choices: [mean, sum]
+      description: '``"mean"`` or ``"sum"`` over frames and targets (default: ``"mean"``)'
 - class_name: cuvis_ai.node.mask_ops.MaskRobustifier
   category: transform
   tags: [mask, numpy, postprocessing, segmentation]
@@ -4013,8 +4078,37 @@ capabilities:
     mode:
       type: enum
       default: nearest
-      choices: [constant, mirror, nearest]
-      description: 'Boundary handling: ``"nearest"`` (replicate), ``"mirror"`` (reflect), or ``"constant"`` (zero pad) (default: ``"nearest"``).'
+      choices: [constant, mirror, nearest, interp]
+      description: "Boundary handling: ``\"nearest\"`` (replicate), ``\"mirror\"`` (reflect), ``\"constant\"`` (zero pad) or ``\"interp\"``, which pads nothing: the polynomial fitted to the first and the last full window gives the bands at the edges, as in SciPy's default mode. It needs at least ``window_length`` bands (default: ``\"nearest\"``)."
+- class_name: cuvis_ai.node.pretreatments.spectral_binning.SpectralBinning
+  category: transform
+  tags: [hyperspectral, onnx, preprocessing, torch]
+  icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
+  input_specs:
+    cube:
+      dtype: float32
+      shape: [-1, -1, -1, -1]
+      optional: false
+      description: Input hyperspectral cube [B, H, W, C]
+    wavelengths:
+      dtype: int32
+      shape: [-1]
+      optional: true
+      description: Optional wavelength array [C] in nanometers
+  output_specs:
+    cube:
+      dtype: float32
+      shape: [-1, -1, -1, -1]
+      optional: false
+      description: Binned hyperspectral cube [B, H, W, ceil(C / bin_size)]
+    wavelengths:
+      dtype: int32
+      shape: [-1]
+      optional: true
+      description: Mean wavelength of every group, rounded to whole nanometers; only with the wavelengths input connected
+  doc_summary: Replace every ``bin_size`` adjacent channels with their mean.
+  hparams:
+    bin_size: {type: int, default: 2, min: 1.0, description: 'Number of adjacent channels per output channel (default: 2).'}
 - class_name: cuvis_ai.node.pretreatments.continuum_removal.ContinuumRemoval
   category: transform
   tags: [hyperspectral, preprocessing, torch]
@@ -4987,6 +5081,115 @@ capabilities:
       default: samplewise
       choices: [samplewise, global]
       description: 'How ``fg_iou`` and ``fg_dice`` pool the object frames of a pass; the argument and values of ``torchmetrics.segmentation.DiceScore``. ``"samplewise"``: IoU and Dice of each object frame, then their mean, so a small object counts as much as a large one. ``"global"``: the foreground pixels of all object frames summed first, IoU = TP / (TP + FP + FN) and Dice = 2TP / (2TP + FP + FN), the rule of ``iou_<name>``; large objects weigh more. The setting is saved in the pipeline yaml, not in the metric name, so compare runs with the same setting (default: "samplewise")'
+- class_name: cuvis_ai.node.metrics.RegressionMetrics
+  category: metric
+  tags: [evaluation, regression]
+  icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#C9615A\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M10 14v40h44\"/>\n  <rect x=\"16\" y=\"38\" width=\"8\" height=\"12\"/>\n  <rect x=\"28\" y=\"28\" width=\"8\" height=\"22\"/>\n  <rect x=\"40\" y=\"18\" width=\"8\" height=\"32\"/>\n</svg>\n"
+  input_specs:
+    prediction:
+      dtype: float32
+      shape: [-1, -1, -1, -1]
+      optional: false
+      description: Predicted values per pixel [B, H, W, T]
+    target:
+      dtype: float32
+      shape: [-1, -1]
+      optional: false
+      description: Reference values per frame [B, T]
+    mask:
+      dtype: int32
+      shape: [-1, -1, -1]
+      optional: true
+      description: Pixels above 0 enter the frame mean [B, H, W]; all without it
+  output_specs:
+    metrics:
+      dtype: ''
+      shape: []
+      optional: false
+      description: List of Metric objects
+  doc_summary: RMSE, R2 and MAE of predicted maps against one reference value per frame.
+  hparams:
+    target_names: {type: str, list: true, nullable: true, description: 'One name per target, in the order of the ``target`` port. Adds ``rmse_<name>``, ``r2_<name>`` and ``mae_<name>`` (default: None)'}
+- class_name: cuvis_ai.node.regression.PLSRegression
+  category: model
+  tags: [hyperspectral, onnx, regression, stateful, torch]
+  icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#4E7BD4\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <circle cx=\"14\" cy=\"20\" r=\"3\"/>\n  <circle cx=\"14\" cy=\"32\" r=\"3\"/>\n  <circle cx=\"14\" cy=\"44\" r=\"3\"/>\n  <circle cx=\"32\" cy=\"16\" r=\"3\"/>\n  <circle cx=\"32\" cy=\"32\" r=\"3\"/>\n  <circle cx=\"32\" cy=\"48\" r=\"3\"/>\n  <circle cx=\"50\" cy=\"26\" r=\"3\"/>\n  <circle cx=\"50\" cy=\"38\" r=\"3\"/>\n  <path d=\"M17 20l12-4M17 32l12-16M17 44l12-28\"/>\n  <path d=\"M17 20l12 12M17 32l12 0M17 44l12-12\"/>\n  <path d=\"M17 20l12 28M17 32l12 16M17 44l12 4\"/>\n  <path d=\"M35 16l12 10M35 32l12-6M35 48l12-22\"/>\n  <path d=\"M35 16l12 22M35 32l12 6M35 48l12-10\"/>\n</svg>\n"
+  input_specs:
+    cube:
+      dtype: float32
+      shape: [-1, -1, -1, -1]
+      optional: false
+      description: Input hyperspectral cube [B, H, W, C]
+    target:
+      dtype: float32
+      shape: [-1, -1]
+      optional: true
+      description: Reference values per frame [B, T]; the fit needs them
+    fold:
+      dtype: int32
+      shape: [-1]
+      optional: true
+      description: Fold id per frame [B]; a fit with holdout_folds needs it
+    fit_mask:
+      dtype: int32
+      shape: [-1, -1, -1]
+      optional: true
+      description: Pixels above 0 enter the mean spectrum of the fit [B, H, W]; all without it. The prediction ignores it
+  output_specs:
+    prediction:
+      dtype: float32
+      shape: [-1, -1, -1, -1]
+      optional: false
+      description: Predicted values per pixel [B, H, W, T]
+  doc_summary: Partial least squares regression from spectra to reference values.
+  hparams:
+    input_channels: {type: int, required: true, min: 1.0, description: Number of channels C of the cube.}
+    n_targets: {type: int, default: 1, min: 1.0, description: 'Number of reference values T per frame (default: 1).'}
+    n_components: {type: int, default: 2, min: 1.0, description: 'Number of latent components; not used with ``max_components`` (default: 2).'}
+    max_components: {type: int, nullable: true, min: 1.0, description: 'Largest number of latent components to try. Turns the choice on held-out folds on and needs ``holdout_folds`` (default: None).'}
+    holdout_folds: {type: json, nullable: true, description: '``"each"`` or the ids of the folds to hold out; needs ``max_components`` (default: None).'}
+    refit_on_holdout: {type: bool, default: true, description: 'Fit the chosen count on all rows. ``False`` keeps the held-out folds out of the final fit too, which needs a list of folds (default: True).'}
+    scale: {type: bool, default: false, description: 'Divide every channel and every target by its standard deviation. Without it a target in large units decides the shared components, and the choice of their number, almost alone (default: False).'}
+- class_name: cuvis_ai.node.regression.RidgeRegression
+  category: model
+  tags: [hyperspectral, onnx, regression, stateful, torch]
+  icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#4E7BD4\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <circle cx=\"14\" cy=\"20\" r=\"3\"/>\n  <circle cx=\"14\" cy=\"32\" r=\"3\"/>\n  <circle cx=\"14\" cy=\"44\" r=\"3\"/>\n  <circle cx=\"32\" cy=\"16\" r=\"3\"/>\n  <circle cx=\"32\" cy=\"32\" r=\"3\"/>\n  <circle cx=\"32\" cy=\"48\" r=\"3\"/>\n  <circle cx=\"50\" cy=\"26\" r=\"3\"/>\n  <circle cx=\"50\" cy=\"38\" r=\"3\"/>\n  <path d=\"M17 20l12-4M17 32l12-16M17 44l12-28\"/>\n  <path d=\"M17 20l12 12M17 32l12 0M17 44l12-12\"/>\n  <path d=\"M17 20l12 28M17 32l12 16M17 44l12 4\"/>\n  <path d=\"M35 16l12 10M35 32l12-6M35 48l12-22\"/>\n  <path d=\"M35 16l12 22M35 32l12 6M35 48l12-10\"/>\n</svg>\n"
+  input_specs:
+    cube:
+      dtype: float32
+      shape: [-1, -1, -1, -1]
+      optional: false
+      description: Input hyperspectral cube [B, H, W, C]
+    target:
+      dtype: float32
+      shape: [-1, -1]
+      optional: true
+      description: Reference values per frame [B, T]; the fit needs them
+    fold:
+      dtype: int32
+      shape: [-1]
+      optional: true
+      description: Fold id per frame [B]; a fit with holdout_folds needs it
+    fit_mask:
+      dtype: int32
+      shape: [-1, -1, -1]
+      optional: true
+      description: Pixels above 0 enter the mean spectrum of the fit [B, H, W]; all without it. The prediction ignores it
+  output_specs:
+    prediction:
+      dtype: float32
+      shape: [-1, -1, -1, -1]
+      optional: false
+      description: Predicted values per pixel [B, H, W, T]
+  doc_summary: Ridge regression from spectra to reference values.
+  hparams:
+    input_channels: {type: int, required: true, min: 1.0, description: Number of channels C of the cube.}
+    n_targets: {type: int, default: 1, min: 1.0, description: 'Number of reference values T per frame (default: 1).'}
+    alpha: {type: float, default: 1.0, description: 'Penalty, above 0; not used with ``alphas`` (default: 1.0).'}
+    alphas: {type: float, list: true, nullable: true, description: 'Penalties to try, each above 0. Turns the choice on held-out folds on and needs ``holdout_folds`` (default: None).'}
+    holdout_folds: {type: json, nullable: true, description: '``"each"`` or the ids of the folds to hold out; needs ``alphas`` (default: None).'}
+    refit_on_holdout: {type: bool, default: true, description: 'Fit the chosen penalty on all rows. ``False`` keeps the held-out folds out of the final fit too, which needs a list of folds (default: True).'}
+    scale: {type: bool, default: false, description: 'Divide every channel and every target by its standard deviation, so the penalty treats all channels alike and the targets count the same in the choice of the penalty (default: False).'}
 - class_name: cuvis_ai.node.blob_detector.BlobDetector
   category: transform
   tags: [hyperspectral, mask, segmentation]
