@@ -1,6 +1,6 @@
 # MkDocs Configuration for cuvis-ai
-site_name: Cuvis.AI Documentation
-site_description: Cuvis.AI is an open-source framework for building modular, extensible AI pipelines for real-time hyperspectral video processing, analysis, and deployment.
+site_name: CUVIS.AI Documentation
+site_description: CUVIS.AI is an open-source framework for building modular, extensible AI pipelines for real-time hyperspectral video processing, analysis, and deployment.
 site_author: Cubert GmbH
 site_url: https://docs.cuvis.ai/
 
@@ -108,12 +108,12 @@ plugins:
         - scripts/generate_dataset_catalog.py
   - llmstxt:
       markdown_description: |
-        Cuvis.AI is an open-source, extensible framework for building AI-powered
+        CUVIS.AI is an open-source, extensible framework for building AI-powered
         processing pipelines for hyperspectral video data. It lets you process
         and structure spectral data, train and apply machine learning models,
         visualize and interpret results, and deploy applications in real-time
         environments. Pipelines are built from reusable modular nodes and can
-        be extended with custom plugins or external integrations. Cuvis.AI
+        be extended with custom plugins or external integrations. CUVIS.AI
         bridges the gap between hyperspectral hardware and real-world
         applications, enabling faster development, testing, and deployment of
         new solutions.
@@ -175,6 +175,7 @@ nav:
       - Statistical:
           - Overview: tutorials/statistical/index.md
           - RX Anomaly: tutorials/statistical/rx-anomaly.md
+          - SIMCA Anomaly: tutorials/statistical/simca-anomaly.md
           - Channel Selector: tutorials/statistical/channel-selector.md
           - Blood Perfusion: tutorials/statistical/blood-perfusion.md
       - Gradient:

@@ -16,7 +16,6 @@ from cuvis_ai.utils.welford import WelfordAccumulator
 from cuvis_ai_core.node import Node
 
 ## This node is not approved
-# missing tests against standard implementations
 # missing tutorial examples and approved documentation
 
 
@@ -173,6 +172,17 @@ class TrainablePCA(PCA):
     # nothing checks for zero.
     HPARAM_SPECS = {"num_channels": {"min": 0}, "n_components": {"min": 0}}
 
+    OUTPUT_SPECS = {
+        **PCA.OUTPUT_SPECS,
+        "reconstructed": PortSpec(
+            dtype=torch.float32,
+            shape=(-1, -1, -1, -1),
+            description="Cube rebuilt from the retained components: the mean plus the "
+            "unwhitened scores times the components [B, H, W, C]",
+            optional=True,
+        ),
+    }
+
     def __init__(
         self,
         num_channels: int,
@@ -200,13 +210,17 @@ class TrainablePCA(PCA):
 
     def statistical_initialization(self, input_stream: InputStream) -> None:
         """Initialize PCA components from data using covariance eigen decomposition."""
+        # A refit that raises must not leave the earlier components in use.
+        self._statistically_initialized = False
         acc = None
         for batch_data in input_stream:
             x = batch_data["data"]
             if x is not None:
                 flat = x.reshape(-1, x.shape[-1])  # [B*H*W, C]
                 if acc is None:
-                    acc = WelfordAccumulator(flat.shape[1], track_covariance=True)
+                    # On the stream's device: the accumulator merges each batch into its own
+                    # buffers, so a CPU accumulator fails on the second CUDA batch.
+                    acc = WelfordAccumulator(flat.shape[1], track_covariance=True).to(flat.device)
                 acc.update(flat)
 
         if acc is None or acc.count == 0:
@@ -226,8 +240,13 @@ class TrainablePCA(PCA):
 
         self._statistically_initialized = True
 
-    def forward(self, data: Tensor, **_: Any) -> dict[str, Tensor]:
-        """Project data onto statistically initialized global components."""
+    def _project_cube(self, data: Tensor, reconstruct: bool) -> dict[str, Tensor]:
+        """Project ``data`` onto the fitted components; rebuild the cube only when asked.
+
+        Returns ``projected`` [B, H, W, K] and, with ``reconstruct``, ``reconstructed``
+        [B, H, W, C]. The reconstruction is a product of the cube's size, so a caller that does
+        not return it does not compute it.
+        """
         if not self._statistically_initialized:
             raise RuntimeError("PCA not initialized. Call statistical_initialization() first.")
 
@@ -237,18 +256,42 @@ class TrainablePCA(PCA):
         batch_size, height, width, channels = data.shape
         flat = data.reshape(-1, channels)
 
-        projected = self._project(flat, self._mean, self._components)
+        # With autocast off, so a float32 cube is projected in float32: a 16-bit matrix
+        # product rounds the scores by more than a small residual, and the reconstruction
+        # would carry that error into the orthogonal distance of a subspace detector. The
+        # outputs still follow the dtype of the cube, also for a cube given in half precision.
+        with torch.autocast(device_type=data.device.type, enabled=False):
+            scores = self._project(flat, self._mean, self._components)
 
-        if self.whiten:
-            explained_variance = self._explained_variance.to(
-                device=data.device, dtype=projected.dtype
-            )
-            scale = 1.0 / torch.sqrt(explained_variance + self.eps)
-            projected = projected * scale
+            projected = scores
+            if self.whiten:
+                explained_variance = self._explained_variance.to(
+                    device=data.device, dtype=projected.dtype
+                )
+                scale = 1.0 / torch.sqrt(explained_variance + self.eps)
+                projected = projected * scale
 
-        outputs = {
-            "projected": projected.reshape(batch_size, height, width, self.n_components),
-        }
+            outputs = {"projected": projected.reshape(batch_size, height, width, self.n_components)}
+            if reconstruct:
+                # Rebuilt from the unwhitened scores, so it is the same with and without
+                # whiten, with the buffers on the input's device and dtype, as ``_project``
+                # uses them.
+                mean = self._mean.to(device=flat.device, dtype=flat.dtype)
+                components = self._components.to(device=flat.device, dtype=flat.dtype)
+                reconstructed = scores @ components + mean
+                outputs["reconstructed"] = reconstructed.reshape(
+                    batch_size, height, width, channels
+                )
+        return outputs
+
+    def forward(self, data: Tensor, **_: Any) -> dict[str, Tensor]:
+        """Project data onto the fitted global components.
+
+        ``reconstructed`` is the cube rebuilt from the retained components, the mean plus the
+        unwhitened scores times the components; the squared difference to ``data`` is the
+        residual a subspace detector scores.
+        """
+        outputs = self._project_cube(data, reconstruct=True)
 
         if self._explained_variance.numel() > 0:
             outputs["explained_variance_ratio"] = self._variance_ratio(self._explained_variance).to(
@@ -296,7 +339,7 @@ class FixedPCAProjection(TrainablePCA):
 
     # Only the projected image is exposed: the parent's ``components`` [K, C] and
     # ``explained_variance_ratio`` [K] are not images, a host that displays every output port
-    # (cuvis.next) cannot show them, and nothing downstream consumes them.
+    # (CUVIS.NEXT) cannot show them, and nothing downstream consumes them.
     OUTPUT_SPECS = {
         "projected": PortSpec(
             dtype=torch.float32,
@@ -385,8 +428,9 @@ class FixedPCAProjection(TrainablePCA):
         """Min-max the cube (optional), project it, apply the fixed scaling and the clamp."""
         if self.input_global_minmax:
             data = self._global_minmax(data)
-        out = super().forward(data=data)
-        p = out["projected"]
+        # The parent's projection without its reconstruction: this node returns ``projected``
+        # only, and the reconstruction is a product of the cube's size.
+        p = self._project_cube(data, reconstruct=False)["projected"]
         if self.scale_to_unit:
             # A component whose range is empty (hi == lo) is shifted but not scaled.
             span = self._hi - self._lo

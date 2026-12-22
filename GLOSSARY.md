@@ -267,6 +267,38 @@ _Avoid_: thresholder, classifier
 Setting the deciders' thresholds on the validation split to a target: the best F1, a precision or a recall.
 _Avoid_: calibration (alone)
 
+**Class model**:
+A model of normal data alone that rejects a pixel because it does not resemble normal, without knowing what it
+is instead. A classifier trained on known classes is no class model: it assigns an unseen material to one of
+them.
+_Avoid_: one-class classifier, authentication model
+
+**Component scores**:
+The coordinates of a pixel in the few components a reduction such as PCA keeps; chemometrics calls them
+scores.
+_Avoid_: scores (alone, which are how anomalous a pixel is), projection values
+
+**Score distance**:
+How far a pixel's component scores lie from those of normal data: their squared Mahalanobis distance, which
+for PCA is Hotelling's T2.
+_Avoid_: T2 (outside PCA), leverage
+
+**Orthogonal distance**:
+How much of a pixel the components cannot describe: the squared difference between its spectrum and the
+spectrum rebuilt from its component scores. For PCA it is called Q.
+_Avoid_: Q residual, reconstruction error, SPE
+
+**Combined distance**:
+The scores of SIMCA: the score distance and the orthogonal distance, each divided by its mean on normal data,
+weighted by its degrees of freedom and added.
+_Avoid_: f-value, total distance
+
+**Limit**:
+The threshold of a class model, set so that a share alpha of normal pixels lies above it: from a chi-square
+fit to the distances of the fit data (chi-square limit), or as the 1 - alpha quantile of normal frames the fit
+has not seen (empirical limit). Unlike threshold calibration it needs no foreign pixels.
+_Avoid_: critical limit, acceptance limit, cut-off, calibration (alone)
+
 ### Annotation
 
 **Object**:

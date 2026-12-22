@@ -334,6 +334,7 @@ REFUSED_WITHIN_SPEC: dict[tuple[str, str], str] = {
     ("SoftChannelSelector", "temperature_init"): _OPEN,
     ("SoftChannelSelector", "temperature_min"): _OPEN,
     ("OneClassSVMDetector", "nu"): _OPEN,
+    ("SIMCADecision", "alpha"): _OPEN,
     ("ScalarHSVColormapNode", "value_min"): _JOINT,
     ("ScalarHSVColormapNode", "value_max"): _JOINT,
     ("NDVISelector", "colormap_min"): _JOINT,

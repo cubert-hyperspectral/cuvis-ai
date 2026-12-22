@@ -8,6 +8,7 @@ import pytest
 import torch
 from cuvis_ai_schemas.enums import ExecutionStage, NodeCategory, NodeTag
 from cuvis_ai_schemas.pipeline import PortSpec
+from torch.overrides import TorchFunctionMode
 
 from cuvis_ai.node.dimensionality_reduction import FixedPCAProjection, TrainablePCA
 from cuvis_ai_core.node.node import Node
@@ -174,3 +175,43 @@ def test_pipeline_round_trips_through_yaml(tmp_path):
     rebuilt = PipelineBuilder().build_from_config(str(yaml_path))
     after = rebuilt.forward(batch={}, stage=ExecutionStage.INFERENCE)[("pca", "projected")]
     assert torch.equal(after, before)
+
+
+class _MatmulShapes(TorchFunctionMode):
+    """Records the result shape of every matrix product torch computes inside the block."""
+
+    _PRODUCTS = frozenset({"matmul", "__matmul__", "__rmatmul__", "mm", "addmm"})
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.shapes: list[tuple[int, ...]] = []
+
+    def __torch_function__(self, func, types, args=(), kwargs=None):
+        out = func(*args, **(kwargs or {}))
+        if getattr(func, "__name__", "") in self._PRODUCTS:
+            self.shapes.append(tuple(out.shape))
+        return out
+
+
+def test_the_projection_rebuilds_no_cube(tmp_path):
+    """Only ``projected`` leaves the node, so no product rebuilds the C channels of the cube.
+
+    ``TrainablePCA`` returns ``reconstructed`` as well and pays for it with a product of the
+    cube's size; with the same buffers the fixed projection must not.
+    """
+    path, *_ = _proj(tmp_path)  # C = 7 channels, K = 3 components
+    cube = torch.rand(1, 4, 5, 7)
+    pixels = 4 * 5
+
+    fixed = FixedPCAProjection(projection_path=path)
+    with _MatmulShapes() as fixed_products:
+        fixed(data=cube)
+
+    trainable = TrainablePCA(num_channels=7, n_components=3)
+    trainable.statistical_initialization([{"data": torch.rand(1, 4, 5, 7)}])
+    with _MatmulShapes() as trainable_products:
+        trainable(data=cube)
+
+    assert (pixels, 3) in fixed_products.shapes
+    assert (pixels, 7) not in fixed_products.shapes, fixed_products.shapes
+    assert (pixels, 7) in trainable_products.shapes

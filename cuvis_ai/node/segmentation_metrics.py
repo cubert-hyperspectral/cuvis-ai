@@ -57,6 +57,7 @@ from torchmetrics.classification import (
 from torchmetrics.functional.segmentation import dice_score
 from torchmetrics.segmentation import DiceScore, MeanIoU
 
+from cuvis_ai.node._dtypes import keep_dtype
 from cuvis_ai.node.losses import SEG_LOGITS_SPEC
 from cuvis_ai_core.node import Node
 
@@ -380,11 +381,7 @@ class SegMetrics(Node):
         instead, so no value is rounded. The node holds no parameters, only these states.
         """
 
-        def keep_dtype(tensor: Tensor) -> Tensor:
-            moved = fn(tensor)
-            return moved if moved.dtype == tensor.dtype else tensor.to(moved.device)
-
-        return super()._apply(keep_dtype, recurse)
+        return super()._apply(keep_dtype(fn), recurse)
 
     @torch.no_grad()
     def forward(
