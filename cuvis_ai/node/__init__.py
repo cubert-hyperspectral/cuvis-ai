@@ -71,7 +71,12 @@ from cuvis_ai.node.deciders import (
     SIMCADecision,
     TwoStageBinaryDecider,
 )
-from cuvis_ai.node.dimensionality_reduction import PCA, FixedPCAProjection, TrainablePCA
+from cuvis_ai.node.dimensionality_reduction import (
+    PCA,
+    DatasetPCA,
+    FixedPCAProjection,
+    TrainablePCA,
+)
 from cuvis_ai.node.exported_span import ExportedSpan
 from cuvis_ai.node.fusion import DecisionFusion, ScoreMapFusion
 from cuvis_ai.node.image_file import PngWriter
@@ -89,6 +94,7 @@ from cuvis_ai.node.losses import (
     DistinctnessLoss,
     ForegroundContrastLoss,
     OHEMCrossEntropyLoss,
+    RegressionMSELoss,
 )
 from cuvis_ai.node.mask_ops import (
     ClassMapRobustifier,
@@ -104,6 +110,7 @@ from cuvis_ai.node.mask_ops import (
     NearestLabelFill,
     ScoreMapSuppression,
 )
+from cuvis_ai.node.metrics import RegressionMetrics
 from cuvis_ai.node.morphology import ShapeMorphology
 from cuvis_ai.node.normalization import (
     DisplayNormalizer,
@@ -137,10 +144,12 @@ from cuvis_ai.node.pretreatments import (
     ContinuumRemoval,
     Logarithm,
     SavitzkyGolay,
+    SpectralBinning,
     SpectralDerivative,
     Standardize,
 )
 from cuvis_ai.node.prompts import BBoxPrompt, MaskPrompt, PointPrompt, TextPrompt
+from cuvis_ai.node.regression import PLSRegression, RidgeRegression
 from cuvis_ai.node.segmentation import IntensityThresholdSegmenter
 from cuvis_ai.node.segmentation_metrics import SegMetrics
 from cuvis_ai.node.spatial import GridSubsample, ScoreMapSmoothing, ScoreUpsample
@@ -202,6 +211,7 @@ __all__ = [
     "FixedWavelengthSelector",
     "ForegroundContrastLoss",
     "OHEMCrossEntropyLoss",
+    "RegressionMSELoss",
     "HighContrastSelector",
     "IdentityNormalizer",
     "ImageArtifactVizBase",
@@ -264,6 +274,7 @@ __all__ = [
     "TrackingOverlayNode",
     "TrackingResultsReader",
     "TrainablePCA",
+    "DatasetPCA",
     "GridStitcher",
     "ImageTiler",
     "FixedPCAProjection",
@@ -283,6 +294,7 @@ __all__ = [
     "ScoreThreshold",
     "SIMCADecision",
     "SavitzkyGolay",
+    "SpectralBinning",
     "ContinuumRemoval",
     "SpectralDerivative",
     "Logarithm",
@@ -310,6 +322,9 @@ __all__ = [
     "MultiRangeSlicer",
     "IntensityThresholdSegmenter",
     "SegMetrics",
+    "RegressionMetrics",
+    "PLSRegression",
+    "RidgeRegression",
     "BlobDetector",
     "MajorityVoteByBlob",
     "SignaturesToReferences",

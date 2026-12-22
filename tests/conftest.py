@@ -1,4 +1,4 @@
-"""Pytest configuration and shared fixtures for cuvis.ai tests.
+"""Pytest configuration and shared fixtures for CUVIS.AI tests.
 
 All fixtures have been organized into separate modules in tests/fixtures/:
 

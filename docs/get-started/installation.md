@@ -1,6 +1,6 @@
 # Installation
 
-Install Cuvis.AI and its dependencies.
+Install CUVIS.AI and its dependencies.
 
 ## Requirements
 
@@ -9,7 +9,7 @@ Install Cuvis.AI and its dependencies.
 | **Python** | **3.11, 3.12 or 3.13** (a checkout synced with `uv sync` needs 3.11.5 or newer) |
 | **RAM** | **32 GB** (16 GB minimum; hyperspectral cubes are memory-hungry) |
 | **GPU** | **NVIDIA + CUDA 12.8** on x86_64, **JetPack 7 / CUDA 13** on Jetson Thor (aarch64); optional but strongly recommended |
-| **OS** | **Windows or Linux** — macOS works for pure-Python use but has no Cuvis SDK build, so `.cu3s` / `.cu3` I/O is unavailable |
+| **OS** | **Windows or Linux** — macOS works for pure-Python use but has no CUVIS.SDK build, so `.cu3s` / `.cu3` I/O is unavailable |
 
 !!! note "Why so much disk?"
     A single hyperspectral cube at **1000 × 1000 × 61** is **115 MB** in F16 and **230 MB** in F32. At 15 FPS, one minute of video is on the order of **100–200 GB**. Plan dataset and output storage accordingly.
@@ -61,15 +61,15 @@ uv pip install --reinstall "torch==2.11.0+cu128" "torchvision==0.26.0+cu128" --i
 uv run --no-sync python -c "import torch; print(torch.__version__)"
 ```
 
-## Cuvis SDK (only for cu3s/cu3 I/O)
+## CUVIS.SDK (only for cu3s/cu3 I/O)
 
-Reading `.cu3s` / `.cu3` files needs the system-wide **C++ Cuvis SDK** plus the `cuvis` Python binding. Neither ships with cuvis-ai, and pipelines that only use numpy, TIFF, or video input don't need it. The `cuvis` binding is installed by the [`cuvis-ai-dataloader`](https://github.com/cubert-hyperspectral/cuvis-ai-dataloader) plugin's `[cu3s]` extra (which owns the `cuvis` pin); the C++ SDK is a separate system install.
+Reading `.cu3s` / `.cu3` files needs the system-wide **C++ CUVIS.SDK** plus the `cuvis` Python binding. Neither ships with cuvis-ai, and pipelines that only use numpy, TIFF, or video input don't need it. The `cuvis` binding is installed by the [`cuvis-ai-dataloader`](https://github.com/cubert-hyperspectral/cuvis-ai-dataloader) plugin's `[cu3s]` extra (which owns the `cuvis` pin); the C++ SDK is a separate system install.
 
 !!! warning "macOS not supported"
 
-    The Cuvis SDK ships for **Windows and Linux only**. On macOS, `.cu3s` / `.cu3` reads fail at runtime; TIFF, numpy, and video input still work.
+    The CUVIS.SDK ships for **Windows and Linux only**. On macOS, `.cu3s` / `.cu3` reads fail at runtime; TIFF, numpy, and video input still work.
 
-Install the binding (`uv pip install "cuvis-ai-dataloader[cu3s,coco]"`), then install the C++ SDK **3.6.0** for your OS (the `cuvis>=3.6.0.0` binding the extra installs fails at import against a 3.5.x runtime with `DLL load failed while importing _cuvis_pyil`) from the [Cuvis SDK installation guide](https://sdk.cuvis.ai/latest/installation/), and verify the binding finds it:
+Install the binding (`uv pip install "cuvis-ai-dataloader[cu3s,coco]"`), then install the C++ SDK **3.6.0** for your OS (the `cuvis>=3.6.0.0` binding the extra installs fails at import against a 3.5.x runtime with `DLL load failed while importing _cuvis_pyil`) from the [CUVIS.SDK installation guide](https://sdk.cuvis.ai/latest/installation/), and verify the binding finds it:
 
 ```bash
 uv run python -c "import cuvis; print(cuvis.version())"

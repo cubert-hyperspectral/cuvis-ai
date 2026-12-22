@@ -1,4 +1,4 @@
-// MathJax configuration for Cuvis.AI documentation
+// MathJax configuration for CUVIS.AI documentation
 
 window.MathJax = {
   tex: {

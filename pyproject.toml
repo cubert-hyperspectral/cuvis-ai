@@ -13,7 +13,7 @@ authors = [
     { name = "Cubert GmbH, Ulm, Germany", email = "cuvis.ai@cubert-gmbh.com" },
 ]
 dependencies = [
-    # The cuvis SDK is not a dependency here: it lives only in the cuvis-ai-dataloader
+    # The CUVIS.SDK is not a dependency here: it lives only in the cuvis-ai-dataloader
     # plugin behind its [cu3s] extra, provisioned at runtime when a cu3s run needs it.
     # Builtin/RGB pipelines pull neither cuvis nor cuvis-il, closing the Windows wheel gap.
     # Tests mock the data layer (no plugin dep); the real cu3s reader is tested in the plugin.

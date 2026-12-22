@@ -5,13 +5,13 @@
 
 # gRPC Workflow: Distributed Training & Inference
 
-Learn how to use Cuvis.AI's gRPC API for distributed training, remote inference, and production deployment.
+Learn how to use the CUVIS.AI gRPC API for distributed training, remote inference, and production deployment.
 
 ---
 
 ## Overview
 
-This tutorial demonstrates **distributed training and inference** using Cuvis.AI's gRPC (Google Remote Procedure Call) service. gRPC enables client-server communication for running pipelines on remote hardware, separating training infrastructure from client applications.
+This tutorial demonstrates **distributed training and inference** using the CUVIS.AI gRPC (Google Remote Procedure Call) service. gRPC enables client-server communication for running pipelines on remote hardware, separating training infrastructure from client applications.
 
 **What You'll Learn:**
 
@@ -44,7 +44,7 @@ This tutorial demonstrates **distributed training and inference** using Cuvis.AI
 - **Language-Agnostic** - Client libraries for Python, C++, Java, etc.
 - **Production-Ready** - Used by Google, Netflix, Square
 
-**Cuvis.AI gRPC Service:**
+**CUVIS.AI gRPC Service:**
 
 - **Server:** Manages pipelines, training, and inference
 - **Clients:** Connect from anywhere to execute workflows
@@ -85,7 +85,7 @@ uv run python -m cuvis_ai_core.grpc.production_server
 
 **Expected Output:**
 ```
-[INFO] Starting Cuvis.AI gRPC server on 0.0.0.0:50051
+[INFO] Starting CUVIS.AI gRPC server on 0.0.0.0:50051
 [INFO] Server started successfully
 [INFO] Waiting for incoming connections...
 ```
@@ -123,7 +123,7 @@ Connected! Session ID: d4e1a8c7-9b2f-4e3a-a5d6-7f8e9c0b1a2d
 
 ### The Phase 5 Workflow
 
-Cuvis.AI follows an **explicit configuration workflow:**
+CUVIS.AI follows an **explicit configuration workflow:**
 
 1. **CreateSession** - Initialize isolated session
 2. **SetSessionSearchPaths** - Register config directories
@@ -480,7 +480,7 @@ if __name__ == "__main__":
 
 ### Dynamic Overrides
 
-Cuvis.AI uses **Hydra** for configuration composition. Override any config value via dot notation:
+CUVIS.AI uses **Hydra** for configuration composition. Override any config value via dot notation:
 
 ```python
 # Override training parameters
@@ -927,7 +927,7 @@ stub = build_stub(
 
 ## Summary
 
-You've learned how to use Cuvis.AI's gRPC service for distributed training and inference:
+You've learned how to use the CUVIS.AI gRPC service for distributed training and inference:
 
 **Key Concepts:**
 

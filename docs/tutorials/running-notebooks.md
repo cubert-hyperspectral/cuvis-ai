@@ -60,10 +60,10 @@ plugins that are already present too. This is the same step
     else, so it uninstalls out-of-tree plugins. Re-run the provisioning cell (step 2)
     after every `uv sync`; a plain `uv run` removes nothing.
 
-!!! note "`.cu3s` I/O also needs the Cuvis SDK"
+!!! note "`.cu3s` I/O also needs the CUVIS.SDK"
     The `cuvis-ai-dataloader[cu3s]` extra pulls the `cuvis` Python binding, which
-    wraps the system-wide C++ Cuvis SDK. Install the SDK separately — see
-    [Installation](../get-started/installation.md) (Cuvis SDK section). Notebooks
+    wraps the system-wide C++ CUVIS.SDK. Install the SDK separately — see
+    [Installation](../get-started/installation.md) (CUVIS.SDK section). Notebooks
     that only use numpy / TIFF / video input do not need it.
 
 ### 3. Launch JupyterLab and run
@@ -116,6 +116,6 @@ the [datasets catalog](../catalogs/datasets/index.md).
 
 ## Related
 
-- [Installation](../get-started/installation.md) — `uv`, the Cuvis SDK, FFmpeg, Graphviz.
+- [Installation](../get-started/installation.md) — `uv`, the CUVIS.SDK, FFmpeg, Graphviz.
 - [Restore Pipeline](../workflows/restore-pipeline.md) — the `provision` + `restore-pipeline` CLI flow.
 - [Tutorials overview](index.md) — the notebooks themselves.

@@ -18,6 +18,8 @@ from cuvis_ai_core.node import Node
 # The reductions a torch loss takes. torch checks the name only when the loss is computed,
 # so the nodes that pass one on check it when they are built.
 _TORCH_REDUCTIONS = ("none", "mean", "sum")
+# The reductions that leave one value, as a scalar loss port needs it.
+_SCALAR_REDUCTIONS = ("mean", "sum")
 
 
 def _require_reduction(reduction: str) -> None:
@@ -274,6 +276,122 @@ class MSEReconstructionLoss(LossNode):
 
         # Apply weight
         return {"loss": self.weight * loss}
+
+
+def frame_prediction(
+    name: str, prediction: Tensor, target: Tensor, pixel_mask: Tensor | None = None
+) -> Tensor:
+    """Return the mean of a map ``[B, H, W, T]`` per frame, ready to compare with ``target``.
+
+    With ``pixel_mask`` ``[B, H, W]`` only the pixels above 0 count; the others may hold any
+    value, NaN included. The mean is taken in at least float32: the sum over a frame overflows
+    float16. The rule is the same for ``RegressionMSELoss`` and ``RegressionMetrics``.
+
+    Their port is not called ``mask``: the pipeline fills an unconnected port from the batch key
+    of the same name, and the data modules deliver class labels under ``mask``.
+
+    Raises
+    ------
+    ValueError
+        When ``target`` or ``pixel_mask`` does not have the shape of the prediction, which torch
+        would broadcast, or when a frame has no pixel in the mask. The message names ``name``.
+    """
+    prediction = prediction.to(torch.promote_types(prediction.dtype, torch.float32))
+    frames = (prediction.shape[0], prediction.shape[-1])
+    if tuple(target.shape) != frames:
+        raise ValueError(
+            f"{name}: the prediction holds {frames[0]} frames with {frames[1]} targets, but "
+            f"'target' has the shape {list(target.shape)}"
+        )
+    if pixel_mask is None:
+        return prediction.mean(dim=(1, 2))
+    if pixel_mask.shape != prediction.shape[:3]:
+        raise ValueError(
+            f"{name}: 'pixel_mask' has the shape {list(pixel_mask.shape)}, but the frames of the "
+            f"prediction are {list(prediction.shape[:3])}"
+        )
+    selected = pixel_mask > 0
+    counts = selected.sum(dim=(1, 2))
+    if bool((counts == 0).any()):
+        empty = (counts == 0).nonzero().flatten().tolist()
+        raise ValueError(f"{name}: 'pixel_mask' selects no pixel in frames {empty} of the batch")
+    kept = torch.where(selected[..., None], prediction, 0.0)
+    return kept.sum(dim=(1, 2)) / counts[:, None]
+
+
+class RegressionMSELoss(LossNode):
+    """Mean squared error between predicted maps and one reference value per frame.
+
+    A regression head predicts a value per pixel, while the reference is measured once per
+    sample. The loss compares the mean of the map over the frame with the target.
+
+    Parameters
+    ----------
+    weight : float, optional
+        Weight for this loss component (default: 1.0)
+    reduction : str, optional
+        ``"mean"`` or ``"sum"`` over frames and targets (default: ``"mean"``)
+    """
+
+    _category = NodeCategory.LOSS
+    _tags = frozenset({NodeTag.REGRESSION, NodeTag.TRAINING, NodeTag.DIFFERENTIABLE, NodeTag.TORCH})
+
+    INPUT_SPECS = {
+        "prediction": PortSpec(
+            dtype=torch.float32,
+            shape=(-1, -1, -1, -1),
+            description="Predicted values per pixel [B, H, W, T]",
+        ),
+        "target": PortSpec(
+            dtype=torch.float32,
+            shape=(-1, -1),
+            description="Reference values per frame [B, T]",
+        ),
+        "pixel_mask": PortSpec(
+            dtype=torch.int32,
+            shape=(-1, -1, -1),
+            description="Pixels above 0 enter the frame mean [B, H, W]; all without it",
+            optional=True,
+        ),
+    }
+
+    OUTPUT_SPECS = {
+        "loss": PortSpec(dtype=torch.float32, shape=(), description="Scalar MSE loss value")
+    }
+
+    # reduction: enforced by `if reduction not in _SCALAR_REDUCTIONS` below.
+    HPARAM_SPECS = {"reduction": {"choices": list(_SCALAR_REDUCTIONS)}}
+
+    def __init__(self, weight: float = 1.0, reduction: str = "mean", **kwargs) -> None:
+        if reduction not in _SCALAR_REDUCTIONS:
+            raise ValueError(f"reduction must be one of {_SCALAR_REDUCTIONS}, got {reduction!r}")
+        self.weight = weight
+        self.reduction = reduction
+        super().__init__(weight=weight, reduction=reduction, **kwargs)
+
+    def forward(
+        self, prediction: Tensor, target: Tensor, pixel_mask: Tensor | None = None, **_: Any
+    ) -> dict[str, Tensor]:
+        """Compute the weighted squared error of the frame means.
+
+        Parameters
+        ----------
+        prediction : Tensor
+            Predicted values per pixel [B, H, W, T]
+        target : Tensor
+            Reference values per frame [B, T]
+        pixel_mask : Tensor or None, optional
+            Pixels above 0 enter the frame mean [B, H, W]
+
+        Returns
+        -------
+        dict[str, Tensor]
+            Dictionary with "loss" key containing scalar loss
+        """
+        per_frame = frame_prediction(self.name, prediction, target, pixel_mask)
+        # A batch in true half precision brings a 16-bit target, which has no backward pass here.
+        target = target.to(per_frame.dtype)
+        return {"loss": self.weight * F.mse_loss(per_frame, target, reduction=self.reduction)}
 
 
 class DistinctnessLoss(LossNode):

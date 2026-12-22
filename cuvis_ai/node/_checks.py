@@ -98,6 +98,30 @@ def require_int(name: str, value: Any, minimum: int) -> int:
     return number
 
 
+def require_fold_ids(name: str, value: Any) -> list[int]:
+    """Return ``value`` as a list of int32 fold ids, or raise ``ValueError``.
+
+    An empty list is refused: it would leave out no fold, which leaving the parameter unset
+    says as well. The message names ``name``.
+    """
+    if not _item_count(value):
+        raise ValueError(f"{name} must be a list of fold ids, got {value!r}")
+    folds = [require_int(name, fold, -(2**31)) for fold in value]
+    if max(folds) >= 2**31:
+        raise ValueError(f"{name} must hold int32 fold ids, got {value!r}")
+    return folds
+
+
+def require_input_channels(node: str, expected: int, found: int) -> None:
+    """Raise ``ValueError`` when a cube has another channel count than its fitted node.
+
+    A cube of one channel would otherwise broadcast over all fitted channels and give a
+    plausible result. The message names ``node``.
+    """
+    if found != expected:
+        raise ValueError(f"{node}: input_channels={expected}, but the cube has {found} channels")
+
+
 def require_length(name: str, value: Any, count: int) -> None:
     """Raise ``ValueError`` unless ``value`` is a sequence of ``count`` items.
 

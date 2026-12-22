@@ -1,6 +1,6 @@
 # Configuration
 
-Cuvis.AI uses Hydra for configuration management — composition,
+CUVIS.AI uses Hydra for configuration management — composition,
 overrides, and config groups. This section is the reference for the
 Hydra layout and the schemas the trainers consume.
 

@@ -195,7 +195,7 @@ Plugin manifests and the gRPC `NodeInfo` expose the class declaration (category 
 lifecycle tags), which is also exactly what the pipeline runs.
 
 !!! note "Trained pipelines at inference"
-    A pipeline trained in CuvisNEXT is loaded for prediction at `ExecutionStage.INFERENCE`,
+    A pipeline trained in CUVIS.NEXT is loaded for prediction at `ExecutionStage.INFERENCE`,
     which prunes its losses, metrics, visualizers and TensorBoard sink; nothing else is
     needed to run the trained graph. Runs saved before cuvis-ai 0.14.0 carry a
     `QuantileBinaryDecider`, which flags a fixed fraction of every frame and cannot be
