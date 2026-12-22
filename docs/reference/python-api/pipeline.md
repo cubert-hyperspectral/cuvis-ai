@@ -16,7 +16,7 @@ Use the current pipeline schema keys only:
 metadata:
   name: MyPipeline
   description: Current pipeline example
-  author: Cuvis.AI
+  author: CUVIS.AI
 
 nodes:
   - name: source

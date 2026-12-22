@@ -7,6 +7,7 @@
 - `cuvis_ai.node._fit_samples` (internal) gathers the rows of a fit: `collect_pixels` gives the draw above, and it can balance the draw over classes and return the target and the fold of each pixel; `collect_frames` gives the mean spectrum per frame with its target and fold. No node uses `collect_frames`, targets or folds yet; the regression and classification nodes to come will.
 - Product names in capitals (CUVIS.AI, CUVIS.NEXT) in the pipeline and trainrun configs, `CLAUDE.md` and the test docstrings; identifiers keep their spelling.
 - Moved the pinned tags of five plugin manifests to releases that run on torch 2.16, which removed most of TorchScript: `sam3` v0.7.0 to v0.7.1, `adaclip` v0.6.2 to v0.6.3, and `rfdetr`, `rfdetr_tensorrt` and `rfdetr_train` v0.7.0 to v0.7.1. Regenerating the node metadata from the new tags changes nothing else. On torch 2.11 the nodes give the same results as before, with one exception: `RFDETRSegmenter` applies `precision` and `jit_trace` again with rfdetr 1.12 and later, which ignored both without a message, so a pipeline that sets `precision: fp16` or `bf16` gets scores that differ by rounding. On torch 2.16 `jit_trace: true` logs a warning and runs untraced.
+- Product names in capitals (CUVIS.AI, CUVIS.NEXT, CUVIS.SDK) in `docs/reference/`.
 
 ## 0.24.5 - 2026-12-22
 

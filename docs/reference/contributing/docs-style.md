@@ -28,7 +28,7 @@ IS.AI Documentation Guidelines
 
 ### Following PyTorch's Model
 
-Cuvis.AI follows the **PyTorch documentation model**:
+CUVIS.AI follows the **PyTorch documentation model**:
 
 > "Autosummary generates concise summary tables for modules, classes, and functions... making it easier for users to get an overview of the API. Autodoc generates a one pager documentation for all functions in a class which is often overwhelming and hard for users to read. **In most cases, autosummary is a better way of organizing API documentation.**"
 >
@@ -84,7 +84,7 @@ Cuvis.AI follows the **PyTorch documentation model**:
 
 ### Style: Google Format
 
-Cuvis.AI uses **Google-style docstrings** (same as PyTorch).
+CUVIS.AI uses **Google-style docstrings** (same as PyTorch).
 
 #### Module-Level Docstrings
 
@@ -246,7 +246,7 @@ generator script changes. Restart serve after editing the generator.
 
 ### Checklist for New Modules
 
-When adding a new module to Cuvis.AI:
+When adding a new module to CUVIS.AI:
 
 - [ ] Write module-level docstring with overview and examples
 - [ ] Write class/function docstrings following Google style
