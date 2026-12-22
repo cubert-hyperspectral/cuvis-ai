@@ -119,8 +119,9 @@ pipeline and the advice on this page.
 - **The chi-square limit.** Fitted on the train frames with 4 components and checked on 64 normal frames the fit had not seen, it flagged 8.6 % of the normal pixels at `alpha` 0.1, 1.42 % at 0.01 and 0.42 % at 0.001, 4.2 times `alpha`. Fitted with 3 components on the split by recording, it flagged 0.78 % at 0.01 and 0.27 % at 0.001. The limit holds to 0.01 and not below, so the packaged pipeline uses `alpha: 0.01`.
 - **Lighting.** The level of the combined distance on normal pixels follows the lamp configuration. With one threshold set for `alpha` 0.01 over all four configurations, 3.3 % of the normal test pixels of one configuration lay above it and 0.11 % of another. A threshold per configuration, each read from normal frames of that configuration, gave 1.1 % to 1.3 % in all four.
 
-All three results are about false alarms on normal pixels. How much foreign material the chain
-finds depends on the material, so measure it on frames of your own application.
+All three results describe normal pixels: how many components they need and how many of them
+the limit flags. How much foreign material the chain finds depends on the material, so measure
+it on frames of your own application.
 
 ## What to keep in mind
 
