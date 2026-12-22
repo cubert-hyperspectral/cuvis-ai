@@ -33,7 +33,7 @@ def test_dinomaly_cir_lentils_preset_loads() -> None:
 
 
 def test_dinomaly_custom_training_preset_keeps_the_trained_spine() -> None:
-    """The custom-selector training preset (the CuvisNEXT wizard's one trainrun) pins its spine.
+    """The custom-selector training preset (the CUVIS.NEXT wizard's one trainrun) pins its spine.
 
     A trainrun checkpoint is a dict keyed by node name, so renaming a spine node would make a
     later inference preset load initialized weights instead of trained ones. The selector's

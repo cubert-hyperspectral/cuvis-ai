@@ -1,4 +1,4 @@
-"""Tags the CuvisNEXT pipeline pickers read off every shipped preset.
+"""Tags the CUVIS.NEXT pipeline pickers read off every shipped preset.
 
 The picker derives a preset's category from the first word of ``PIPELINE_CATEGORIES`` found in
 ``metadata.tags`` and lists presets tagged ``cuvisnext`` (plus saved training runs) under its

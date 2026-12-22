@@ -1,7 +1,7 @@
 metadata:
   name: WaferThicknessMapping300nmCuvisNextCube
-  description: CuvisNEXT cube-mode variant (300 nm regime) - upload via the CuvisNEXT
-    pipeline builder; CuvisNEXT injects the hyperspectral cube into CU3SDataNode at
+  description: CUVIS.NEXT cube-mode variant (300 nm regime) - upload via the CUVIS.NEXT
+    pipeline builder; CUVIS.NEXT injects the hyperspectral cube into CU3SDataNode at
     runtime. Thickness pixel map is emitted on WaferThickness.outputs.thickness.
   created: ''
   tags:

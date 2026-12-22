@@ -5,7 +5,7 @@ metadata:
     dataset, frozen and applied via FixedWavelengthSelector. Same spine as dinomaly_cir:
     AnomalyDataNode → MinMaxNormalizer → FixedWavelengthSelector → DinomalyDetector, with a
     two-stage decider (image gate off until calibrated), pixel/image metrics, AUROC, and
-    per-epoch score heatmaps logged to TensorBoard. The training preset behind the CuvisNEXT
+    per-epoch score heatmaps logged to TensorBoard. The training preset behind the CUVIS.NEXT
     Train wizard."
   created: ''
   tags:

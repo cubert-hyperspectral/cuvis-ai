@@ -5,6 +5,7 @@
 - Behavior change: `KMeansClusterer`, `GaussianMixtureClusterer`, `NMFUnmixing` and `OneClassSVMDetector` draw their `max_fit_pixels` training pixels while the stream runs. Before, they held every pixel of the stream in memory and drew at the end. On 20 frames of 500 x 500 x 61 the fit's peak memory falls from 2.5 GB to 0.16 GB, on the CPU and on the GPU alike. The draw stays uniform, without replacement and fixed by `fit_seed`, but the same seed now picks other pixels, so a node fitted again on more than `max_fit_pixels` pixels gets slightly different values. Saved weights and fits below the limit keep theirs.
 - These four nodes refuse a negative `max_fit_pixels` when they are built, where it dropped that many pixels of the draw. A NaN or infinity among the drawn pixels raises an error that names the node and the port, and a fit that fails leaves the node unfitted, also when an earlier fit had succeeded.
 - `cuvis_ai.node._fit_samples` (internal) gathers the rows of a fit: `collect_pixels` gives the draw above, and it can balance the draw over classes and return the target and the fold of each pixel; `collect_frames` gives the mean spectrum per frame with its target and fold. No node uses `collect_frames`, targets or folds yet; the regression and classification nodes to come will.
+- Product names in capitals (CUVIS.AI, CUVIS.NEXT) in the pipeline and trainrun configs, `CLAUDE.md` and the test docstrings; identifiers keep their spelling.
 
 ## 0.24.5 - 2026-12-22
 

@@ -4,7 +4,7 @@ cuvis-ai-dataloader 0.7.0 added ``read_threads``, ``sdk_cuda`` and ``cuda_cubes`
 data module, 0.8.0 ``read_ahead`` (frames read ahead of the model step at batch 1). Its option
 parser refuses combinations that cannot work (``cuda_cubes`` needs the SDK on the GPU, the
 threaded, device-resident and read-ahead readers need ``num_workers: 0``, ``read_ahead`` is
-capped), and an older plugin dies on the unknown keys. The CuvisNEXT training child composes the
+capped), and an older plugin dies on the unknown keys. The CUVIS.NEXT training child composes the
 plugin from the manifest tag, so a trainrun that sets a lever must ship with a manifest at that
 lever's release or later. These checks run against the packaged trainruns and the manifest.
 """
