@@ -123,3 +123,23 @@ def test_sam3_manifest_lets_a_pipeline_need_one_checkpoint() -> None:
     assert [row.name for row in manifest.weights if row.selected_by is None] == []
     assert {row.selected_by for row in manifest.weights} == {"weight_name"}
     assert [row.name for row in manifest.weights if row.default] == ["sam3"]
+
+
+def test_patchcore_preset_lists_the_plugin_of_its_detector() -> None:
+    """The PatchCore preset names the ``patchcore`` plugin and a class its manifest offers.
+
+    ``provision`` installs what the ``plugins:`` list of a pipeline resolves to, and the lentils
+    SIMCA notebook reads the PatchCore pin off this preset. A preset that drops the plugin from
+    the list, or names a class the manifest does not offer, leaves that notebook without its
+    detector.
+    """
+    pipeline = PipelineConfig.load_from_file(
+        _PIPELINES / "anomaly" / "patchcore" / "patchcore_statistical.yaml"
+    )
+    manifest = load_plugin_manifest(_PLUGINS / "patchcore.yaml")
+    offered = {entry.class_name for entry in manifest.capabilities}
+
+    assert "patchcore" in pipeline.plugins
+    assert [node.name for node in pipeline.nodes if node.class_name in offered] == [
+        "PatchCoreDetector"
+    ]
