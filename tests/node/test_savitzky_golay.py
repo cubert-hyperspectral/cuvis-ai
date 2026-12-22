@@ -139,3 +139,54 @@ def test_savgol_spacing_rescale_degenerate_wavelengths_are_noop() -> None:
     cube = torch.rand(1, 1, 1, 7)
     assert node._spacing_rescale(np.array([500], dtype=np.int32), cube) == 1.0
     assert node._spacing_rescale(np.array([500, 500, 500], dtype=np.int32), cube) == 1.0
+
+
+@torch.no_grad()
+@pytest.mark.parametrize("channels", [7, 8, 13, 14, 40])
+@pytest.mark.parametrize(("polyorder", "deriv"), [(2, 0), (2, 1), (2, 2), (3, 1), (0, 0), (1, 2)])
+def test_savgol_interp_matches_scipy_at_every_band(channels, polyorder, deriv) -> None:
+    """From a cube as wide as the window, where the edges are all there is, up to a wide one."""
+    x = np.random.default_rng(3).random((2, 2, 3, channels))
+    arguments = {"window_length": 7, "polyorder": polyorder, "deriv": deriv, "delta": 4.0}
+
+    got = SavitzkyGolay(mode="interp", **arguments).forward(
+        cube=torch.tensor(x, dtype=torch.float32)
+    )["cube"]
+
+    expected = savgol_filter(x, axis=-1, mode="interp", **arguments)
+    np.testing.assert_allclose(got.numpy(), expected, atol=2e-6)
+
+
+@torch.no_grad()
+def test_savgol_interp_takes_the_spacing_from_the_wavelengths() -> None:
+    x = np.random.default_rng(4).random((1, 1, 2, 20))
+    node = SavitzkyGolay(window_length=7, polyorder=2, deriv=1, mode="interp")
+
+    got = node.forward(
+        cube=torch.tensor(x, dtype=torch.float32),
+        wavelengths=np.arange(0, 80, 4, dtype=np.int32),
+    )["cube"]
+
+    np.testing.assert_allclose(
+        got.numpy(), savgol_filter(x, 7, 2, deriv=1, delta=4.0, mode="interp"), atol=2e-6
+    )
+
+
+def test_savgol_interp_refuses_a_cube_narrower_than_the_window() -> None:
+    node = SavitzkyGolay(window_length=7, mode="interp", name="smooth")
+
+    with pytest.raises(ValueError, match=r"smooth: .*window_length=7.*6 bands"):
+        node.forward(cube=torch.rand(1, 1, 1, 6))
+
+
+def test_savgol_interp_traces() -> None:
+    node = SavitzkyGolay(window_length=5, polyorder=2, deriv=1, mode="interp").eval()
+    program = torch.export.export(node, (), {"cube": torch.rand(1, 2, 2, 12)})
+
+    other = torch.rand(1, 2, 2, 12)
+    torch.testing.assert_close(program.module()(cube=other), node.forward(other))
+
+
+def test_savgol_other_modes_keep_their_state() -> None:
+    """A pipeline saved before ``interp`` existed holds the coefficients alone."""
+    assert set(SavitzkyGolay(mode="nearest").state_dict()) == {"coefs"}

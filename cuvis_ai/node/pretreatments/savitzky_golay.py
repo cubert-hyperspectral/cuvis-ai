@@ -13,7 +13,7 @@ import torch.nn.functional as F
 from cuvis_ai_schemas.enums import NodeCategory, NodeTag
 from cuvis_ai_schemas.pipeline import PortSpec
 from loguru import logger
-from scipy.signal import savgol_coeffs
+from scipy.signal import savgol_coeffs, savgol_filter
 
 from cuvis_ai_core.node import Node
 
@@ -23,6 +23,8 @@ _PAD_MODE = {
     "mirror": "reflect",
     "constant": "constant",
 }
+# "interp" pads nothing: it fits the edges.
+_MODES = [*sorted(_PAD_MODE), "interp"]
 
 
 class SavitzkyGolay(Node):
@@ -38,9 +40,7 @@ class SavitzkyGolay(Node):
     -----
     The SciPy coefficients are convolution-oriented, while ``torch`` ``conv1d``
     is a cross-correlation; the kernel is therefore stored already flipped so
-    the result matches ``scipy.signal.savgol_filter(..., mode="nearest")`` on
-    the interior. This filter does not reproduce SciPy's ``mode="interp"``
-    boundary handling.
+    the result matches ``scipy.signal.savgol_filter`` with the same ``mode``.
 
     Sample spacing (``deriv > 0`` only)
     -----------------------------------
@@ -67,7 +67,10 @@ class SavitzkyGolay(Node):
         ``wavelengths`` port is not connected (default: 1.0).
     mode : str, optional
         Boundary handling: ``"nearest"`` (replicate), ``"mirror"`` (reflect),
-        or ``"constant"`` (zero pad) (default: ``"nearest"``).
+        ``"constant"`` (zero pad) or ``"interp"``, which pads nothing: the
+        polynomial fitted to the first and the last full window gives the bands
+        at the edges, as in SciPy's default mode. It needs at least
+        ``window_length`` bands (default: ``"nearest"``).
     """
 
     _category = NodeCategory.TRANSFORM
@@ -96,14 +99,14 @@ class SavitzkyGolay(Node):
         )
     }
 
-    # mode: enforced by `if self.mode not in _PAD_MODE` below.
+    # mode: enforced by `if self.mode not in _MODES` below.
     # polyorder: enforced by `if self.polyorder < 0` below.
     # deriv: a negative order fails when the filter coefficients are computed below.
     # window_length: 0 fails the odd check below and a negative window fails when the
     # coefficients are computed, whatever polyorder is. That it has to be odd and above
     # polyorder no bound can say.
     HPARAM_SPECS = {
-        "mode": {"choices": sorted(_PAD_MODE)},
+        "mode": {"choices": _MODES},
         "deriv": {"min": 0},
         "polyorder": {"min": 0},
         "window_length": {"min": 1},
@@ -128,8 +131,8 @@ class SavitzkyGolay(Node):
         self.deriv = int(deriv)
         self.delta = float(delta)
         self.mode = str(mode)
-        if self.mode not in _PAD_MODE:
-            raise ValueError(f"mode must be one of {sorted(_PAD_MODE)}, got {self.mode!r}")
+        if self.mode not in _MODES:
+            raise ValueError(f"mode must be one of {_MODES}, got {self.mode!r}")
         super().__init__(
             window_length=self.window_length,
             polyorder=self.polyorder,
@@ -138,7 +141,6 @@ class SavitzkyGolay(Node):
             mode=self.mode,
             **kwargs,
         )
-        self._pad_mode = _PAD_MODE[self.mode]
         self._pad = self.window_length // 2
         # savgol_coeffs are convolution-oriented; flip for conv1d cross-correlation.
         coefs = savgol_coeffs(
@@ -146,6 +148,20 @@ class SavitzkyGolay(Node):
         )
         kernel = torch.tensor(coefs, dtype=torch.float32).flip(0).view(1, 1, -1)
         self.register_buffer("coefs", kernel)
+        if self.mode == "interp":
+            # Filtering one-hot windows gives the filter as a matrix. Its outer rows fit the
+            # edges, and they need no more than the window next to them.
+            window = savgol_filter(
+                np.eye(self.window_length),
+                self.window_length,
+                self.polyorder,
+                deriv=self.deriv,
+                delta=self.delta,
+                axis=0,
+                mode="interp",
+            )
+            edges = np.stack([window[: self._pad], window[self.window_length - self._pad :]])
+            self.register_buffer("edges", torch.tensor(edges, dtype=torch.float32))
 
     def forward(self, cube: torch.Tensor, wavelengths=None, **_) -> dict[str, torch.Tensor]:
         """Apply the Savitzky-Golay filter along the spectral axis.
@@ -166,9 +182,26 @@ class SavitzkyGolay(Node):
         """
         B, H, W, C = cube.shape
         signal = cube.reshape(B * H * W, 1, C)
-        padded = F.pad(signal, (self._pad, self._pad), mode=self._pad_mode)
         kernel = self.coefs.to(dtype=signal.dtype)
-        filtered = F.conv1d(padded, kernel).reshape(B, H, W, C)
+        if self.mode == "interp":
+            if C < self.window_length:
+                raise ValueError(
+                    f"{self.name}: mode='interp' needs at least window_length="
+                    f"{self.window_length} bands, the cube has {C} bands"
+                )
+            first, last = self.edges.to(dtype=signal.dtype)
+            filtered = torch.cat(
+                [
+                    signal[..., : self.window_length] @ first.T,
+                    F.conv1d(signal, kernel),
+                    signal[..., C - self.window_length :] @ last.T,
+                ],
+                dim=-1,
+            )
+        else:
+            padded = F.pad(signal, (self._pad, self._pad), mode=_PAD_MODE[self.mode])
+            filtered = F.conv1d(padded, kernel)
+        filtered = filtered.reshape(B, H, W, C)
         if self.deriv > 0 and wavelengths is not None:
             filtered = filtered * self._spacing_rescale(wavelengths, cube)
         return {"cube": filtered}
