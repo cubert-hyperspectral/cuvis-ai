@@ -157,8 +157,27 @@ def test_collect_pixels_subsamples_to_budget_deterministically() -> None:
     first = node._collect_pixels([{"cube": cube}])
     second = node._collect_pixels([{"cube": cube}])
     assert first.shape == (50, cube.shape[-1])
-    # The seeded permutation makes the subsample reproducible.
+    # The seeded draw makes the subsample reproducible.
     assert torch.equal(first, second)
+
+
+@torch.no_grad()
+def test_the_drawn_pixels_do_not_depend_on_the_batches() -> None:
+    cube = _as_cube(_three_blob_pixels())  # 600 pixels
+    node = KMeansClusterer(n_clusters=3, random_state=0, max_fit_pixels=50, fit_seed=7)
+    whole = node._collect_pixels([{"cube": cube}])
+    parts = node._collect_pixels({"cube": part} for part in cube.split([1, 299, 300], dim=1))
+    assert torch.equal(whole, parts)
+
+
+@torch.no_grad()
+def test_a_failed_second_fit_leaves_the_node_unfitted() -> None:
+    cube = _as_cube(_three_blob_pixels())
+    node = KMeansClusterer(n_clusters=3, random_state=0, name="clusters")
+    node.statistical_initialization([{"cube": cube}])
+    with pytest.raises(RuntimeError, match="clusters: .*'cube'.*not finite"):
+        node.statistical_initialization([{"cube": torch.full_like(cube, float("nan"))}])
+    assert not node.is_initialized
 
 
 # ----- spectral_signature output port (the centroids) --------------------------------------------

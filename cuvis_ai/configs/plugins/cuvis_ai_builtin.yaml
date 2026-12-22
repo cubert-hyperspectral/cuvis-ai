@@ -4675,8 +4675,8 @@ capabilities:
       description: 'sklearn NMF beta-divergence loss (default: ``"frobenius"``).'
     max_iter: {type: int, default: 300, min: 1.0, description: 'Maximum sklearn NMF solver iterations at fit time (default: 300).'}
     random_state: {type: int, default: 0, min: 0.0, max: 4294967295.0, description: 'Seed for the sklearn NMF solver (default: 0).'}
-    max_fit_pixels: {type: int, default: 20000, description: 'Upper bound on training pixels gathered by ``_collect_pixels``; ``0`` disables subsampling. Bounds memory and keeps sklearn fits tractable on full hyperspectral frames (default: 20000).'}
-    fit_seed: {type: int, default: 0, description: 'Seed for the subsample permutation, for reproducible fits (default: 0).'}
+    max_fit_pixels: {type: int, default: 20000, min: 0.0, description: 'Upper bound on training pixels gathered by ``_collect_pixels``; ``0`` disables subsampling. Bounds memory and keeps sklearn fits tractable on full hyperspectral frames (default: 20000).'}
+    fit_seed: {type: int, default: 0, description: 'Seed for the random draw of the training pixels, for reproducible fits (default: 0).'}
 - class_name: cuvis_ai.node.morphology.ShapeMorphology
   category: transform
   tags: [mask, torch]
@@ -4760,8 +4760,8 @@ capabilities:
     n_init: {type: int, default: 10, min: 1.0, description: 'Number of seeded re-initializations sklearn runs at fit (default: 10).'}
     max_iter: {type: int, default: 300, min: 1.0, description: 'Maximum Lloyd iterations per run (default: 300).'}
     random_state: {type: int, default: 0, min: 0.0, max: 4294967295.0, description: 'Seed for the sklearn fit, for reproducible centroids (default: 0).'}
-    max_fit_pixels: {type: int, default: 20000, description: 'Upper bound on training pixels gathered by ``_collect_pixels``; ``0`` disables subsampling. Bounds memory and keeps sklearn fits tractable on full hyperspectral frames (default: 20000).'}
-    fit_seed: {type: int, default: 0, description: 'Seed for the subsample permutation, for reproducible fits (default: 0).'}
+    max_fit_pixels: {type: int, default: 20000, min: 0.0, description: 'Upper bound on training pixels gathered by ``_collect_pixels``; ``0`` disables subsampling. Bounds memory and keeps sklearn fits tractable on full hyperspectral frames (default: 20000).'}
+    fit_seed: {type: int, default: 0, description: 'Seed for the random draw of the training pixels, for reproducible fits (default: 0).'}
 - class_name: cuvis_ai.node.clustering.gmm.GaussianMixtureClusterer
   category: model
   tags: [classification, hyperspectral, stateful, torch]
@@ -4805,8 +4805,8 @@ capabilities:
     max_iter: {type: int, default: 100, min: 0.0, description: 'Maximum EM iterations at fit (default: 100).'}
     n_init: {type: int, default: 1, min: 1.0, description: 'Number of seeded EM re-initializations at fit (default: 1).'}
     random_state: {type: int, default: 0, min: 0.0, max: 4294967295.0, description: 'Seed for the sklearn fit, for reproducible parameters (default: 0).'}
-    max_fit_pixels: {type: int, default: 20000, description: 'Upper bound on training pixels gathered by ``_collect_pixels``; ``0`` disables subsampling. Bounds memory and keeps sklearn fits tractable on full hyperspectral frames (default: 20000).'}
-    fit_seed: {type: int, default: 0, description: 'Seed for the subsample permutation, for reproducible fits (default: 0).'}
+    max_fit_pixels: {type: int, default: 20000, min: 0.0, description: 'Upper bound on training pixels gathered by ``_collect_pixels``; ``0`` disables subsampling. Bounds memory and keeps sklearn fits tractable on full hyperspectral frames (default: 20000).'}
+    fit_seed: {type: int, default: 0, description: 'Seed for the random draw of the training pixels, for reproducible fits (default: 0).'}
 - class_name: cuvis_ai.node.svm.OneClassSVMDetector
   category: model
   tags: [anomaly, hyperspectral, stateful, torch]
@@ -4838,8 +4838,8 @@ capabilities:
     nu: {type: float, default: 0.5, description: 'One-class SVM ``nu``, above 0 and below 1 (default: ``0.5``).'}
     gamma: {type: json, default: scale, description: 'RBF kernel coefficient or a string preset (default: ``"scale"``).'}
     chunk_size: {type: int, default: 65536, description: 'Pixels scored per chunk in ``forward`` (default: ``65536``).'}
-    max_fit_pixels: {type: int, default: 20000, description: 'Upper bound on training pixels gathered by ``_collect_pixels``; ``0`` disables subsampling. Bounds memory and keeps sklearn fits tractable on full hyperspectral frames (default: 20000).'}
-    fit_seed: {type: int, default: 0, description: 'Seed for the subsample permutation, for reproducible fits (default: 0).'}
+    max_fit_pixels: {type: int, default: 20000, min: 0.0, description: 'Upper bound on training pixels gathered by ``_collect_pixels``; ``0`` disables subsampling. Bounds memory and keeps sklearn fits tractable on full hyperspectral frames (default: 20000).'}
+    fit_seed: {type: int, default: 0, description: 'Seed for the random draw of the training pixels, for reproducible fits (default: 0).'}
 - class_name: cuvis_ai.node.preprocessors.SaturatedPixelDetector
   category: transform
   tags: [hyperspectral, onnx, preprocessing, torch]
