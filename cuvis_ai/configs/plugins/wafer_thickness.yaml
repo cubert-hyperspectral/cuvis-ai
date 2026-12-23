@@ -6,7 +6,7 @@
 
 name: wafer_thickness
 repo: "https://github.com/cubert-hyperspectral/cuvis-ai-wafer-thickness.git"
-tag: "v0.4.0"
+tag: "v0.5.0"
 package_name: "cuvis-ai-wafer-thickness"
 capabilities:
 - class_name: cuvis_ai_wafer_thickness.node.wafer_segmentation.WaferSegmentation
@@ -59,6 +59,11 @@ capabilities:
       shape: [-1, -1, -1]
       optional: true
       description: 'Wafer mask [B, H, W]; non-zero = analyse. Optional: omitted = all pixels.'
+    theta_air_deg:
+      dtype: float32
+      shape: [-1, -1, -1]
+      optional: true
+      description: 'Angle of incidence in air per pixel [B, H, W] in degrees. Optional: omitted = the theta_air_deg hparam for every pixel.'
   output_specs:
     thickness:
       dtype: float32
@@ -70,9 +75,14 @@ capabilities:
       shape: [-1, -1, -1]
       optional: false
       description: Std of per-order thickness estimates [B, H, W] in nm (lower is better; 0 for a single order); NaN outside mask.
+    one_order_decisions:
+      dtype: bool
+      shape: [-1, -1, -1, 1]
+      optional: false
+      description: True inside the mask when the thickness rests on one interference order [B, H, W, 1].
   doc_summary: Per-pixel film thickness [nm] from interference-order peak positions.
   hparams:
-    orders: {type: json, required: true}
+    orders: {type: json, nullable: true}
     refractive_model: {type: str, default: sellmeier}
     n_constant: {type: float, default: 1.46}
     theta_air_deg: {type: float, default: 5.0}
@@ -80,6 +90,57 @@ capabilities:
     sg_polyorder: {type: int, default: 2}
     median_size: {type: int, default: 5}
     backend: {type: str, default: torch}
+    thickness_range_nm: {type: float, list: true, nullable: true}
+- class_name: cuvis_ai_wafer_thickness.node.wafer_thickness_fit.WaferThicknessFit
+  category: transform
+  tags: [hyperspectral, regression, torch]
+  icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
+  input_specs:
+    cube:
+      dtype: float32
+      shape: [-1, -1, -1, -1]
+      optional: false
+      description: Hyperspectral reflectance cube [B, H, W, C].
+    wavelengths:
+      dtype: int32
+      shape: [-1]
+      optional: false
+      description: Wavelengths [C] in nm.
+    mask:
+      dtype: int32
+      shape: [-1, -1, -1]
+      optional: true
+      description: 'Wafer mask [B, H, W]; non-zero = fit. Optional: omitted = all pixels.'
+    theta_air_deg:
+      dtype: float32
+      shape: [-1, -1, -1]
+      optional: true
+      description: 'Angle of incidence in air per pixel [B, H, W] in degrees. Optional: omitted = the theta_air_deg hparam for every pixel.'
+  output_specs:
+    thickness:
+      dtype: float32
+      shape: [-1, -1, -1]
+      optional: false
+      description: Per-pixel film thickness [B, H, W] in nm; NaN outside the mask and where the best match lies on an end of thickness_range_nm.
+    r2_scores:
+      dtype: float32
+      shape: [-1, -1, -1]
+      optional: false
+      description: Coefficient of determination of the fit [B, H, W] (1 = perfect fit); NaN outside the mask.
+    one_order_decisions:
+      dtype: bool
+      shape: [-1, -1, -1, 1]
+      optional: false
+      description: True where the fitted bands span fewer than min_fringes fringes at the fitted thickness, so the fit rests on about one maximum [B, H, W, 1].
+  doc_summary: Per-pixel film thickness [nm] from a fit of the air / SiO2 / Si reflectance model.
+  hparams:
+    thickness_range_nm: {type: float, list: true, required: true}
+    thickness_step_nm: {type: float, default: 1.0}
+    scale_model: {type: str, default: linear}
+    theta_air_deg: {type: float, default: 5.0}
+    wavelength_range_nm: {type: float, list: true, nullable: true}
+    min_fringes: {type: float, default: 1.5}
+    chunk_size: {type: int, default: 8192}
 - class_name: cuvis_ai_wafer_thickness.node.wafer_roi_mask.WaferRoiMask
   category: transform
   tags: [mask, preprocessing, torch]
@@ -100,3 +161,71 @@ capabilities:
   hparams:
     circle: {type: float, list: true, nullable: true}
     rect: {type: float, list: true, nullable: true}
+- class_name: cuvis_ai_wafer_thickness.node.viewing_angle.ViewingAngle
+  category: transform
+  tags: [hyperspectral, preprocessing, torch]
+  icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
+  input_specs:
+    cube:
+      dtype: float32
+      shape: [-1, -1, -1, -1]
+      optional: false
+      description: Hyperspectral cube [B, H, W, C]; only its shape and device are used.
+  output_specs:
+    theta_air_deg:
+      dtype: float32
+      shape: [-1, -1, -1]
+      optional: false
+      description: Angle of incidence in air per pixel [B, H, W] in degrees.
+  doc_summary: Angle of incidence in air [deg] per pixel, for ``WaferThickness.inputs.theta_air_deg``.
+  hparams:
+    focal_length_mm: {type: float, nullable: true}
+    pixel_pitch_mm: {type: float, nullable: true}
+    principal_point: {type: float, list: true, nullable: true}
+    tilt_deg: {type: float, default: 0.0}
+    tilt_direction_deg: {type: float, default: 0.0}
+    working_distance_mm: {type: float, nullable: true}
+    angle_map_path: {type: str, nullable: true}
+- class_name: cuvis_ai_wafer_thickness.node.thickness_temporal_average.ThicknessTemporalAverage
+  category: transform
+  tags: [denoising, postprocessing, stateful, torch]
+  icon_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\" fill=\"none\" stroke=\"#6FAE5C\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <path d=\"M52 26a20 20 0 0 0-36 0\"/>\n  <path d=\"M52 16v10h-10\"/>\n  <path d=\"M12 38a20 20 0 0 0 36 0\"/>\n  <path d=\"M12 48v-10h10\"/>\n</svg>\n"
+  input_specs:
+    thickness:
+      dtype: float32
+      shape: [-1, -1, -1]
+      optional: false
+      description: Per-pixel film thickness [B, H, W] in nm, B = 1; NaN outside the mask.
+    uncertainty:
+      dtype: float32
+      shape: [-1, -1, -1]
+      optional: true
+      description: Per-pixel uncertainty [B, H, W] in nm, averaged like the thickness.
+  output_specs:
+    thickness:
+      dtype: float32
+      shape: [-1, -1, -1]
+      optional: false
+      description: Thickness averaged over the frames since the last reset [B, H, W] in nm; NaN where no frame was valid.
+    uncertainty:
+      dtype: float32
+      shape: [-1, -1, -1]
+      optional: true
+      description: Uncertainty averaged over the same frames [B, H, W] in nm; only when the input is given.
+    frame_count:
+      dtype: int32
+      shape: [-1]
+      optional: false
+      description: Frames in the average since the last reset [B]; 1 right after a reset.
+    settled:
+      dtype: int32
+      shape: [-1]
+      optional: false
+      description: 1 once the average is frozen (freeze_after_frames reached), else 0 [B].
+  doc_summary: Per-pixel running mean of the thickness map over the frames since the wafer last moved.
+  hparams:
+    freeze_after_frames: {type: int, default: 20, nullable: true, description: 'stop folding frames in after this many since the last reset (default 20, about 10 s at 2 fps); ``None`` never freezes.'}
+    reset_delta_nm: {type: float, default: 4.0, description: 'a pixel counts as changed when it differs from the current average by more than this (nm). Default 4 nm, about five times the per-pixel noise of the XMR 25 mm station (sd 0.83 nm).'}
+    reset_fraction: {type: float, default: 0.05, nullable: true, description: the average restarts when more than this fraction of the pixels changed or is new (default 0.05). ``None`` turns this restart off.}
+    restart_pixel_after_frames: {type: int, default: 3, nullable: true, description: 'a pixel more than ``reset_delta_nm`` off its average is skipped; after this many such frames in a row it restarts (default 3). ``None`` folds every valid pixel in, outliers too.'}
+    restart_after_empty_frames: {type: int, default: 2, nullable: true, description: the average restarts after this many frames in a row without a valid pixel (default 2); ``None`` never.}
